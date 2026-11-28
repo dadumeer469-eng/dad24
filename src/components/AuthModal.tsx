@@ -8,6 +8,7 @@ import {
   ConfirmationResult,
   GoogleAuthProvider,
   signInWithRedirect,
+  signInWithPopup,
 } from "firebase/auth";
 import { auth } from "../firebase";
 import daduLogo from "../assets/images/dadu_food_logo_new_1782333467889.jpg";
@@ -224,12 +225,39 @@ export default function AuthModal({
     try {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: "select_account" });
-      // Redirect (not popup): popups never open on the owner's phone and in
-      // the test browser, so Google sign-in always failed before the popup.
-      // Redirect takes the user to Google's sign-in page and back; App.tsx
-      // picks the result up with getRedirectResult on load.
-      await signInWithRedirect(auth, provider);
-      // The page navigates away from here; nothing more runs in this handler.
+      // POPUP FIRST: the redirect flow never establishes a Firebase session
+      // on this site (getRedirectResult returns null, onAuthStateChanged
+      // never fires with the Google user, no users doc is created), even
+      // after the localStorage-first fix and the CSP frame-src fix. The
+      // popup returns the credential directly, so onGoogleAuthSuccess runs
+      // handleGoogleUser immediately and the login sticks. Falls back to
+      // redirect only when the popup is blocked or closed.
+      try {
+        const result = await signInWithPopup(auth, provider);
+        const u = result.user;
+        if (onGoogleAuthSuccess) {
+          await onGoogleAuthSuccess({
+            uid: u.uid,
+            displayName: u.displayName,
+            email: u.email,
+            photoURL: u.photoURL,
+          });
+        }
+        return;
+      } catch (popupErr: any) {
+        const popupCode = popupErr?.code || "";
+        if (
+          popupCode === "auth/popup-blocked" ||
+          popupCode === "auth/popup-closed-by-user" ||
+          popupCode === "auth/cancelled-popup-request"
+        ) {
+          // Fall back to redirect when the popup cannot be used.
+          await signInWithRedirect(auth, provider);
+          // The page navigates away from here; nothing more runs.
+          return;
+        }
+        throw popupErr;
+      }
     } catch (err: any) {
       const code = err?.code || "";
       const codeSuffix = code ? ` (Code: ${code})` : "";
