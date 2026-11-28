@@ -6,9 +6,6 @@ import {
   RecaptchaVerifier,
   signInWithPhoneNumber,
   ConfirmationResult,
-  GoogleAuthProvider,
-  signInWithRedirect,
-  signInWithPopup,
 } from "firebase/auth";
 import { auth } from "../firebase";
 import daduLogo from "../assets/images/dadu_food_logo_new_1782333467889.jpg";
@@ -37,8 +34,18 @@ interface AuthModalProps {
 declare global {
   interface Window {
     daduRecaptchaVerifier?: RecaptchaVerifier | null;
+    google?: any;
   }
 }
+
+// Google Identity Services (GIS) OAuth client for this Firebase project.
+// Firebase Auth itself is broken for this project (Google sign-in and phone
+// OTP both fail with auth/internal-error, on the real phone too), so Google
+// login goes through GIS directly and the profile is handed to
+// onGoogleAuthSuccess -> handleGoogleUser, which saves the login in
+// localStorage + Firestore. No Firebase Auth session is needed for the app
+// login to stick.
+const GOOGLE_OAUTH_CLIENT_ID = "1050097353065-ftnht46eopp3n59jmac6jfghq6d7l6cl.apps.googleusercontent.com";
 
 export default function AuthModal({
   isOpen,
@@ -223,64 +230,60 @@ export default function AuthModal({
     setInfoMsg("");
     setGoogleLoading(true);
     try {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: "select_account" });
-      // POPUP FIRST: the redirect flow never establishes a Firebase session
-      // on this site (getRedirectResult returns null, onAuthStateChanged
-      // never fires with the Google user, no users doc is created), even
-      // after the localStorage-first fix and the CSP frame-src fix. The
-      // popup returns the credential directly, so onGoogleAuthSuccess runs
-      // handleGoogleUser immediately and the login sticks. Falls back to
-      // redirect only when the popup is blocked or closed.
-      try {
-        const result = await signInWithPopup(auth, provider);
-        const u = result.user;
-        if (onGoogleAuthSuccess) {
-          await onGoogleAuthSuccess({
-            uid: u.uid,
-            displayName: u.displayName,
-            email: u.email,
-            photoURL: u.photoURL,
-          });
-        }
+      // GOOGLE IDENTITY SERVICES (GIS) — bypasses Firebase Auth entirely.
+      // Firebase Auth is broken for this project: signInWithPopup AND
+      // signInWithRedirect both fail with auth/internal-error ("Server is
+      // busy"), on the real phone as well as in test browsers, and the
+      // Identity Platform API cannot be enabled (Google denies it even to
+      // the project Owner). GIS signs the user in with Google directly and
+      // returns their profile; onGoogleAuthSuccess -> handleGoogleUser then
+      // saves the login (localStorage first, then Firestore), so it sticks
+      // without any Firebase Auth session.
+      const g = (window as any).google;
+      if (!g?.accounts?.oauth2) {
+        setError("Google sign-in abhi load nahi hua. Internet check karke dobara try karein.");
+        setGoogleLoading(false);
         return;
-      } catch (popupErr: any) {
-        const popupCode = popupErr?.code || "";
-        if (
-          popupCode === "auth/popup-blocked" ||
-          popupCode === "auth/popup-closed-by-user" ||
-          popupCode === "auth/cancelled-popup-request"
-        ) {
-          // Fall back to redirect when the popup cannot be used.
-          await signInWithRedirect(auth, provider);
-          // The page navigates away from here; nothing more runs.
-          return;
-        }
-        throw popupErr;
       }
+      const tokenClient = g.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_OAUTH_CLIENT_ID,
+        scope: "openid email profile",
+        callback: async (resp: any) => {
+          try {
+            if (!resp?.access_token) {
+              setError("Google sign-in mukammal nahi hua. Dobara try karein.");
+              setGoogleLoading(false);
+              return;
+            }
+            const me = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+              headers: { Authorization: `Bearer ${resp.access_token}` },
+            }).then((r) => r.json());
+            if (!me?.email) {
+              setError("Google se email nahi mili. Dobara try karein.");
+              setGoogleLoading(false);
+              return;
+            }
+            if (onGoogleAuthSuccess) {
+              await onGoogleAuthSuccess({
+                uid: String(me.sub || me.email),
+                displayName: me.name || null,
+                email: me.email,
+                photoURL: me.picture || null,
+              });
+            }
+          } catch (e: any) {
+            setError("Google sign-in ke baad profile nahi mili. Dobara try karein.");
+          } finally {
+            setGoogleLoading(false);
+          }
+        },
+      });
+      tokenClient.requestAccessToken();
+      // The popup opens now; the callback above finishes the sign-in.
+      // Keep the loading state until the callback runs.
+      return;
     } catch (err: any) {
-      const code = err?.code || "";
-      const codeSuffix = code ? ` (Code: ${code})` : "";
-      if (code === "auth/operation-not-allowed") {
-        setError(
-          `Google Sign-In is not enabled. Please contact support.${codeSuffix}`
-        );
-      } else if (code === "auth/unauthorized-domain") {
-        setError(
-          `This website is not allowed to use Google Sign-In.${codeSuffix}`
-        );
-      } else if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
-        setError("Google Sign-In popup was closed before completing sign-in. Tap Continue with Google to try again.");
-      } else if (code === "auth/popup-blocked") {
-        setError("Browser blocked the Google Sign-In popup. Please allow popups for this site and try again.");
-      } else if (code === "auth/network-request-failed") {
-        setError("Network error during Google Sign-In. Check your internet connection and retry.");
-      } else if (code === "resource-exhausted" || /quota/i.test(err?.message || "")) {
-        setError("Dadu Food's daily limit is reached. Please try again after 1:00 PM tomorrow.");
-      } else {
-        setError(`Server is busy right now, please try again later.${codeSuffix}`);
-      }
-    } finally {
+      setError("Server is busy right now, please try again later.");
       setGoogleLoading(false);
     }
   };
