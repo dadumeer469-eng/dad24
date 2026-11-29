@@ -515,6 +515,7 @@ export function normalizeDish(raw: Dish): Dish {
 
 export function normalizeCatalog(rawDishes: Dish[]): Dish[] {
   const seen = new Set<string>();
+  const seenIds = new Set<string>();
   const cleaned: Dish[] = [];
 
   for (const raw of rawDishes) {
@@ -527,7 +528,15 @@ export function normalizeCatalog(rawDishes: Dish[]): Dish[] {
     const dedupeKey = `${(dish.restaurantName || "").toLowerCase()}::${dish.name.toLowerCase()}`;
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);
-    cleaned.push(dish);
+
+    let uniqueId = String(dish.id || "").trim() || `dish_${cleaned.length}_${dish.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
+    if (seenIds.has(uniqueId)) {
+      let suffix = 2;
+      while (seenIds.has(`${uniqueId}_${suffix}`)) suffix++;
+      uniqueId = `${uniqueId}_${suffix}`;
+    }
+    seenIds.add(uniqueId);
+    cleaned.push(uniqueId === dish.id ? dish : { ...dish, id: uniqueId });
   }
 
   return cleaned;
@@ -568,7 +577,20 @@ export function normalizeFoodCategories<
   }
 
   const seen = new Set<string>();
+  const seenIds = new Set<string>(["cat_all_top"]);
   const result: Array<T & { id: string; name: string; count: number; isAvailable: boolean }> = [];
+
+  const allocateCategoryId = (preferredId: string | undefined, normName: string) => {
+    const base = String(preferredId || "").trim() || `cat_${normName.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
+    let id = base;
+    let suffix = 2;
+    while (seenIds.has(id)) {
+      id = `${base}_${suffix}`;
+      suffix++;
+    }
+    seenIds.add(id);
+    return id;
+  };
 
   for (const c of rawCategories) {
     const normName = normalizeCategoryName(c.name);
@@ -578,7 +600,7 @@ export function normalizeFoodCategories<
     seen.add(normName);
     result.push({
       ...c,
-      id: c.id || `cat_${normName.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
+      id: allocateCategoryId(c.id, normName),
       name: normName,
       subtitle: `${count} ${count === 1 ? "item" : "items"}`,
       imageUrl: c.imageUrl || firstImageByCat.get(normName),
@@ -591,7 +613,7 @@ export function normalizeFoodCategories<
     if (count > 0 && !seen.has(catName)) {
       seen.add(catName);
       result.push({
-        id: `cat_${catName.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
+        id: allocateCategoryId(undefined, catName),
         name: catName,
         subtitle: `${count} ${count === 1 ? "item" : "items"}`,
         imageUrl: firstImageByCat.get(catName),

@@ -137,7 +137,7 @@ export default function GroceryProductDetailModal({
               <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex gap-2">
                 {visibleUrls.map((u, i) => (
                   <button
-                    key={u}
+                    key={`${u}-${i}`}
                     type="button"
                     onClick={() => setActivePhoto(i)}
                     aria-label={`Photo ${i + 1}`}
@@ -153,7 +153,7 @@ export default function GroceryProductDetailModal({
             {/* Hidden preloaders: detect which -2 / -3 photos exist */}
             {urls.slice(1).map((u, i) => (
               <img
-                key={u}
+                key={`preload-${u}-${i}`}
                 src={u}
                 alt=""
                 aria-hidden

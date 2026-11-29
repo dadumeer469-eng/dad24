@@ -1,6 +1,12 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
-import { initializeFirestore, getFirestore, setLogLevel } from "firebase/firestore";
+import {
+  initializeFirestore,
+  getFirestore,
+  setLogLevel,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+} from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 import { getAnalytics, isSupported } from "firebase/analytics";
 import appletConfig from "../firebase-applet-config.json";
@@ -20,7 +26,6 @@ const firebaseConfig = {
 };
 
 // Initialize Firebase App
-console.log("Firebase Init Config:", { ...firebaseConfig, apiKey: "***" });
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 
 // Initialize Analytics safely (only if supported and measurementId is present)
@@ -39,19 +44,25 @@ if (firebaseConfig.measurementId && typeof window !== "undefined") {
   });
 }
 
-// Fast WebSockets Firestore with Auto-Detect fallback (No experimentalForceLongPolling connection blocking)
+// Persistent IndexedDB multi-tab local cache cuts repeat Firestore reads dramatically
+// while keeping auto-detect long-polling for restricted networks.
 const databaseId = (import.meta as any).env.VITE_FIREBASE_DATABASE_ID || appletConfig.firestoreDatabaseId;
 let dbInstance;
 try {
-  dbInstance = databaseId ? getFirestore(app, databaseId) : getFirestore(app);
+  const settings = {
+    experimentalAutoDetectLongPolling: true,
+    localCache: persistentLocalCache({
+      tabManager: persistentMultipleTabManager(),
+    }),
+  };
+  dbInstance = databaseId
+    ? initializeFirestore(app, settings, databaseId)
+    : initializeFirestore(app, settings);
 } catch {
-  dbInstance = databaseId 
-    ? initializeFirestore(app, { experimentalAutoDetectLongPolling: true }, databaseId) 
-    : initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+  // Already initialized (e.g. hot reload) — reuse existing Firestore instance
+  dbInstance = databaseId ? getFirestore(app, databaseId) : getFirestore(app);
 }
 const db = dbInstance;
-
-console.log("Firestore instance initialized successfully with fast WebSocket transport.");
 
 // Initialize Auth
 const auth = getAuth(app);

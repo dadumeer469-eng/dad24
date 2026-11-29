@@ -90,6 +90,7 @@ export default function AdminVoucherManager({
 
   // User Vouchers Inspector Modal
   const [inspectingUser, setInspectingUser] = useState<UserProfile | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   // Open Create Modal
   const handleOpenCreate = () => {
@@ -228,14 +229,17 @@ export default function AdminVoucherManager({
     }
   };
 
-  // Delete Voucher
+  // Delete Voucher (two-step inline confirmation — safe inside iframes)
   const handleDeleteVoucher = async (v: Voucher) => {
-    if (!window.confirm(`Are you sure you want to permanently delete voucher '${v.code}'?`)) {
+    const targetKey = v.id || v.code;
+    if (pendingDeleteId !== targetKey) {
+      setPendingDeleteId(targetKey);
       return;
     }
+    setPendingDeleteId(null);
     try {
-      await deleteDoc(doc(db, "vouchers", v.id || v.code));
-      recordCatalogChange("vouchers", v.id || v.code, "delete");
+      await deleteDoc(doc(db, "vouchers", targetKey));
+      recordCatalogChange("vouchers", targetKey, "delete");
       alert(`🗑️ Voucher '${v.code}' deleted.`);
     } catch (err: any) {
       alert("Failed to delete voucher: " + err.message);
@@ -302,7 +306,6 @@ export default function AdminVoucherManager({
 
   // Revoke / Remove voucher from a specific user
   const handleRevokeFromUser = async (voucher: Voucher, userId: string) => {
-    if (!window.confirm(`Revoke voucher '${voucher.code}' from this user?`)) return;
     try {
       await updateDoc(doc(db, "vouchers", voucher.id || voucher.code), {
         assignedUserIds: arrayRemove(userId),
@@ -625,14 +628,35 @@ export default function AdminVoucherManager({
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
 
-                    {/* Delete Button */}
-                    <button
-                      onClick={() => handleDeleteVoucher(v)}
-                      className="p-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl text-xs font-bold transition cursor-pointer border border-red-200"
-                      title="Delete Voucher"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {/* Delete Button (two-step inline confirmation) */}
+                    {pendingDeleteId === (v.id || v.code) ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteVoucher(v)}
+                          className="px-2.5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-[10px] font-black uppercase transition cursor-pointer"
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPendingDeleteId(null)}
+                          className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl transition cursor-pointer"
+                          title="Cancel"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteVoucher(v)}
+                        className="p-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl text-xs font-bold transition cursor-pointer border border-red-200"
+                        title="Delete Voucher"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

@@ -8,16 +8,35 @@
 // (GEMINI_API_KEY..._5, shared with server/geminiVoice.ts). If no Gemini
 // key is configured, the caller falls back to Edge TTS (server/neuralTts.ts).
 
-import { GoogleGenAI } from "@google/genai";
-import { getGeminiKeys } from "./geminiVoice.js";
+import { getGeminiKeys, getGeminiClient } from "./geminiVoice.js";
 import { rateLimited } from "./groqVoice.js";
 
-const TTS_MODEL = "gemini-2.5-flash-preview-tts";
-// Achird — friendly male voice. (Other male options: Fenrir, Charon, Orus.)
-const DEFAULT_VOICE = "Achird";
+const TTS_MODEL = "gemini-3.8-flash-lite-tts";
+// Charon — friendly male voice supported by Gemini 3.8 TTS (male voice only).
+const DEFAULT_VOICE = "Charon";
 const SAMPLE_RATE = 24000;
-const FETCH_TIMEOUT_MS = 30000;
+const FETCH_TIMEOUT_MS = 8000;
 const MAX_TEXT = 2000;
+const MAX_CACHE = 40;
+
+const ttsCache = new Map<string, Buffer>();
+function cacheAudio(key: string, buf: Buffer) {
+  if (ttsCache.size >= MAX_CACHE) {
+    const oldest = ttsCache.keys().next().value;
+    if (oldest !== undefined) ttsCache.delete(oldest);
+  }
+  ttsCache.set(key, buf);
+}
+
+function normalizeForSpeech(text: string): string {
+  return text
+    .replace(/[—–]/g, ", ")
+    .replace(/!/g, ",")
+    .replace(/\?(?=\s*\S)/g, ",")
+    .replace(/,\s*,/g, ",")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 export function getGeminiTtsVoice(): string {
   return (process.env.GEMINI_TTS_VOICE || DEFAULT_VOICE).trim() || DEFAULT_VOICE;
@@ -44,11 +63,11 @@ export function pcmToWav(pcm: Buffer, sampleRate = SAMPLE_RATE): Buffer {
 }
 
 async function synthesizeWithGemini(apiKey: string, text: string, voice: string): Promise<Buffer> {
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = getGeminiClient(apiKey, "v1beta");
   const resp = await Promise.race([
     ai.models.generateContent({
       model: TTS_MODEL,
-      contents: [{ parts: [{ text }] }],
+      contents: [{ role: "user", parts: [{ text }] }],
       config: {
         responseModalities: ["AUDIO"],
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
@@ -63,9 +82,15 @@ async function synthesizeWithGemini(apiKey: string, text: string, voice: string)
   );
   const b64 = part?.inlineData?.data;
   if (!b64) throw new Error("Gemini TTS returned no audio");
-  const pcm = Buffer.from(b64, "base64");
-  if (pcm.length < 100) throw new Error("Gemini TTS returned empty audio");
-  return pcmToWav(pcm);
+  const audioBytes = Buffer.from(b64, "base64");
+  if (audioBytes.length < 100) throw new Error("Gemini TTS returned empty audio");
+  // Unary gemini-3.8-flash-lite-tts already returns a complete RIFF WAV file.
+  // Only wrap with a WAV header if raw headerless PCM is returned.
+  const isAlreadyWav =
+    audioBytes.length >= 12 &&
+    audioBytes.subarray(0, 4).toString("ascii") === "RIFF" &&
+    audioBytes.subarray(8, 12).toString("ascii") === "WAVE";
+  return isAlreadyWav ? audioBytes : pcmToWav(audioBytes);
 }
 
 export interface GeminiSpeakResult {
@@ -89,9 +114,16 @@ export async function handleVoiceSpeakGemini(body: unknown, ip: string): Promise
     return { status: 503, body: { error: "Speech service unavailable" } };
   }
   const voice = getGeminiTtsVoice();
+  const normalized = normalizeForSpeech(text);
+  const cacheKey = `${voice}:${normalized}`;
+  const cached = ttsCache.get(cacheKey);
+  if (cached) {
+    return { status: 200, body: cached };
+  }
   for (const key of keys) {
     try {
-      const audio = await synthesizeWithGemini(key, text.trim(), voice);
+      const audio = await synthesizeWithGemini(key, normalized, voice);
+      if (normalized.length <= 240) cacheAudio(cacheKey, audio);
       return { status: 200, body: audio };
     } catch (err) {
       console.error("Gemini TTS error (rotating key):", err instanceof Error ? err.message.slice(0, 200) : "unknown");

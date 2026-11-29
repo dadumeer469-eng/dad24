@@ -1,8 +1,10 @@
 import React from "react";
+import { motion } from "motion/react";
 import { CakeSlice, ChefHat, Clock, Coffee, Croissant, Drumstick, Pizza, Popcorn, Sandwich, Soup, UtensilsCrossed, Wheat } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { FoodCategory } from "../types";
 import { LazyImage } from "./LazyImage";
+import { springSnappy, usePrefersReducedMotion } from "../utils/motion";
 
 // Category name → Lucide icon. The stored `emoji` field (defaults above and
 // Firestore-driven categories) is data only and is never rendered.
@@ -46,6 +48,7 @@ export default function FoodpandaHero({
   foodCategories = [],
   children,
 }: FoodpandaHeroProps) {
+  const reduced = usePrefersReducedMotion();
   const defaultCategories = [
     { name: "All", emoji: "🍽️", subtitle: "All menu" },
     { name: "Desi Food", emoji: "🍛", subtitle: "Biryani & karahi" },
@@ -62,15 +65,26 @@ export default function FoodpandaHero({
     { name: "Specials", emoji: "⭐", subtitle: "Dadu specials" },
   ];
 
-  const cleanCategories =
-    foodCategories && foodCategories.length > 0
-      ? [
-          { id: "cat_all_top", name: "All", emoji: "🍽️", subtitle: "All menu", position: -1 },
-          ...[...foodCategories]
-            .filter((c) => !c.name.toLowerCase().includes("home service") && c.name !== "All")
-            .sort((a, b) => (a.position || 0) - (b.position || 0)),
-        ]
-      : defaultCategories;
+  const cleanCategories = (() => {
+    if (!foodCategories || foodCategories.length === 0) return defaultCategories;
+    const seenKeys = new Set<string>(["cat_all_top"]);
+    const seenNames = new Set<string>(["all"]);
+    const deduped = [...foodCategories]
+      .filter((c) => !c.name.toLowerCase().includes("home service") && c.name !== "All")
+      .sort((a, b) => (a.position || 0) - (b.position || 0))
+      .filter((c) => {
+        const key = c.id || c.name;
+        const lowerName = c.name.trim().toLowerCase();
+        if (seenKeys.has(key) || seenNames.has(lowerName)) return false;
+        seenKeys.add(key);
+        seenNames.add(lowerName);
+        return true;
+      });
+    return [
+      { id: "cat_all_top", name: "All", emoji: "🍽️", subtitle: "All menu", position: -1 },
+      ...deduped,
+    ];
+  })();
 
   return (
     <div className="bg-transparent relative">
@@ -102,7 +116,7 @@ export default function FoodpandaHero({
           </div>
         )}
 
-      {/* Foodpanda Cuisines Row (Visual Rounded Cuisine Tiles) */}
+      {/* Foodpanda Cuisines Row (Visual Rounded Cuisine Tiles with gliding active ring) */}
       <div className="max-w-7xl mx-auto px-3.5 sm:px-4 pt-2 pb-1">
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-sm sm:text-base font-semibold tracking-tight text-[#14141A] dark:text-[#F5F5F8]">
@@ -119,7 +133,7 @@ export default function FoodpandaHero({
           )}
         </div>
         <div
-          className="flex items-start gap-3 overflow-x-auto pb-2 pr-3.5 scrollbar-none snap-x snap-mandatory touch-pan-both overscroll-x-contain"
+          className="flex items-start gap-3 overflow-x-auto pb-2.5 pt-1 pr-3.5 scrollbar-none snap-x snap-mandatory touch-pan-both overscroll-x-contain"
           role="group"
           aria-label="Cuisine categories"
         >
@@ -127,35 +141,48 @@ export default function FoodpandaHero({
             const isSelected = activeCategory === cat.name;
             const CategoryIcon = CATEGORY_ICONS[cat.name] ?? UtensilsCrossed;
             return (
-              <button
+              <motion.button
                 key={(cat as FoodCategory).id || cat.name}
                 type="button"
                 onClick={() => setActiveCategory(cat.name)}
                 aria-pressed={isSelected}
                 aria-label={`${cat.name} cuisine${isSelected ? ", selected" : ""}`}
-                className="group flex flex-col items-center gap-1.5 shrink-0 w-[76px] sm:w-[86px] snap-start cursor-pointer transition-transform duration-180 active:scale-[0.97] active:brightness-110"
+                whileHover={reduced ? undefined : { y: -2 }}
+                whileTap={reduced ? undefined : { scale: 0.95 }}
+                transition={springSnappy}
+                className="group relative flex flex-col items-center gap-1.5 shrink-0 w-[76px] sm:w-[86px] snap-start cursor-pointer"
               >
-                <div
-                  className={`w-16 h-16 sm:w-[70px] sm:h-[70px] rounded-full overflow-hidden flex items-center justify-center transition-[color,background-color,border-color,transform,opacity] duration-180 border-2 shadow-md ${
-                    isSelected
-                      ? "border-[#D70F64] ring-2 ring-[#D70F64]/25 bg-[#FFF0F5] dark:bg-[#2A101C]"
-                      : "border-[#E6E6EE] dark:border-[#272733] bg-white dark:bg-[#14141A] group-hover:border-[#D70F64]/50"
-                  }`}
-                >
-                  {(cat as FoodCategory).imageUrl ? (
-                    <LazyImage
-                      src={(cat as FoodCategory).imageUrl}
-                      alt={`${cat.name} dishes in Dadu`}
-                      className="w-full h-full"
-                      imgClassName="object-cover w-full h-full"
-                    />
-                  ) : (
-                    <CategoryIcon
-                      className="w-[18px] h-[18px] text-[#14141A] dark:text-[#F5F5F8]"
-                      strokeWidth={1.5}
+                <div className="relative w-16 h-16 sm:w-[70px] sm:h-[70px]">
+                  {isSelected && (
+                    <motion.span
+                      layoutId="cuisine-active-ring"
+                      transition={springSnappy}
                       aria-hidden="true"
+                      className="absolute -inset-[3px] rounded-full border-2 border-[#D70F64] shadow-[0_0_0_3px_rgba(215,15,100,0.16)] pointer-events-none"
                     />
                   )}
+                  <div
+                    className={`w-full h-full rounded-full overflow-hidden flex items-center justify-center transition-[color,background-color,border-color,transform,opacity] duration-180 border shadow-md ${
+                      isSelected
+                        ? "border-transparent bg-[#FFF0F5] dark:bg-[#2A101C]"
+                        : "border-[#E6E6EE] dark:border-[#272733] bg-white dark:bg-[#14141A] group-hover:border-[#D70F64]/50"
+                    }`}
+                  >
+                    {(cat as FoodCategory).imageUrl ? (
+                      <LazyImage
+                        src={(cat as FoodCategory).imageUrl}
+                        alt={`${cat.name} dishes in Dadu`}
+                        className="w-full h-full"
+                        imgClassName="object-cover w-full h-full transition-transform duration-300 group-hover:scale-110"
+                      />
+                    ) : (
+                      <CategoryIcon
+                        className={`w-[18px] h-[18px] transition-colors ${isSelected ? "text-[#D70F64] dark:text-[#FF5C9E]" : "text-[#14141A] dark:text-[#F5F5F8]"}`}
+                        strokeWidth={1.6}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </div>
                 </div>
                 <span
                   className={`text-[11px] font-semibold text-center leading-tight line-clamp-1 w-full transition-colors duration-180 ${
@@ -171,7 +198,17 @@ export default function FoodpandaHero({
                     {cat.subtitle}
                   </span>
                 )}
-              </button>
+                <div className="h-[3px] w-7 relative">
+                  {isSelected && (
+                    <motion.span
+                      layoutId="cuisine-active-bar"
+                      transition={springSnappy}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-full bg-[#D70F64]"
+                    />
+                  )}
+                </div>
+              </motion.button>
             );
           })}
         </div>

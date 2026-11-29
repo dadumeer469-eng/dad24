@@ -52,9 +52,10 @@ export const DashboardMenuItemCard = React.memo(function DashboardMenuItemCard({
     <motion.div
       initial={reduceMotion ? false : { opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
-      whileHover={reduceMotion ? undefined : { y: -2 }}
+      whileHover={reduceMotion ? undefined : { y: -4 }}
+      whileTap={reduceMotion ? undefined : { scale: 0.985 }}
       transition={springSnappy}
-      className={`bg-white dark:bg-[#14141A] rounded-2xl overflow-hidden shadow-[0_1px_4px_rgba(0,0,0,0.07)] hover:shadow-md transition-shadow duration-180 flex flex-col group relative text-[#14141A] dark:text-[#F5F5F8] border border-[#f0f0f0] dark:border-[#2A2A35] ${
+      className={`bg-white dark:bg-[#14141A] rounded-2xl overflow-hidden shadow-[0_1px_4px_rgba(0,0,0,0.07)] hover:shadow-[0_12px_28px_rgba(31,27,22,0.11)] dark:hover:shadow-[0_14px_30px_rgba(0,0,0,0.45)] hover:border-[#D70F64]/35 transition-[box-shadow,border-color] duration-200 flex flex-col group relative text-[#14141A] dark:text-[#F5F5F8] border border-[#f0f0f0] dark:border-[#2A2A35] will-change-transform ${
         isRestaurantClosed ? "opacity-75 grayscale-[15%]" : ""
       }`}
     >
@@ -97,7 +98,7 @@ export const DashboardMenuItemCard = React.memo(function DashboardMenuItemCard({
           }
           alt={`${dish.name} from ${dishRestaurantName}`}
           className="w-full h-full"
-          imgClassName="object-cover group-hover:scale-105 transition-transform duration-300"
+          imgClassName="object-cover group-hover:scale-[1.07] transition-transform duration-300 ease-out will-change-transform"
         />
 
         {dish.isAvailable && quantityInCart > 0 ? (

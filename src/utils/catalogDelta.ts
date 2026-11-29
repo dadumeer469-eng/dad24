@@ -173,6 +173,12 @@ export function recordCatalogFull(collection: CatalogDeltaCollection): void {
  * pages; the delta simply keeps applying per-item changes).
  */
 export async function clearCatalogDelta(): Promise<void> {
+  deltaMemo = null;
+  try {
+    sessionStorage.removeItem(DELTA_SESSION_KEY);
+  } catch {
+    /* ignore */
+  }
   try {
     await setDoc(
       deltaRef(),
@@ -185,22 +191,50 @@ export async function clearCatalogDelta(): Promise<void> {
 }
 
 // The delta doc is shared by all 5 catalogue collections, and all 5 fetch
-// effects run at mount — memoise the single read briefly so a page load
-// costs exactly 1 delta read, while a tab-visible refetch minutes later
-// still sees fresh admin edits.
+// effects run at mount — memoise in memory AND sessionStorage for 10 min so
+// reloads / tab switches cost 0 extra Firestore reads while admin edits still
+// propagate rapidly (and "Refresh All Users" clears the cache immediately).
 let deltaMemo: { at: number; promise: Promise<CatalogDeltaDoc | null> } | null =
   null;
-const DELTA_MEMO_MS = 60 * 1000;
+const DELTA_MEMO_MS = 10 * 60 * 1000;
+const DELTA_SESSION_KEY = "dadu_catalog_delta_memo";
 
-/** Read the delta doc once per page load (memoised 60s). Null = no delta yet or the read failed (quota/offline). */
+export function clearDeltaMemo(): void {
+  deltaMemo = null;
+  try {
+    sessionStorage.removeItem(DELTA_SESSION_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Read the delta doc once per 10-minute window (memory + sessionStorage). */
 export function getCatalogDelta(): Promise<CatalogDeltaDoc | null> {
   const now = Date.now();
   if (deltaMemo && now - deltaMemo.at < DELTA_MEMO_MS) return deltaMemo.promise;
+  try {
+    const raw = sessionStorage.getItem(DELTA_SESSION_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { at: number; data: CatalogDeltaDoc | null };
+      if (parsed && typeof parsed.at === "number" && now - parsed.at < DELTA_MEMO_MS) {
+        const resolved = Promise.resolve(parsed.data);
+        deltaMemo = { at: parsed.at, promise: resolved };
+        return resolved;
+      }
+    }
+  } catch {
+    /* ignore storage errors */
+  }
   const promise = (async (): Promise<CatalogDeltaDoc | null> => {
     try {
       const snap = await getDoc(deltaRef());
-      if (!snap.exists()) return null;
-      return snap.data() as CatalogDeltaDoc;
+      const data = snap.exists() ? (snap.data() as CatalogDeltaDoc) : null;
+      try {
+        sessionStorage.setItem(DELTA_SESSION_KEY, JSON.stringify({ at: Date.now(), data }));
+      } catch {
+        /* ignore */
+      }
+      return data;
     } catch {
       return null;
     }
@@ -258,7 +292,12 @@ export async function applyCatalogDelta<T extends { id: string }>(
     const prev = latest.get(e.id);
     if (!prev || e.at > prev.at) latest.set(e.id, e);
   }
-  let list = [...cached];
+  // Deduplicate incoming cached items by id so stale caches cannot leak duplicate keys
+  const dedupedMap = new Map<string, T>();
+  for (const item of cached) {
+    if (item && item.id) dedupedMap.set(item.id, item);
+  }
+  let list = [...dedupedMap.values()];
   for (const e of latest.values()) {
     if (e.a === "delete") {
       list = list.filter((item) => item.id !== e.id);
@@ -270,7 +309,7 @@ export async function applyCatalogDelta<T extends { id: string }>(
         list = list.filter((item) => item.id !== e.id);
         continue;
       }
-      const fresh = { id: snap.id, ...(snap.data() as object) } as T;
+      const fresh = { ...(snap.data() as object), id: snap.id } as T;
       const idx = list.findIndex((item) => item.id === e.id);
       if (idx >= 0) list[idx] = fresh;
       else list.push(fresh);

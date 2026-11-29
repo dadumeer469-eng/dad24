@@ -148,14 +148,27 @@ export default function GroceryModule({
   // On /pharmacy show ONLY the medicine category tile — the full grocery
   // row let users switch to Rashan etc. while the header still said
   // "Pharmacy" (audit 28 Nov #10).
-  const activeCategories = useMemo(
-    () =>
-      categories
-        .filter((c) => c.isAvailable !== false)
-        .filter((c) => !isPharmacy || c.id === "gcat_medicine")
-        .sort((a, b) => (a.position ?? 99) - (b.position ?? 99)),
-    [categories, isPharmacy]
-  );
+  const activeCategories = useMemo(() => {
+    const seen = new Set<string>();
+    return categories
+      .filter((c) => c.isAvailable !== false)
+      .filter((c) => !isPharmacy || c.id === "gcat_medicine")
+      .sort((a, b) => (a.position ?? 99) - (b.position ?? 99))
+      .filter((c) => {
+        if (!c.id || seen.has(c.id)) return false;
+        seen.add(c.id);
+        return true;
+      });
+  }, [categories, isPharmacy]);
+
+  const uniqueProducts = useMemo(() => {
+    const seen = new Set<string>();
+    return products.filter((p) => {
+      if (!p.id || seen.has(p.id)) return false;
+      seen.add(p.id);
+      return true;
+    });
+  }, [products]);
 
   const categoryNameMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -170,24 +183,24 @@ export default function GroceryModule({
 
   const countByCategory = useMemo(() => {
     const counts: Record<string, number> = {};
-    for (const p of products) {
+    for (const p of uniqueProducts) {
       counts[p.categoryId] = (counts[p.categoryId] || 0) + 1;
     }
     return counts;
-  }, [products]);
+  }, [uniqueProducts]);
 
   const categoryThumb = useMemo(() => {
     const map: Record<string, string> = {};
     for (const cat of activeCategories) {
-      const first = products.find((p) => p.categoryId === cat.id && p.imageUrl);
+      const first = uniqueProducts.find((p) => p.categoryId === cat.id && p.imageUrl);
       if (first?.imageUrl) map[cat.id] = first.imageUrl;
     }
     return map;
-  }, [activeCategories, products]);
+  }, [activeCategories, uniqueProducts]);
 
   const filteredProducts = useMemo(() => {
     const q = (searchQuery || "").trim().toLowerCase();
-    return products.filter((p) => {
+    return uniqueProducts.filter((p) => {
       const matchesCategory =
         q.length > 0 || selectedCategoryId === "All" || p.categoryId === selectedCategoryId;
       const isCategoryEnabled =
@@ -200,7 +213,7 @@ export default function GroceryModule({
 
       return matchesCategory && isCategoryEnabled && matchesSearch;
     });
-  }, [products, selectedCategoryId, activeCategoryIdList, searchQuery]);
+  }, [uniqueProducts, selectedCategoryId, activeCategoryIdList, searchQuery]);
 
   const { visibleItems, hasMore, observerTargetRef } = useLazyBatchLoad<GroceryProduct>(
     filteredProducts,
@@ -218,7 +231,7 @@ export default function GroceryModule({
     if (!isGroupedView) return [] as { id: string; name: string; count: number; items: GroceryProduct[] }[];
     return activeCategories
       .map((cat) => {
-        const items = products.filter((p) => p.categoryId === cat.id);
+        const items = uniqueProducts.filter((p) => p.categoryId === cat.id);
         return {
           id: cat.id,
           name: cat.name,
@@ -227,7 +240,7 @@ export default function GroceryModule({
         };
       })
       .filter((s) => s.count > 0);
-  }, [isGroupedView, activeCategories, products]);
+  }, [isGroupedView, activeCategories, uniqueProducts]);
 
   const renderProductCard = (p: GroceryProduct, eager = false) => {
     const qty = getProductQuantityInCart(p.id);

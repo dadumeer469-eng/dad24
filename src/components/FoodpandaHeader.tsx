@@ -105,6 +105,8 @@ export default function FoodpandaHeader({
     typeof window !== "undefined" &&
     window.location.pathname.replace(/^\/+|\/+$/g, "") === "pharmacy";
   const [showPlusOne, setShowPlusOne] = useState(false);
+  const [cartBounceTick, setCartBounceTick] = useState(0);
+  const [isScrolled, setIsScrolled] = useState(false);
   const prevCartCountRef = useRef(displayedCartCount);
   useEffect(() => {
     if (displayedCartCount > prevCartCountRef.current) {
@@ -115,6 +117,21 @@ export default function FoodpandaHeader({
     }
     prevCartCountRef.current = displayedCartCount;
   }, [displayedCartCount]);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const next = window.scrollY > 24;
+      setIsScrolled((prev) => (prev === next ? prev : next));
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    const onCartLanded = () => setCartBounceTick((t) => t + 1);
+    window.addEventListener("dadu-cart-landed", onCartLanded);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("dadu-cart-landed", onCartLanded);
+    };
+  }, []);
 
   // Close the header dropdowns on outside tap / Escape — previously they
   // stayed open until their own toggle was tapped again.
@@ -268,9 +285,19 @@ export default function FoodpandaHeader({
 
   return (
     <>
-      {/* Foodpanda Signature Pink Header */}
-      <header className="relative z-40 bg-[#E21B70] text-white shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
-        <div className="relative max-w-7xl mx-auto px-3.5 sm:px-4 h-[60px] flex items-center justify-between gap-2 sm:gap-3.5">
+      {/* Foodpanda Signature Pink Header — smooth frosted-glass compact transition on scroll */}
+      <header
+        className={`sm:sticky sm:top-0 relative z-40 text-white transition-[background-color,box-shadow,backdrop-filter] duration-250 ${
+          isScrolled
+            ? "bg-[#E21B70]/92 backdrop-blur-xl shadow-[0_8px_28px_rgba(215,15,100,0.28)]"
+            : "bg-[#E21B70] shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
+        }`}
+      >
+        <div
+          className={`relative max-w-7xl mx-auto px-3.5 sm:px-4 flex items-center justify-between gap-2 sm:gap-3.5 transition-[height] duration-200 ${
+            isScrolled ? "h-[56px]" : "h-[62px]"
+          }`}
+        >
           {/* Logo + Mobile Location Trigger */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 sm:flex-initial">
             <a
@@ -516,9 +543,14 @@ export default function FoodpandaHeader({
               )}
             </div>
 
-            {/* Cart Button (design: pink circle, white cart icon, count badge) */}
-            <button
+            {/* Cart Button (Fly-to-Cart desktop target + spring bounce on land) */}
+            <motion.button
               type="button"
+              data-cart-target="desktop"
+              key={`desktop-cart-btn-${cartBounceTick}`}
+              initial={cartBounceTick > 0 ? { scale: 1.18 } : false}
+              animate={{ scale: 1 }}
+              transition={springSnappy}
               onClick={activeModule === "grocery" ? onOpenGroceryCart : onOpenCart}
               aria-label={
                 (activeModule === "grocery" ? groceryCartCount : cartCount) > 0
@@ -545,7 +577,7 @@ export default function FoodpandaHeader({
                   +1
                 </span>
               )}
-            </button>
+            </motion.button>
 
             {/* Desktop User Account Dropdown */}
             <div className="relative hidden lg:block" ref={userMenuRef}>

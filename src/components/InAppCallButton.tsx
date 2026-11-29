@@ -17,6 +17,8 @@ import {
   startCall,
 } from "../utils/webrtcCall";
 
+import { startOutgoingRingback } from "../utils/callRingtone";
+
 type Phase = "idle" | "calling" | "connected" | "ended";
 
 export default function InAppCallButton({
@@ -35,17 +37,38 @@ export default function InAppCallButton({
   const [phase, setPhase] = useState<Phase>("idle");
   const [muted, setMuted] = useState(false);
   const [callId, setCallId] = useState<string | null>(null);
+  const [callError, setCallError] = useState<string | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const remoteCandidatesRef = useRef<Set<string>>(new Set());
   const answeredRef = useRef(false);
   const callIdRef = useRef<string | null>(null);
+  const stopRingbackRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    return () => cleanup();
+    return () => {
+      stopRingbackRef.current?.();
+      stopRingbackRef.current = null;
+      cleanup();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Play gentle outgoing ringback tone while waiting for the other person to answer
+  useEffect(() => {
+    if (phase !== "calling") {
+      stopRingbackRef.current?.();
+      stopRingbackRef.current = null;
+      return;
+    }
+    const stop = startOutgoingRingback();
+    stopRingbackRef.current = stop;
+    return () => {
+      stop();
+      stopRingbackRef.current = null;
+    };
+  }, [phase]);
 
   // Watch the call doc: when the customer answers, apply their answer SDP;
   // when they decline/end, close the call.
@@ -89,6 +112,7 @@ export default function InAppCallButton({
 
   async function handleStartCall() {
     if (!peerId || phase === "calling" || phase === "connected") return;
+    setCallError(null);
     try {
       const stream = await getMicStream();
       streamRef.current = stream;
@@ -131,7 +155,8 @@ export default function InAppCallButton({
       console.error("Failed to start in-app call", e);
       cleanup();
       setPhase("idle");
-      alert("Mic permission chahiye — in-app call ke liye microphone allow karein.");
+      setCallError("Allow mic");
+      window.setTimeout(() => setCallError(null), 3500);
     }
   }
 
@@ -204,10 +229,10 @@ export default function InAppCallButton({
       type="button"
       onClick={handleStartCall}
       className="bg-gradient-to-r from-[#E21B70] to-pink-600 hover:from-[#C2145E] hover:to-pink-700 text-white py-2 sm:py-2.5 px-2 rounded-xl transition-transform duration-180 text-center font-black text-[10.5px] sm:text-xs flex items-center justify-center gap-1 shadow-md cursor-pointer active:scale-[0.97] active:brightness-110 truncate"
-      title="Call inside the app (no dialer, no phone number)"
+      title={callError || "Call inside the app (no dialer, no phone number)"}
     >
       <Phone className="w-3.5 h-3.5 shrink-0" />
-      <span className="truncate">In-App Call</span>
+      <span className="truncate">{callError || "In-App Call"}</span>
     </button>
   );
 }

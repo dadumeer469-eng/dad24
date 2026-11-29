@@ -14,6 +14,7 @@ import {
   query,
   where,
   orderBy,
+  limit,
   getDocs,
   increment,
   arrayUnion,
@@ -55,7 +56,7 @@ import {
   writeCatalogCache,
   invalidateCatalogCache,
 } from "./utils/catalogCache";
-import { applyCatalogDelta, getCatalogDelta } from "./utils/catalogDelta";
+import { applyCatalogDelta, getCatalogDelta, clearDeltaMemo } from "./utils/catalogDelta";
 import {
   clearSettingsCache,
   readSettingsCache,
@@ -91,10 +92,16 @@ import {
   usePrefersReducedMotion,
   viewTransition,
 } from "./utils/motion";
-import VoiceOrderModal, { type VoiceOrder, type VoiceOrderResult } from "./components/VoiceOrderModal";
-import ChatAgentModal from "./components/ChatAgentModal";
+import type { VoiceOrder, VoiceOrderResult } from "./components/VoiceOrderModal";
+const VoiceOrderModal = React.lazy(() => import("./components/VoiceOrderModal"));
+const ChatAgentModal = React.lazy(() => import("./components/ChatAgentModal"));
 import IncomingCallModal from "./components/IncomingCallModal";
 import { listenIncomingCalls, type CallDoc } from "./utils/webrtcCall";
+import {
+  bindCallAudioUnlock,
+  requestCallNotificationPermission,
+  showIncomingCallNotification,
+} from "./utils/callRingtone";
 import { primeAudio } from "./utils/primeAudio";
 import OrderTracker from "./components/OrderTracker";
 import AuthModal from "./components/AuthModal";
@@ -109,19 +116,25 @@ const MapLocationPickerModal = React.lazy(() => import("./components/MapLocation
 const CartDrawer = React.lazy(() => import("./components/CartDrawer"));
 const GroceryCartDrawer = React.lazy(() => import("./components/GroceryCartDrawer"));
 import FoodDetailModal from "./components/FoodDetailModal";
-import GroceryModule from "./components/GroceryModule";
+const GroceryModule = React.lazy(() => import("./components/GroceryModule"));
 import DirectoryView, { DIRECTORY_RESTAURANTS } from "./components/DirectoryView";
 import OrderSuccessAnimation from "./components/OrderSuccessAnimation";
-import OrderHistoryDrawer from "./components/OrderHistoryDrawer";
+const OrderHistoryDrawer = React.lazy(() => import("./components/OrderHistoryDrawer"));
 import OrderChat from "./components/OrderChat";
 import BottomNavBar from "./components/BottomNavBar";
 import ScrollProgress from "./components/ScrollProgress";
 import MobileAccountDrawer from "./components/MobileAccountDrawer";
 import { LazyImage } from "./components/LazyImage";
 import DaduLogoLoader from "./components/DaduLogoLoader";
+import OpeningSplash from "./components/OpeningSplash";
+import { FlyToCartLayer, HeroParallaxBanner, triggerFlyToCart } from "./components/CartMotionEffects";
 import NetworkStatusBanner from "./components/NetworkStatusBanner";
-import { CustomerSettingsModal } from "./components/CustomerSettingsModal";
-import { InfoPagesView } from "./components/InfoPagesView";
+const CustomerSettingsModal = React.lazy(() =>
+  import("./components/CustomerSettingsModal").then((m) => ({ default: m.CustomerSettingsModal })),
+);
+const InfoPagesView = React.lazy(() =>
+  import("./components/InfoPagesView").then((m) => ({ default: m.InfoPagesView })),
+);
 import useLazyBatchLoad from "./hooks/useLazyBatchLoad";
 import daduLogo from "./assets/images/dadu_food_logo_new_1782333467889.jpg";
 import { logMemoryUsage, useMemoryMonitor } from "./utils/memoryLogger";
@@ -323,7 +336,6 @@ export default function App() {
       cancelled = true;
     };
   }, []);
-  const [splashExiting, setSplashExiting] = useState(false);
   const [splashProgress, setSplashProgress] = useState(0);
   const initialUser = getCachedData<UserProfile | null>("dadu_cached_user", null);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => initialUser);
@@ -411,10 +423,16 @@ export default function App() {
     "Kacheri Road",
     "Dadu City Center",
   ];
-  const deliveryAreasList =
-    Array.isArray(deliverySettings.deliveryAreas) && deliverySettings.deliveryAreas.length > 0
-      ? deliverySettings.deliveryAreas
-      : DEFAULT_DELIVERY_AREAS;
+  const deliveryAreasList = Array.from(
+    new Set(
+      (Array.isArray(deliverySettings.deliveryAreas) && deliverySettings.deliveryAreas.length > 0
+        ? deliverySettings.deliveryAreas
+        : DEFAULT_DELIVERY_AREAS
+      )
+        .map((a) => String(a || "").trim())
+        .filter(Boolean)
+    )
+  );
 
   // First-order FREE delivery (user decision 27 Nov 2026): a signed-in user
   // with ZERO previous orders gets Rs 0 delivery on their first order —
@@ -883,120 +901,110 @@ export default function App() {
       return null;
     }
   });
+  const googleSignInInFlightRef = useRef<string | null>(null);
   const handleGoogleUser = async (gUser: { uid: string; displayName: string | null; email: string | null; photoURL: string | null }) => {
-        const googleEmail = (gUser.email || "").trim().toLowerCase();
-        let docId = `g_${gUser.uid}`;
-        let existingData: any = null;
-
-        // SAVE THE LOGIN FIRST, before any Firestore work. The redirect
-        // pickup runs once and must not be lost if the profile sync hangs
-        // or fails — localStorage is what makes the login stick across
-        // reloads, and the profile effect reads it on mount.
+        if (googleSignInInFlightRef.current === gUser.uid) return;
+        googleSignInInFlightRef.current = gUser.uid;
         try {
-          localStorage.setItem("dadu_user_phone", docId);
-        } catch {
-          // storage unavailable — continue; the in-memory login below still runs
-        }
+          const googleEmail = (gUser.email || "").trim().toLowerCase();
+          let docId = `g_${gUser.uid}`;
+          let existingData: any = null;
 
-        // Sync the Firestore profile. A transient Firestore failure must NOT
-        // stop the login itself (that is what made Google sign-in silently
-        // drop the user after the redirect). The local login below always runs.
-        try {
-          if (googleEmail) {
-            const q = query(collection(db, "users"), where("email", "==", googleEmail));
-            const snap = await getDocs(q);
-            if (!snap.empty) {
-              docId = snap.docs[0].id;
-              existingData = snap.docs[0].data();
+          // Sync the Firestore profile. A transient Firestore failure must NOT
+          // stop the login itself — the local login below always runs.
+          try {
+            if (googleEmail) {
+              const q = query(collection(db, "users"), where("email", "==", googleEmail));
+              const snap = await getDocs(q);
+              if (!snap.empty) {
+                docId = snap.docs[0].id;
+                existingData = snap.docs[0].data();
+              }
             }
-          }
 
-          if (!existingData) {
-            const directSnap = await getDoc(doc(db, "users", docId));
-            if (directSnap.exists()) {
-              existingData = directSnap.data();
+            if (!existingData) {
+              const directSnap = await getDoc(doc(db, "users", docId));
+              if (directSnap.exists()) {
+                existingData = directSnap.data();
+              }
             }
-          }
 
-          if (existingData && (existingData.status === "blocked" || existingData.isBlacklisted)) {
-            throw new Error("This account has been restricted. Contact support at 03277004471.");
-          }
+            if (existingData && (existingData.status === "blocked" || existingData.isBlacklisted)) {
+              throw new Error("This account has been restricted. Contact support at 03277004471.");
+            }
 
-          const profileRef = doc(db, "users", docId);
-          if (existingData) {
-            await setDoc(
-              profileRef,
-              {
+            const profileRef = doc(db, "users", docId);
+            if (existingData) {
+              await setDoc(
+                profileRef,
+                {
+                  firebaseUid: gUser.uid,
+                  email: googleEmail || existingData.email || "",
+                  name: existingData.name || gUser.displayName || "Dadu Customer",
+                  status: existingData.status === "locked" ? "locked" : "verified",
+                },
+                { merge: true }
+              ).catch(() => {});
+            } else {
+              const newProfile: any = {
+                uid: docId,
                 firebaseUid: gUser.uid,
-                email: googleEmail || existingData.email || "",
-                name: existingData.name || gUser.displayName || "Dadu Customer",
-                status: existingData.status === "locked" ? "locked" : "verified",
-              },
-              { merge: true }
-            ).catch(() => {});
-          } else {
-            const newProfile: any = {
-              uid: docId,
-              firebaseUid: gUser.uid,
-              name: gUser.displayName || "Dadu Customer",
-              email: googleEmail,
-              phone: "",
-              address: manualAddress ? `${manualAddress.area}, ${manualAddress.street}` : "",
-              role: "buyer",
-              status: "verified",
-              ordersCount: 0,
-              totalOrders: 0,
-              isBlacklisted: false,
-              createdAt: new Date(),
-            };
-            if (globalCoords) {
-              newProfile.savedLocation = {
-                lat: globalCoords.latitude,
-                lng: globalCoords.longitude,
-                area: manualAddress?.area || "",
-                street: manualAddress?.street || "",
+                name: gUser.displayName || "Dadu Customer",
+                email: googleEmail,
+                phone: "",
+                address: manualAddress ? `${manualAddress.area}, ${manualAddress.street}` : "",
+                role: "buyer",
+                status: "verified",
+                ordersCount: 0,
+                totalOrders: 0,
+                isBlacklisted: false,
+                createdAt: new Date(),
               };
+              if (globalCoords) {
+                newProfile.savedLocation = {
+                  lat: globalCoords.latitude,
+                  lng: globalCoords.longitude,
+                  area: manualAddress?.area || "",
+                  street: manualAddress?.street || "",
+                };
+              }
+              await setDoc(profileRef, newProfile).catch(() => {});
             }
-            await setDoc(profileRef, newProfile).catch(() => {});
+          } catch (e: any) {
+            if (e?.message && /restricted/.test(e.message)) throw e;
+            console.warn("[google-login] profile sync failed, continuing with local login:", e?.code || e);
           }
-        } catch (e: any) {
-          // A blocked account must still be blocked; anything else is a
-          // transient sync failure — log in locally anyway.
-          if (e?.message && /restricted/.test(e.message)) throw e;
-          console.warn("[google-login] profile sync failed, continuing with local login:", e?.code || e);
-        }
 
-        // Save the final docId (it may have changed if an existing profile
-        // was found by email) and log the user in DIRECTLY in state.
-        // Do not rely on the synthetic storage event alone to update the
-        // header — set the profile here so the login shows immediately.
-        try {
-          localStorage.setItem("dadu_user_phone", docId);
-        } catch {
-          // ignore
+          const directProfile: UserProfile = {
+            name: (existingData?.name as string) || gUser.displayName || "Dadu Customer",
+            phone: (existingData?.phone as string) || "",
+            email: googleEmail || (existingData?.email as string) || "",
+            address: (existingData?.address as string) || "",
+            role: (existingData?.role as UserProfile["role"]) || "buyer",
+            ordersCount: (existingData?.ordersCount as number) || (existingData?.totalOrders as number) || 0,
+            ...(existingData || {}),
+            uid: docId,
+          } as UserProfile;
+
+          // Persist cached profile BEFORE writing dadu_user_phone + dispatching
+          // storage event so initializeUser never overwrites Google name/email
+          // with a generic "Dadu Guest" fallback if Firestore is slow/offline.
+          try {
+            setCachedData("dadu_cached_user", directProfile);
+            localStorage.setItem("dadu_user_phone", docId);
+          } catch {
+            // ignore
+          }
+          setCurrentUser(directProfile);
+          window.dispatchEvent(new StorageEvent("storage", { key: "dadu_user_phone" }));
+          setIsAuthOpen(false);
+          setToastNotification({
+            title: "Signed in with Google",
+            message: `Welcome, ${directProfile.name || "Customer"}!`,
+          });
+        } finally {
+          googleSignInInFlightRef.current = null;
         }
-        window.dispatchEvent(new StorageEvent("storage", { key: "dadu_user_phone" }));
-        const directProfile: UserProfile = {
-          name: (existingData?.name as string) || gUser.displayName || "Dadu Customer",
-          phone: (existingData?.phone as string) || "",
-          email: googleEmail || (existingData?.email as string) || "",
-          address: (existingData?.address as string) || "",
-          role: (existingData?.role as UserProfile["role"]) || "buyer",
-          ordersCount: (existingData?.ordersCount as number) || (existingData?.totalOrders as number) || 0,
-          ...(existingData || {}),
-          uid: docId,
-        } as UserProfile;
-        setCurrentUser(directProfile);
-        try {
-          setCachedData("dadu_cached_user", directProfile);
-        } catch {
-          // ignore
-        }
-        setIsAuthOpen(false);
-        setToastNotification({
-          title: "Signed in with Google",
-          message: `Welcome, ${gUser.displayName || "Customer"}!`,
-        });
   };
 
   // Google redirect sign-in pickup: after "Continue with Google" redirects
@@ -1379,16 +1387,38 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [showInstallBubble]);
 
-  // Global incoming-call listener (customer). Riders are excluded: when
-  // role === "rider" the app renders RiderPanel instead, which has its own
-  // listener + modal — listening here too would double-fire.
+  // Global incoming-call listener (customer): ONLY subscribe when the customer
+  // actually has an active order in progress (riders never call idle browsers).
+  // Eliminates an always-on Firestore `calls` listener for every idle user.
+  const hasActiveOrder = useMemo(
+    () =>
+      orders.some(
+        (o) =>
+          o.status !== "delivered" &&
+          o.status !== "completed" &&
+          o.status !== "cancelled",
+      ),
+    [orders],
+  );
+  // Unlock Web Audio on first tap so incoming call ringtones can ring on mobile browsers
   useEffect(() => {
-    if (!currentUser?.uid || currentUser.role === "rider") return;
+    return bindCallAudioUnlock();
+  }, []);
+
+  useEffect(() => {
+    if (!currentUser?.uid || currentUser.role === "rider" || !hasActiveOrder) return;
+    requestCallNotificationPermission();
     const unsub = listenIncomingCalls(currentUser.uid, (call) => {
       setIncomingCall(call);
+      showIncomingCallNotification(call.callerName || "Dadu Food Rider", call.orderId);
+      setToastNotification({
+        title: `Incoming Call · ${call.callerName || "Dadu Food Rider"}`,
+        message: "Rider aapko app ke andar call kar raha hai — pick karne ke liye Answer dabayein!",
+        durationMs: 7000,
+      });
     });
     return () => unsub();
-  }, [currentUser?.uid, currentUser?.role]);
+  }, [currentUser?.uid, currentUser?.role, hasActiveOrder]);
 
   const handleInstallClick = async () => {
     if (deferredPrompt) {
@@ -1458,24 +1488,28 @@ export default function App() {
     const initializeUser = async () => {
       const savedPhone = localStorage.getItem("dadu_user_phone");
       if (savedPhone) {
-        // Read Firestore Profile details
-        const profileRef = doc(db, "users", savedPhone);
-        const profileSnap = await getDoc(profileRef);
-
         let userData: any = null;
         let userUid = savedPhone;
 
-        if (profileSnap.exists()) {
-          userData = profileSnap.data();
-        } else {
-          // Check if there is a user with this phone number or username (e.g., rider registered with custom UID)
-          const lowerSavedPhone = savedPhone.toLowerCase();
-          const q = query(collection(db, "users"), where("phone", "==", lowerSavedPhone));
-          const qSnap = await getDocs(q);
-          if (!qSnap.empty) {
-            userData = qSnap.docs[0].data();
-            userUid = qSnap.docs[0].id;
+        try {
+          // Read Firestore Profile details
+          const profileRef = doc(db, "users", savedPhone);
+          const profileSnap = await getDoc(profileRef);
+
+          if (profileSnap.exists()) {
+            userData = profileSnap.data();
+          } else if (!savedPhone.startsWith("g_")) {
+            // Check if there is a user with this phone number or username (e.g., rider registered with custom UID)
+            const lowerSavedPhone = savedPhone.toLowerCase();
+            const q = query(collection(db, "users"), where("phone", "==", lowerSavedPhone));
+            const qSnap = await getDocs(q);
+            if (!qSnap.empty) {
+              userData = qSnap.docs[0].data();
+              userUid = qSnap.docs[0].id;
+            }
           }
+        } catch (err) {
+          console.warn("[auth] Failed to read Firestore user profile, using cached/auth fallback:", err);
         }
 
         if (userData) {
@@ -1486,31 +1520,57 @@ export default function App() {
             setIsAdminConsoleOpen(false);
           }
         } else {
-          // Unverified / missing Firestore profile defaults strictly to standard buyer role
-          const fallback: UserProfile = {
-            uid: savedPhone,
-            name: "Dadu Guest",
-            phone: savedPhone,
-            address: "",
-            role: "buyer",
-            ordersCount: 0,
-          };
+          // Preserve cached Google/user profile or active Firebase Auth user if Firestore doc is not available yet
+          const cached = getCachedData<UserProfile | null>("dadu_cached_user", null);
+          const fbUser = auth.currentUser;
+          const isGoogleId = savedPhone.startsWith("g_");
+          const fallback: UserProfile =
+            cached && cached.uid === savedPhone
+              ? cached
+              : {
+                  uid: savedPhone,
+                  name: (isGoogleId && fbUser?.displayName) || "Dadu Customer",
+                  phone: isGoogleId ? "" : savedPhone,
+                  email: (isGoogleId && fbUser?.email) || "",
+                  address: "",
+                  role: "buyer",
+                  ordersCount: 0,
+                };
           setCurrentUser(fallback);
           setCachedData("dadu_cached_user", fallback);
-          setIsAdminConsoleOpen(false);
+          if (fallback.role !== "admin" && fallback.role !== "staff") {
+            setIsAdminConsoleOpen(false);
+          }
         }
 
-        // Live listen to profile changes using the correct userUid
-        unsubscribe = onSnapshot(doc(db, "users", userUid), (docSnap) => {
-           if (docSnap.exists()) {
-              const liveProfile = { uid: userUid, ...docSnap.data() } as UserProfile;
-              setCurrentUser(liveProfile);
-              setCachedData("dadu_cached_user", liveProfile);
-              if (liveProfile.role !== "admin" && liveProfile.role !== "staff") {
-                setIsAdminConsoleOpen(false);
+        // Live profile listener ONLY when account needs live unlock/unblock alerts
+        // or rider status updates — normal verified buyers already loaded via getDoc,
+        // saving 1 permanent Firestore WebSocket listener per browsing customer.
+        const activeStatus = userData?.status;
+        const activeRole = userData?.role;
+        const needsLiveProfile =
+          activeStatus === "locked" ||
+          activeStatus === "blocked" ||
+          activeRole === "rider" ||
+          Boolean(userData?.needsUnblockAlert);
+        if (needsLiveProfile) {
+          unsubscribe = onSnapshot(
+            doc(db, "users", userUid),
+            (docSnap) => {
+              if (docSnap.exists()) {
+                const liveProfile = { uid: userUid, ...docSnap.data() } as UserProfile;
+                setCurrentUser(liveProfile);
+                setCachedData("dadu_cached_user", liveProfile);
+                if (liveProfile.role !== "admin" && liveProfile.role !== "staff") {
+                  setIsAdminConsoleOpen(false);
+                }
               }
-           }
-        });
+            },
+            (err) => {
+              console.warn("[auth] Profile snapshot listener error:", err?.code || err);
+            }
+          );
+        }
       } else {
         setCurrentUser(null);
         localStorage.removeItem("dadu_cached_user");
@@ -1561,7 +1621,17 @@ export default function App() {
     }
   }, [currentUser?.status]);
 
-  // 1.5. Ultra 60FPS Smooth Fast Loading Splash Screen Animation
+  const handleSkipSplash = useCallback(() => {
+    try {
+      sessionStorage.setItem("dadu_splash_seen", "1");
+    } catch {
+      // ignore storage errors
+    }
+    setSplashProgress(100);
+    setShowSplash(false);
+  }, []);
+
+  // 1.5. Cinema-Style Curtain Reveal Opening Animation (~1.7s, homepage renders live underneath)
   useEffect(() => {
     if (sessionStorage.getItem("dadu_splash_seen")) {
       setShowSplash(false);
@@ -1570,11 +1640,10 @@ export default function App() {
 
     setShowSplash(true);
     setSplashProgress(0);
-    setSplashExiting(false);
 
     let animationFrameId: number;
     const startTime = performance.now();
-    const duration = 2400; // ~2.4s — long enough to actually SEE the opening animation (floating food, scooter, staggered letters, shine sweep)
+    const duration = 1700;
 
     const updateProgress = (currentTime: number) => {
       const elapsed = currentTime - startTime;
@@ -1584,12 +1653,12 @@ export default function App() {
       if (progress < 100) {
         animationFrameId = requestAnimationFrame(updateProgress);
       } else {
-        sessionStorage.setItem("dadu_splash_seen", "1");
-        // Smooth fade-out instead of an abrupt cut
-        setSplashExiting(true);
-        setTimeout(() => {
-          setShowSplash(false);
-        }, 300);
+        try {
+          sessionStorage.setItem("dadu_splash_seen", "1");
+        } catch {
+          // ignore storage errors
+        }
+        setShowSplash(false);
       }
     };
 
@@ -1683,7 +1752,7 @@ export default function App() {
         } else {
           const list: Dish[] = [];
           snapshot.forEach((doc) => {
-            list.push({ id: doc.id, ...doc.data() } as Dish);
+            list.push({ ...doc.data(), id: doc.id } as Dish);
           });
           list.sort((a, b) => (a.position || 0) - (b.position || 0));
           setDishes(list);
@@ -1863,7 +1932,7 @@ export default function App() {
         if (cancelled) return;
         const list: FoodCategory[] = [];
         snapshot.forEach((doc) => {
-          list.push({ id: doc.id, ...doc.data() } as FoodCategory);
+          list.push({ ...doc.data(), id: doc.id } as FoodCategory);
         });
 
         if (list.length === 0) {
@@ -2046,7 +2115,7 @@ export default function App() {
         );
         const list: GroceryCategory[] = [];
         snapshot.forEach((doc) => {
-          list.push({ id: doc.id, ...doc.data() } as GroceryCategory);
+          list.push({ ...doc.data(), id: doc.id } as GroceryCategory);
         });
         list.sort((a, b) => (a.position || 0) - (b.position || 0));
         // Merge owner catalogue in so new categories (e.g. Medicine) show
@@ -2180,7 +2249,7 @@ export default function App() {
         );
         const list: GroceryProduct[] = [];
         snapshot.forEach((doc) => {
-          list.push({ id: doc.id, ...doc.data() } as GroceryProduct);
+          list.push({ ...doc.data(), id: doc.id } as GroceryProduct);
         });
         // Merge owner catalogue in so new products (e.g. medicines) show
         // immediately even if Firestore still holds the older list.
@@ -2387,7 +2456,7 @@ export default function App() {
         if (cancelled) return;
         const list: Voucher[] = [];
         snapshot.forEach((docSnap) => {
-          list.push({ id: docSnap.id, ...docSnap.data() } as Voucher);
+          list.push({ ...docSnap.data(), id: docSnap.id } as Voucher);
         });
         setVouchers(list);
         writeCatalogCache("vouchers", list);
@@ -2541,29 +2610,38 @@ export default function App() {
       document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [catalogRefreshTick]);
-  // Admin "Refresh All Users" signal — one tiny doc listener. When the admin presses
-  // Refresh in the admin panel, this fires and re-runs the fetch-once effects above
-  // (via catalogRefreshTick), so every open user page reloads the latest menu/prices.
+  // Admin "Refresh All Users" signal — checked via lightweight throttled getDoc
+  // (once every 10 min on mount / tab return) instead of holding an always-on
+  // WebSocket listener open for every guest visitor.
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      doc(db, "settings", "refresh_signal"),
-      (docSnap) => {
-        if (!docSnap.exists()) return;
+    let cancelled = false;
+    const CHECK_INTERVAL_MS = 10 * 60 * 1000;
+    const LAST_CHECK_KEY = "dadu_refresh_signal_checked_at";
+    const LAST_SEEN_KEY = "dadu_refresh_signal_seen_ts";
+
+    const checkRefreshSignal = async (force = false) => {
+      try {
+        const now = Date.now();
+        const lastCheck = Number(sessionStorage.getItem(LAST_CHECK_KEY) || 0);
+        if (!force && now - lastCheck < CHECK_INTERVAL_MS) return;
+        sessionStorage.setItem(LAST_CHECK_KEY, String(now));
+
+        const docSnap = await getDoc(doc(db, "settings", "refresh_signal"));
+        if (cancelled || !docSnap.exists()) return;
         const ts = Number(docSnap.data()?.updatedAt || 0);
-        if (!refreshSignalInitRef.current) {
-          refreshSignalInitRef.current = true;
+        if (!ts) return;
+
+        const prevSeen = Number(localStorage.getItem(LAST_SEEN_KEY) || 0);
+        if (!prevSeen) {
+          localStorage.setItem(LAST_SEEN_KEY, String(ts));
           lastRefreshSignalRef.current = ts;
           return;
         }
-        if (ts && ts !== lastRefreshSignalRef.current) {
+        if (ts > prevSeen) {
+          localStorage.setItem(LAST_SEEN_KEY, String(ts));
           lastRefreshSignalRef.current = ts;
-          // Admin pressed "Refresh All Users": drop the TTL catalogue cache
-          // FIRST so the fetch effects below re-read from Firestore instead
-          // of serving the still-fresh cache (otherwise the admin's price /
-          // product edits would not reach users until the TTL expired).
+          clearDeltaMemo();
           invalidateCatalogCache();
-          // Same for the 1h settings cache — an admin edit pushed with
-          // Refresh must reach users at once, not after the TTL.
           clearSettingsCache();
           setCatalogRefreshTick((t) => t + 1);
           setToastNotification({
@@ -2571,12 +2649,22 @@ export default function App() {
             message: "Menu aur prices refresh ho gaye.",
           });
         }
-      },
-      (err) => {
-        console.warn("Refresh signal notice:", handleFirestoreError(err));
-      },
-    );
-    return () => unsubscribe();
+      } catch (err) {
+        if (!cancelled) {
+          console.warn("Refresh signal notice:", handleFirestoreError(err));
+        }
+      }
+    };
+
+    checkRefreshSignal(false);
+    const handleVisibility = () => {
+      if (!document.hidden) checkRefreshSignal(false);
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
   }, []);
 
   // 3f. Load favorites from LocalStorage on mount
@@ -2631,34 +2719,43 @@ export default function App() {
     localStorage.setItem("dadu_grocery_cart", JSON.stringify(groceryCartItems));
   }, [groceryCartItems]);
 
-  // 4. Real-time Orders & Notification Listeners
+  // Keep a ref to latest user metadata so the orders/notifications listeners
+  // below ONLY depend on stable primitive keys (uid, role, isAdminConsoleOpen)
+  // and NEVER tear down & re-bill all docs when location/coins/profile updates.
+  const currentUserRef = useRef<UserProfile | null>(currentUser);
+  currentUserRef.current = currentUser;
+
+  // 4. Real-time Orders & Notification Listeners (bounded with limit() to control reads)
   useEffect(() => {
-    if (!currentUser) {
+    const uid = currentUser?.uid;
+    const role = currentUser?.role;
+    if (!uid) {
       setOrders([]);
       setNotifications([]);
       setOrdersLoaded(false);
       return;
     }
 
-    // Trigger orders snapshots depending on role authorizations
-    let ordersQuery;
-    if (currentUser.role === "admin") {
-      ordersQuery = collection(db, "orders");
-    } else {
-      ordersQuery = query(
-        collection(db, "orders"),
-        where("userId", "==", currentUser.uid),
-      );
-    }
+    // Trigger bounded orders snapshots depending on role & whether AdminPanel is open
+    const ordersQuery =
+      role === "admin"
+        ? query(
+            collection(db, "orders"),
+            orderBy("createdAt", "desc"),
+            limit(isAdminConsoleOpen ? 200 : 30),
+          )
+        : query(
+            collection(db, "orders"),
+            where("userId", "==", uid),
+            limit(30),
+          );
 
-    console.log("Trace: Initializing Orders collection listener...");
     const unsubscribeOrders = onSnapshot(
       ordersQuery,
       (snapshot) => {
-        console.log("Trace: Orders snapshot received, size:", snapshot.size);
         const list: Order[] = [];
         snapshot.forEach((doc) => {
-          list.push({ id: doc.id, ...doc.data() } as Order);
+          list.push({ ...doc.data(), id: doc.id } as Order);
         });
         // Sort newest order first
         list.sort(
@@ -2685,7 +2782,8 @@ export default function App() {
               speed: (o as { speed?: string }).speed || "standard",
             })),
           );
-          if (currentUser) {
+          const latestUser = currentUserRef.current;
+          if (latestUser) {
             const counts = new Map<string, number>();
             let spent = 0;
             for (const o of list) {
@@ -2700,8 +2798,8 @@ export default function App() {
               .slice(0, 3)
               .map(([n]) => n);
             saveUserProfile({
-              name: currentUser.name,
-              phone: currentUser.phone,
+              name: latestUser.name,
+              phone: latestUser.phone,
               totalOrders: list.length,
               totalSpent: spent,
               favourites: favs,
@@ -2713,7 +2811,7 @@ export default function App() {
         }
 
         // Detect live status transitions for buyer orders and play status chime!
-        if (currentUser.role !== "admin") {
+        if (role !== "admin") {
           const prevMap = prevOrderStatusesRef.current;
           const hadInitialSnapshot = Object.keys(prevMap).length > 0;
 
@@ -2767,7 +2865,7 @@ export default function App() {
         }
 
         // If buyer has active orders, update our live tracker automatically!
-        if (currentUser.role !== "admin" && list.length > 0) {
+        if (role !== "admin" && list.length > 0) {
           // Find latest non-completed order to show
           const latestActive = list.find(
             (o) =>
@@ -2788,23 +2886,19 @@ export default function App() {
       },
     );
 
-    // Notify listeners mapping
+    // Bounded notifications listener (latest 25)
     const notifsQuery = query(
       collection(db, "notifications"),
-      where("userId", "==", currentUser.uid),
+      where("userId", "==", uid),
+      limit(25),
     );
 
-    console.log("Trace: Initializing Notifications collection listener...");
     const unsubscribeNotif = onSnapshot(
       notifsQuery,
       (snapshot) => {
-        console.log(
-          "Trace: Notifications snapshot received, size:",
-          snapshot.size,
-        );
         const list: AppNotification[] = [];
         snapshot.forEach((doc) => {
-          list.push({ id: doc.id, ...doc.data() } as AppNotification);
+          list.push({ ...doc.data(), id: doc.id } as AppNotification);
         });
 
         // Sort newest alert first
@@ -2840,7 +2934,7 @@ export default function App() {
       unsubscribeOrders();
       unsubscribeNotif();
     };
-  }, [currentUser]);
+  }, [currentUser?.uid, currentUser?.role, isAdminConsoleOpen]);
 
   // Handle Log Outs (warn before wiping active cart)
   const performLogout = async (clearCart: boolean) => {
@@ -3192,6 +3286,18 @@ export default function App() {
       return;
     }
 
+    if (quantityToAdd > 0) {
+      const selectedSizeImg = options?.size
+        ? dish.sizes?.find((s) => s.name === options.size)?.imageUrl
+        : undefined;
+      const selectedFlavorImg = options?.flavor
+        ? dish.flavors?.find((f) => f.name === options.flavor)?.imageUrl
+        : undefined;
+      triggerFlyToCart({
+        imageUrl: selectedFlavorImg || selectedSizeImg || dish.imageUrl,
+      });
+    }
+
     setCartItems((prev) => {
       const existing = prev.find((item) => item.dishId === cartItemId);
       if (existing) {
@@ -3307,6 +3413,10 @@ export default function App() {
         },
       });
       return;
+    }
+
+    if (quantity > 0) {
+      triggerFlyToCart({ imageUrl: product.imageUrl });
     }
 
     setGroceryCartItems((prev) => {
@@ -5047,16 +5157,20 @@ export default function App() {
         );
       })()}
 
-      <OrderHistoryDrawer
-        isOpen={isHistoryDrawerOpen}
-        onClose={() => setIsHistoryDrawerOpen(false)}
-        orders={orders}
-        onReorder={handleReorder}
-        onTrackOrder={(order) => {
-          setActiveTrackingOrder(order);
-          setIsTrackingModalOpen(true);
-        }}
-      />
+      {isHistoryDrawerOpen && (
+        <Suspense fallback={null}>
+          <OrderHistoryDrawer
+            isOpen={isHistoryDrawerOpen}
+            onClose={() => setIsHistoryDrawerOpen(false)}
+            orders={orders}
+            onReorder={handleReorder}
+            onTrackOrder={(order) => {
+              setActiveTrackingOrder(order);
+              setIsTrackingModalOpen(true);
+            }}
+          />
+        </Suspense>
+      )}
 
       <MobileAccountDrawer
         isOpen={isMobileAccountOpen}
@@ -5083,17 +5197,21 @@ export default function App() {
         onToggleTheme={handleToggleTheme}
       />
 
-      <CustomerSettingsModal
-        isOpen={isSettingsModalOpen}
-        onClose={() => setIsSettingsModalOpen(false)}
-        user={currentUser}
-        onUserUpdated={(updated) => {
-          setCurrentUser(updated);
-          setCachedData("dadu_cached_user", updated);
-        }}
-        language={language}
-        onLanguageChange={handleLanguageChange}
-      />
+      {isSettingsModalOpen && (
+        <Suspense fallback={null}>
+          <CustomerSettingsModal
+            isOpen={isSettingsModalOpen}
+            onClose={() => setIsSettingsModalOpen(false)}
+            user={currentUser}
+            onUserUpdated={(updated) => {
+              setCurrentUser(updated);
+              setCachedData("dadu_cached_user", updated);
+            }}
+            language={language}
+            onLanguageChange={handleLanguageChange}
+          />
+        </Suspense>
+      )}
 
       {/* Sign-out Cart Protection Dialog */}
       <AnimatePresence>
@@ -5650,44 +5768,6 @@ export default function App() {
   );
 
 
-  if (showSplash) {
-    return (
-      <div className={`min-h-screen bg-[#FF2B85] text-white flex flex-col items-center justify-center p-6 text-center select-none font-sans relative overflow-hidden transition-opacity duration-300 ${splashExiting ? "opacity-0" : "opacity-100"}`}>
-        <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-white/15 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-[#D70F64]/60 blur-3xl pointer-events-none" />
-
-        <motion.div
-          initial={{ scale: 0.82, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-          className="relative z-10 mb-6 flex flex-col items-center"
-        >
-          <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl bg-white p-2 shadow-2xl flex items-center justify-center overflow-hidden border-4 border-white/30">
-            <img
-              src={daduLogo}
-              alt="Dadu Food Logo"
-              className="w-full h-full object-cover rounded-2xl"
-            />
-          </div>
-        </motion.div>
-
-        <motion.div
-          initial={{ y: 14, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ delay: 0.12, duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-          className="relative z-10 space-y-1.5"
-        >
-          <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-white">
-            dadu<span className="font-extrabold text-pink-100">food</span>
-          </h1>
-          <p className="text-xs font-bold text-white/90 tracking-wide">
-            Fresh Food &amp; 297 Groceries Delivered Fast in Dadu
-          </p>
-        </motion.div>
-      </div>
-    );
-  }
-
   if (currentUser?.status === "blocked") {
     return (
       <div className="min-h-screen bg-black text-white flex flex-col items-center justify-center p-6 text-center">
@@ -5931,175 +6011,16 @@ export default function App() {
       {/* Scroll progress bar */}
       <ScrollProgress />
 
-      {/* Welcome Intro Splash — Pink Ripple Opening (brand splash) */}
-      <AnimatePresence mode="wait">
-        {showSplash && (
-          <motion.div
-            initial={{ opacity: 1 }}
-            exit={{
-              opacity: 0,
-              scale: 1.06,
-              filter: "blur(6px)",
-              transition: { duration: 0.22, ease: "easeOut" },
-            }}
-            className="fixed inset-0 z-[99999] flex items-center justify-center overflow-hidden select-none"
-            style={{
-              background:
-                "linear-gradient(160deg, #FF2B85 0%, #E21B70 42%, #C40E5B 74%, #A80B4E 100%)",
-            }}
-          >
-            {/* Soft light blobs for depth */}
-            <div className="absolute inset-0 pointer-events-none">
-              <div className="absolute -top-24 -left-24 w-96 h-96 bg-white/15 rounded-full blur-3xl" />
-              <div className="absolute -bottom-32 -right-20 w-[28rem] h-[28rem] bg-[#FF7AB8]/25 rounded-full blur-3xl" />
-              <div className="absolute top-1/3 right-1/4 w-64 h-64 bg-[#FFD166]/20 rounded-full blur-3xl" />
-            </div>
+      {/* Cinema Curtain Reveal Opening Animation (homepage stays live underneath) */}
+      <OpeningSplash
+        visible={showSplash}
+        progress={splashProgress}
+        logoSrc={daduLogo}
+        onSkip={handleSkipSplash}
+      />
 
-            {/* Expanding ripple rings (the GIF's signature) */}
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              {[0, 1, 2].map((i) => (
-                <motion.div
-                  key={i}
-                  initial={{ scale: 0.55, opacity: 0.6 }}
-                  animate={prefersReducedMotion ? { scale: 0.55, opacity: 0 } : { scale: 2.1, opacity: 0 }}
-                  transition={
-                    prefersReducedMotion
-                      ? { duration: 0 }
-                      : {
-                          duration: 1.7,
-                          repeat: Infinity,
-                          delay: i * 0.55,
-                          ease: "easeOut",
-                        }
-                  }
-                  className="absolute w-[300px] h-[300px] md:w-[380px] md:h-[380px] rounded-full border-2 border-white/70"
-                />
-              ))}
-              {/* Static faint rings for the layered GIF look */}
-              <div className="absolute w-[300px] h-[300px] md:w-[380px] md:h-[380px] rounded-full border border-white/25" />
-              <div className="absolute w-[220px] h-[220px] md:w-[280px] md:h-[280px] rounded-full border border-white/30" />
-              <div className="absolute w-[150px] h-[150px] md:w-[190px] md:h-[190px] rounded-full border border-white/20" />
-            </div>
-
-            {/* Floating food — drifts up around the logo (premium app-opening feel) */}
-            <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
-              {[
-                { e: "🍔", left: "12%", size: "text-3xl", dur: 3.4, delay: 0.2 },
-                { e: "🍕", left: "82%", size: "text-3xl", dur: 3.8, delay: 0.5 },
-                { e: "🍟", left: "22%", size: "text-2xl", dur: 3.1, delay: 0.9 },
-                { e: "🥤", left: "72%", size: "text-2xl", dur: 3.6, delay: 1.2 },
-                { e: "🍦", left: "38%", size: "text-2xl", dur: 3.2, delay: 1.5 },
-                { e: "🍩", left: "62%", size: "text-2xl", dur: 3.9, delay: 0.7 },
-              ].map((f, i) => (
-                <motion.span
-                  key={i}
-                  initial={{ y: 40, opacity: 0, rotate: -12 }}
-                  animate={prefersReducedMotion ? { y: 0, opacity: 0.9, rotate: 0 } : { y: [40, -90, 40], opacity: [0, 0.95, 0], rotate: [-12, 10, -12] }}
-                  transition={prefersReducedMotion ? { duration: 0 } : { duration: f.dur, delay: f.delay, repeat: Infinity, ease: "easeInOut" }}
-                  className={`absolute bottom-[18%] ${f.size}`}
-                  style={{ left: f.left }}
-                >
-                  {f.e}
-                </motion.span>
-              ))}
-            </div>
-
-            {/* Delivery scooter rides across the bottom */}
-            <motion.div
-              initial={{ x: "-20vw", opacity: 0 }}
-              animate={prefersReducedMotion ? { x: 0, opacity: 0 } : { x: ["-20vw", "120vw"], opacity: [0, 1, 1, 0] }}
-              transition={prefersReducedMotion ? { duration: 0 } : { duration: 2.4, delay: 0.35, ease: "easeInOut" }}
-              className="absolute bottom-6 left-0 text-4xl md:text-5xl pointer-events-none"
-              aria-hidden="true"
-            >
-              🛵
-            </motion.div>
-
-            {/* Center content */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.85 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 1.12, transition: { duration: 0.18 } }}
-              transition={{ duration: 0.35, ease: "easeOut" }}
-              className="relative z-10 flex flex-col items-center justify-center text-white w-full px-4 text-center"
-            >
-              {/* Logo — pops in with a spring, glossy white ring */}
-              <motion.div
-                initial={{ scale: 0, rotate: -12 }}
-                animate={{ scale: 1, rotate: 0 }}
-                transition={{ type: "spring", stiffness: 260, damping: 16, delay: 0.08 }}
-                className="relative mb-6"
-              >
-                <div className="absolute -inset-3 bg-white/40 blur-2xl rounded-full scale-110 pointer-events-none" />
-                <motion.div
-                  animate={prefersReducedMotion ? { y: 0 } : { y: [0, -6, 0] }}
-                  transition={prefersReducedMotion ? { duration: 0 } : { duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
-                  className="relative w-36 h-36 md:w-44 md:h-44 rounded-full overflow-hidden bg-white shadow-[0_20px_60px_rgba(0,0,0,0.35),inset_0_2px_0_rgba(255,255,255,0.9)] border-4 border-white/90 p-1.5"
-                >
-                  <img
-                    src={daduLogo}
-                    alt="Dadu Food"
-                    className="w-full h-full object-cover rounded-full"
-                  />
-                  {/* Shine sweep across the logo */}
-                  <motion.div
-                    animate={prefersReducedMotion ? { x: "0%" } : { x: ["-120%", "120%"] }}
-                    transition={prefersReducedMotion ? { duration: 0 } : { duration: 1.6, repeat: Infinity, repeatDelay: 1.4, ease: "easeInOut" }}
-                    className="absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/60 to-transparent pointer-events-none"
-                  />
-                </motion.div>
-              </motion.div>
-
-              {/* Brand — letters pop in one by one (staggered spring) */}
-              <motion.h2
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.1, delay: 0.15 }}
-                className="text-4xl md:text-5xl font-black tracking-[0.18em] text-white drop-shadow-[0_4px_16px_rgba(0,0,0,0.35)] uppercase"
-                aria-label="Dadu Food"
-              >
-                {"DADU FOOD".split("").map((ch, i) => (
-                  <motion.span
-                    key={i}
-                    initial={{ opacity: 0, y: 18, scale: 0.6 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    transition={{ type: "spring", stiffness: 320, damping: 15, delay: 0.15 + i * 0.045 }}
-                    className="inline-block"
-                  >
-                    {ch === " " ? "\u00A0" : ch}
-                  </motion.span>
-                ))}
-              </motion.h2>
-              <motion.p
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.3, delay: 0.25 }}
-                className="text-[11px] md:text-xs text-white/85 font-black uppercase tracking-[0.35em] mt-2"
-              >
-                Fast Delivery • Dadu City
-              </motion.p>
-
-              {/* Slim progress */}
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.3, delay: 0.3 }}
-                className="w-full max-w-[240px] mt-8"
-              >
-                <div className="h-1.5 w-full bg-white/25 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-white rounded-full shadow-[0_0_12px_rgba(255,255,255,0.9)] transition-[width] ease-linear"
-                    style={{ width: `${splashProgress}%` }}
-                  />
-                </div>
-                <p className="text-white/80 text-[11px] font-bold tracking-[0.25em] mt-2.5">
-                  {splashProgress.toString().padStart(2, "0")}%
-                </p>
-              </motion.div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* GPU Fly-to-Cart Arc Layer */}
+      <FlyToCartLayer />
 
       {/* Google Maps Platform Quota Notice Banner */}
       {gmpQuotaExceeded && (
@@ -6145,30 +6066,34 @@ export default function App() {
       </button>
       )}
 
-      {/* Voice Order Assistant (Urdu, no API key — everything local) */}
-      <VoiceOrderModal
-        isOpen={isVoiceOrderOpen}
-        onClose={() => setIsVoiceOrderOpen(false)}
-        menuItems={voiceMenuItems}
-        recentOrders={voiceRecentOrders}
-        isSignedIn={!!currentUser}
-        onOpenAuth={() => setIsAuthOpen(true)}
-        onOrderReady={handleVoiceOrderReady}
-        onRequestLocation={requestLocation}
-        userName={currentUser?.name}
-        userPhone={currentUser?.phone}
-        userProfileText={voiceUserProfile}
-        voicePauseMs={voicePauseMs}
-        deliveryLocation={
-          currentUser?.savedLocation?.area
-            ? {
-                area: currentUser.savedLocation.area,
-                street: currentUser.savedLocation.street || "",
-              }
-            : manualAddress ||
-              (globalCoords ? { area: "GPS Live Location · Dadu", street: "" } : undefined)
-        }
-      />
+      {/* Voice Order Assistant — lazy-loaded on first tap */}
+      {isVoiceOrderOpen && (
+        <Suspense fallback={null}>
+          <VoiceOrderModal
+            isOpen={isVoiceOrderOpen}
+            onClose={() => setIsVoiceOrderOpen(false)}
+            menuItems={voiceMenuItems}
+            recentOrders={voiceRecentOrders}
+            isSignedIn={!!currentUser}
+            onOpenAuth={() => setIsAuthOpen(true)}
+            onOrderReady={handleVoiceOrderReady}
+            onRequestLocation={requestLocation}
+            userName={currentUser?.name}
+            userPhone={currentUser?.phone}
+            userProfileText={voiceUserProfile}
+            voicePauseMs={voicePauseMs}
+            deliveryLocation={
+              currentUser?.savedLocation?.area
+                ? {
+                    area: currentUser.savedLocation.area,
+                    street: currentUser.savedLocation.street || "",
+                  }
+                : manualAddress ||
+                  (globalCoords ? { area: "GPS Live Location · Dadu", street: "" } : undefined)
+            }
+          />
+        </Suspense>
+      )}
 
       {/* Global incoming in-app call (rider -> customer). Shows on ANY screen
           while the app is open. If the app is closed / in background, the
@@ -6181,31 +6106,33 @@ export default function App() {
         />
       )}
 
-      {/* Chat Agent — Munchi as text chat (user 28 Nov 13:39). Same brain
-          (/api/voice-chat), same menu, same order flow as the voice agent;
-          opened from the home Munchi card. */}
-      <ChatAgentModal
-        isOpen={isChatAgentOpen}
-        onClose={() => setIsChatAgentOpen(false)}
-        menuItems={voiceMenuItems}
-        recentOrders={voiceRecentOrders}
-        isSignedIn={!!currentUser}
-        onOpenAuth={() => setIsAuthOpen(true)}
-        onOrderReady={handleVoiceOrderReady}
-        onRequestLocation={requestLocation}
-        userName={currentUser?.name}
-        userPhone={currentUser?.phone}
-        userProfileText={voiceUserProfile}
-        deliveryLocation={
-          currentUser?.savedLocation?.area
-            ? {
-                area: currentUser.savedLocation.area,
-                street: currentUser.savedLocation.street || "",
-              }
-            : manualAddress ||
-              (globalCoords ? { area: "GPS Live Location · Dadu", street: "" } : undefined)
-        }
-      />
+      {/* Chat Agent — Munchi as text chat (lazy-loaded on first tap) */}
+      {isChatAgentOpen && (
+        <Suspense fallback={null}>
+          <ChatAgentModal
+            isOpen={isChatAgentOpen}
+            onClose={() => setIsChatAgentOpen(false)}
+            menuItems={voiceMenuItems}
+            recentOrders={voiceRecentOrders}
+            isSignedIn={!!currentUser}
+            onOpenAuth={() => setIsAuthOpen(true)}
+            onOrderReady={handleVoiceOrderReady}
+            onRequestLocation={requestLocation}
+            userName={currentUser?.name}
+            userPhone={currentUser?.phone}
+            userProfileText={voiceUserProfile}
+            deliveryLocation={
+              currentUser?.savedLocation?.area
+                ? {
+                    area: currentUser.savedLocation.area,
+                    street: currentUser.savedLocation.street || "",
+                  }
+                : manualAddress ||
+                  (globalCoords ? { area: "GPS Live Location · Dadu", street: "" } : undefined)
+            }
+          />
+        </Suspense>
+      )}
 
       {/* Primary Navigation System */}
       {!(isMaintenanceActive && !isUserAdmin) && (
@@ -6282,11 +6209,13 @@ export default function App() {
       {!(isAdminConsoleOpen && isUserAdmin) ? (
         activeInfoPage ? (
           <main id="main-content" tabIndex={-1} className="flex-1 relative z-10">
-            <InfoPagesView
-              page={activeInfoPage}
-              onBack={() => navigateToInfoPage(null)}
-              onNavigate={(slug) => navigateToInfoPage(slug)}
-            />
+            <Suspense fallback={<DaduLogoLoader />}>
+              <InfoPagesView
+                page={activeInfoPage}
+                onBack={() => navigateToInfoPage(null)}
+                onNavigate={(slug) => navigateToInfoPage(slug)}
+              />
+            </Suspense>
           </main>
         ) : isMaintenanceActive && !isUserAdmin ? (
           <div className="flex-1 flex flex-col items-center justify-center p-6 text-center z-10 max-w-lg mx-auto my-auto min-h-[70vh] gap-6 relative animate-fade-in">
@@ -6419,23 +6348,11 @@ export default function App() {
               <>
                 {/* Dadu Food hero banner — Foodpanda-style, richer: headline + rider + 4 service tiles */}
                 <section className="max-w-7xl mx-auto px-3.5 sm:px-4 pt-2 pb-1">
-                  {/* Hero banner — the user's own artwork (Dadu Food / Fast Delivery / rider on scooter).
-                      Text, rider, burger, fries and pizza are all baked into the image, so no
-                      headline or rider overlay is rendered on top of it. */}
-                  <motion.div
-                    className="rounded-[28px] overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.06)] animate-fade-in"
-                    initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={motionTransition(prefersReducedMotion, viewTransition)}
-                  >
-                    <img
-                      src="/images/home/hero-banner.jpg"
-                      alt="Dadu Food — Fast Delivery, 25–35 min, COD &amp; EasyPaisa"
-                      className="w-full h-auto block"
-                      loading="eager"
-                      decoding="async"
-                    />
-                  </motion.div>
+                  {/* Hero banner with subtle scroll-linked depth parallax */}
+                  <HeroParallaxBanner
+                    src="/images/home/hero-banner.jpg"
+                    alt="Dadu Food — Fast Delivery, 25–35 min, COD & EasyPaisa"
+                  />
                     {/* MUNCHI — heavy, prominent chat agent card (user 28 Nov 13:39:
                         call agent ke badle chat agent). Tap to chat with Munchi
                         in Urdu and order by text. Hidden when the admin switches
@@ -7200,8 +7117,8 @@ export default function App() {
                   {/* Left Column: Menu Cards Catalog grid */}
                   <div className="flex-1 space-y-4 min-w-0">
 
-                    {/* 1-Tap Quick Filter Chips Bar (44px+ touch targets) */}
-                    <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none -mx-1 px-1 pr-4 touch-pan-both">
+                    {/* 1-Tap Quick Filter Chips Bar (gliding layoutId pill + 44px+ touch targets) */}
+                    <div className="flex items-center gap-2 overflow-x-auto pb-1.5 pt-0.5 scrollbar-none -mx-1 px-1 pr-4 touch-pan-both">
                       {[
                         { id: "all", label: "All Kitchens", icon: UtensilsCrossed },
                         { id: "top_rated", label: "Featured", icon: Flame },
@@ -7213,19 +7130,30 @@ export default function App() {
                       ].map((chip) => {
                         const active = quickFilter === chip.id;
                         return (
-                          <button
+                          <motion.button
                             key={chip.id}
                             type="button"
+                            whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
                             onClick={() => setQuickFilter(chip.id as typeof quickFilter)}
-                            className={`inline-flex items-center justify-center gap-1.5 shrink-0 min-h-[44px] px-4 rounded-full text-xs font-semibold tracking-tight transition-[color,background-color,border-color,transform,opacity] duration-180 active:scale-[0.97] cursor-pointer border ${
+                            className={`relative inline-flex items-center justify-center gap-1.5 shrink-0 min-h-[44px] px-4 rounded-full text-xs font-semibold tracking-tight transition-colors duration-180 cursor-pointer border ${
                               active
-                                ? "bg-[#E21B70] text-white border-[#D70F64] shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
+                                ? "text-white border-transparent"
                                 : "bg-white dark:bg-[#14141A] text-[#111118] dark:text-[#F5F5F8] border-[#E6E6EE] dark:border-[#272733] hover:border-[#D70F64]/60 hover:text-[#D70F64] dark:hover:text-[#FF4D94]"
                             }`}
                           >
-                            <chip.icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                            {chip.label}
-                          </button>
+                            {active && (
+                              <motion.span
+                                layoutId="quick-filter-active-pill"
+                                transition={springSnappy}
+                                aria-hidden="true"
+                                className="absolute inset-0 rounded-full bg-[#E21B70] shadow-[0_4px_14px_rgba(226,27,112,0.34)]"
+                              />
+                            )}
+                            <span className="relative z-10 inline-flex items-center gap-1.5">
+                              <chip.icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                              {chip.label}
+                            </span>
+                          </motion.button>
                         );
                       })}
                     </div>

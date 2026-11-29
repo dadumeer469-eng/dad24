@@ -6,6 +6,10 @@ import {
   RecaptchaVerifier,
   signInWithPhoneNumber,
   ConfirmationResult,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+  signInWithCredential,
 } from "firebase/auth";
 import { auth } from "../firebase";
 import daduLogo from "../assets/images/dadu_food_logo_new_1782333467889.jpg";
@@ -38,14 +42,10 @@ declare global {
   }
 }
 
-// Google Identity Services (GIS) OAuth client for this Firebase project.
-// Firebase Auth itself is broken for this project (Google sign-in and phone
-// OTP both fail with auth/internal-error, on the real phone too), so Google
-// login goes through GIS directly and the profile is handed to
-// onGoogleAuthSuccess -> handleGoogleUser, which saves the login in
-// localStorage + Firestore. No Firebase Auth session is needed for the app
-// login to stick.
-const GOOGLE_OAUTH_CLIENT_ID = "1050097353065-ftnht46eopp3n59jmac6jfghq6d7l6cl.apps.googleusercontent.com";
+// Firebase Auth web OAuth client ID (used only as a last-resort GIS fallback
+// if Firebase popup/redirect fails in an embedded WebView).
+const FIREBASE_GOOGLE_OAUTH_CLIENT_ID =
+  "1050097353065-k9ng1neh7le8thf2k6g3lf2jjteu3mcf.apps.googleusercontent.com";
 
 export default function AuthModal({
   isOpen,
@@ -225,65 +225,174 @@ export default function AuthModal({
     }
   };
 
+  const isTopLevelWindow = (): boolean => {
+    try {
+      return window.top === window.self;
+    } catch {
+      return false;
+    }
+  };
+
+  const tryGisFallback = (): boolean => {
+    const g = (window as any).google;
+    if (!g?.accounts?.oauth2?.initTokenClient) return false;
+
+    const tokenClient = g.accounts.oauth2.initTokenClient({
+      client_id: FIREBASE_GOOGLE_OAUTH_CLIENT_ID,
+      scope: "openid email profile",
+      error_callback: (err: any) => {
+        const type = err?.type || "";
+        if (type === "popup_closed") {
+          setError("Google sign-in cancel ho gaya. Dobara try karein.");
+        } else if (type === "popup_failed_to_open") {
+          setError("Popup block ho gaya hai. Browser mein popup allow karke dobara try karein.");
+        } else {
+          setError("Google sign-in mukammal nahi hua. Dobara try karein.");
+        }
+        setGoogleLoading(false);
+      },
+      callback: async (resp: any) => {
+        try {
+          if (!resp?.access_token) {
+            setError("Google sign-in mukammal nahi hua. Dobara try karein.");
+            return;
+          }
+
+          // Try signing into Firebase Auth with the Google access token first
+          // so Firestore auth rules receive a valid request.auth session.
+          try {
+            const cred = GoogleAuthProvider.credential(null, resp.access_token);
+            const result = await signInWithCredential(auth, cred);
+            const u = result.user;
+            if (onGoogleAuthSuccess) {
+              await onGoogleAuthSuccess({
+                uid: u.uid,
+                displayName: u.displayName,
+                email: u.email,
+                photoURL: u.photoURL,
+              });
+            }
+            return;
+          } catch {
+            // Fall through to Google userinfo profile if Firebase credential exchange fails
+          }
+
+          const me = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+            headers: { Authorization: `Bearer ${resp.access_token}` },
+          }).then((r) => r.json());
+          if (!me?.email) {
+            setError("Google se email nahi mili. Dobara try karein.");
+            return;
+          }
+          if (onGoogleAuthSuccess) {
+            await onGoogleAuthSuccess({
+              uid: String(me.sub || me.email),
+              displayName: me.name || null,
+              email: me.email,
+              photoURL: me.picture || null,
+            });
+          }
+        } catch {
+          setError("Google sign-in ke baad profile nahi mili. Dobara try karein.");
+        } finally {
+          setGoogleLoading(false);
+        }
+      },
+    });
+
+    tokenClient.requestAccessToken({ prompt: "select_account" });
+    return true;
+  };
+
   const handleGoogleSignIn = async () => {
     setError("");
     setInfoMsg("");
     setGoogleLoading(true);
+
+    const provider = new GoogleAuthProvider();
+    provider.addScope("email");
+    provider.addScope("profile");
+    provider.setCustomParameters({ prompt: "select_account" });
+
     try {
-      // GOOGLE IDENTITY SERVICES (GIS) — bypasses Firebase Auth entirely.
-      // Firebase Auth is broken for this project: signInWithPopup AND
-      // signInWithRedirect both fail with auth/internal-error ("Server is
-      // busy"), on the real phone as well as in test browsers, and the
-      // Identity Platform API cannot be enabled (Google denies it even to
-      // the project Owner). GIS signs the user in with Google directly and
-      // returns their profile; onGoogleAuthSuccess -> handleGoogleUser then
-      // saves the login (localStorage first, then Firestore), so it sticks
-      // without any Firebase Auth session.
-      const g = (window as any).google;
-      if (!g?.accounts?.oauth2) {
-        setError("Google sign-in abhi load nahi hua. Internet check karke dobara try karein.");
+      // Primary path: Firebase Auth signInWithPopup (works in AI Studio,
+      // desktop/mobile browsers, and creates a real Firebase Auth session).
+      const result = await signInWithPopup(auth, provider);
+      const u = result.user;
+      if (onGoogleAuthSuccess) {
+        await onGoogleAuthSuccess({
+          uid: u.uid,
+          displayName: u.displayName,
+          email: u.email,
+          photoURL: u.photoURL,
+        });
+      }
+      setGoogleLoading(false);
+      return;
+    } catch (err: any) {
+      const code = err?.code || "";
+      console.warn("[google-login] signInWithPopup failed:", code, err?.message);
+
+      if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+        setError("Google sign-in cancel ho gaya. Dobara try karein.");
         setGoogleLoading(false);
         return;
       }
-      const tokenClient = g.accounts.oauth2.initTokenClient({
-        client_id: GOOGLE_OAUTH_CLIENT_ID,
-        scope: "openid email profile",
-        callback: async (resp: any) => {
+
+      if (code === "auth/popup-blocked") {
+        if (isTopLevelWindow()) {
           try {
-            if (!resp?.access_token) {
-              setError("Google sign-in mukammal nahi hua. Dobara try karein.");
-              setGoogleLoading(false);
-              return;
-            }
-            const me = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-              headers: { Authorization: `Bearer ${resp.access_token}` },
-            }).then((r) => r.json());
-            if (!me?.email) {
-              setError("Google se email nahi mili. Dobara try karein.");
-              setGoogleLoading(false);
-              return;
-            }
-            if (onGoogleAuthSuccess) {
-              await onGoogleAuthSuccess({
-                uid: String(me.sub || me.email),
-                displayName: me.name || null,
-                email: me.email,
-                photoURL: me.picture || null,
-              });
-            }
-          } catch (e: any) {
-            setError("Google sign-in ke baad profile nahi mili. Dobara try karein.");
-          } finally {
-            setGoogleLoading(false);
+            await signInWithRedirect(auth, provider);
+            return;
+          } catch (redirErr: any) {
+            console.warn("[google-login] signInWithRedirect fallback failed:", redirErr?.code);
           }
-        },
-      });
-      tokenClient.requestAccessToken();
-      // The popup opens now; the callback above finishes the sign-in.
-      // Keep the loading state until the callback runs.
-      return;
-    } catch (err: any) {
-      setError("Server is busy right now, please try again later.");
+        }
+        setError("Popup block ho gaya hai. Browser mein popup allow karke dobara try karein.");
+        setGoogleLoading(false);
+        return;
+      }
+
+      if (code === "auth/unauthorized-domain") {
+        const host = typeof window !== "undefined" ? window.location.hostname : "";
+        setError(
+          `Is domain (${host}) par Google sign-in authorize nahi hai. Firebase Console > Authentication > Authorized domains mein add karein.`
+        );
+        setGoogleLoading(false);
+        return;
+      }
+
+      if (code === "auth/operation-not-allowed") {
+        setError("Firebase Console mein Google Sign-In provider enable nahi hai.");
+        setGoogleLoading(false);
+        return;
+      }
+
+      if (code === "auth/network-request-failed") {
+        setError("Internet connection ka masla hai. Connection check karke dobara try karein.");
+        setGoogleLoading(false);
+        return;
+      }
+
+      // Fallback for embedded browsers / WebViews that return auth/internal-error
+      if (code === "auth/internal-error") {
+        if (isTopLevelWindow()) {
+          try {
+            await signInWithRedirect(auth, provider);
+            return;
+          } catch (redirErr: any) {
+            console.warn("[google-login] redirect fallback after internal-error failed:", redirErr?.code);
+          }
+        }
+        try {
+          if (tryGisFallback()) return;
+        } catch (gisErr: any) {
+          console.warn("[google-login] GIS fallback failed:", gisErr);
+        }
+      }
+
+      const codeSuffix = code ? ` (${code})` : "";
+      setError(`Google sign-in fail ho gaya. Dobara try karein.${codeSuffix}`);
       setGoogleLoading(false);
     }
   };

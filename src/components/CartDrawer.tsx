@@ -14,6 +14,7 @@ import { doc, setDoc } from "firebase/firestore";
 import { db, handleFirestoreError } from "../firebase";
 import { getSavedAddresses, saveRecentAddress, SavedAddressEntry } from "../utils/savedAddresses";
 import EasypaisaPaymentBox from "./EasypaisaPaymentBox";
+import { RollingPrice } from "./CartMotionEffects";
 
 const OSM_TILE_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
 const OSM_ATTRIBUTION =
@@ -691,7 +692,13 @@ export default function CartDrawer({
   };
 
   return (
-    <div ref={dialogRef} className="fixed inset-0 z-50 flex justify-end bg-black/75">
+    <motion.div
+      ref={dialogRef}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.2 }}
+      className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-[2px]"
+    >
       {/* Tap space to slide out drawer */}
       <div className="flex-1" onClick={onClose}></div>
 
@@ -700,10 +707,10 @@ export default function CartDrawer({
         aria-modal="true"
         aria-labelledby="cart-drawer-heading"
         tabIndex={-1}
-        initial={{ x: "100%" }}
-        animate={{ x: 0 }}
+        initial={{ x: "100%", opacity: 0.92 }}
+        animate={{ x: 0, opacity: 1 }}
         transition={springSmooth}
-        className="w-full max-w-md bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 h-full flex flex-col shadow-2xl border-l border-zinc-200 dark:border-zinc-800"
+        className="w-full max-w-md bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 h-full flex flex-col shadow-2xl border-l border-zinc-200 dark:border-zinc-800 will-change-transform"
       >
         
         {/* Banner with close */}
@@ -779,8 +786,8 @@ export default function CartDrawer({
             </div>
           ) : wizardStep === 1 ? (
             <div className="space-y-3 animate-fade-in">
-              {cartItems.filter((item) => item.quantity > 0).map((item) => (
-                <div key={item.dishId} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3.5 rounded-2xl shadow-xs transition-transform duration-300 md:hover:-translate-y-0.5">
+              {cartItems.filter((item) => item.quantity > 0).map((item, idx) => (
+                <div key={`${item.dishId}-${idx}`} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3.5 rounded-2xl shadow-xs transition-transform duration-300 md:hover:-translate-y-0.5">
                   <div className="flex gap-3">
                     {/* Dish thumbnail — bigger, Foodpanda-style. Only renders
                         when the item carries a photo (items added before this
@@ -883,12 +890,12 @@ export default function CartDrawer({
               </p>
 
               <div className="flex gap-3 overflow-x-auto pb-1 pr-3 scrollbar-none snap-x snap-mandatory">
-                {popularDishes.filter((d) => d.isAvailable !== false).map((dish) => {
+                {popularDishes.filter((d) => d.isAvailable !== false).map((dish, idx) => {
                   const alreadyInCart = cartItems.find(item => item.dishId === dish.id);
                   const price = dish.discountPrice && dish.discountPrice > 0 ? dish.discountPrice : dish.price;
                   return (
                     <div
-                      key={dish.id}
+                      key={`${dish.id}-${idx}`}
                       className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-2.5 w-36 shrink-0 flex flex-col justify-between gap-2 snap-start hover:border-[#E21B70]/30 transition-all duration-300 md:hover:-translate-y-0.5"
                     >
                       <div className="relative h-20 rounded-xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 shrink-0">
@@ -1808,7 +1815,9 @@ export default function CartDrawer({
                 )}
                 <div className="flex justify-between text-zinc-900 dark:text-zinc-100 text-sm font-black border-t border-zinc-200 dark:border-zinc-800 pt-2.5">
                   <span>Grand Total ({paymentMethod}):</span>
-                  <span className="text-[#D70F64] text-base font-bold font-mono">Rs. {grandTotal}</span>
+                  <span className="text-[#D70F64] text-base font-bold font-mono">
+                    <RollingPrice value={grandTotal} prefix="Rs. " />
+                  </span>
                 </div>
               </div>
             </div>
@@ -1835,7 +1844,9 @@ export default function CartDrawer({
               <div className="space-y-2.5">
                 <div className="flex justify-between text-xs text-zinc-500 dark:text-zinc-400 font-semibold">
                   <span>Items Subtotal:</span>
-                  <span className="text-zinc-900 dark:text-zinc-100 font-extrabold font-mono">Rs. {totalFoodItemsPrice}</span>
+                  <span className="text-zinc-900 dark:text-zinc-100 font-extrabold font-mono">
+                    <RollingPrice value={totalFoodItemsPrice} prefix="Rs. " />
+                  </span>
                 </div>
                 <button
                   type="button"
@@ -1894,17 +1905,17 @@ export default function CartDrawer({
                   ) : paymentMethod === "Easypaisa" ? (
                     <>
                       <ShieldCheck className="w-4 h-4" />
-                      Submit Easypaisa Order • Rs. {grandTotal}
+                      <span>Submit Easypaisa Order • <RollingPrice value={grandTotal} prefix="Rs. " /></span>
                     </>
                   ) : isScheduled ? (
                     <>
                       <ShieldCheck className="w-4 h-4" />
-                      Schedule Order • Rs. {grandTotal}
+                      <span>Schedule Order • <RollingPrice value={grandTotal} prefix="Rs. " /></span>
                     </>
                   ) : (
                     <>
                       <ShieldCheck className="w-4 h-4" />
-                      Place Order • Rs. {grandTotal}
+                      <span>Place Order • <RollingPrice value={grandTotal} prefix="Rs. " /></span>
                     </>
                   )}
                 </button>
@@ -1929,6 +1940,6 @@ export default function CartDrawer({
           setIsVouchersModalOpen(false);
         }}
       />
-    </div>
+    </motion.div>
   );
 }

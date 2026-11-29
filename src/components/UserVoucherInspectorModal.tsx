@@ -19,6 +19,7 @@ export default function UserVoucherInspectorModal({
   const [selectedVoucherCode, setSelectedVoucherCode] = useState<string>("");
   const [customNote, setCustomNote] = useState<string>("");
   const [isProcessing, setIsProcessing] = useState(false);
+  const [pendingRevokeCode, setPendingRevokeCode] = useState<string | null>(null);
 
   // Focus trap + ESC to close (a11y fix 27 Nov 2026). Must sit above the
   // `if (!user) return null` below so the hook order never changes.
@@ -81,9 +82,13 @@ export default function UserVoucherInspectorModal({
     }
   };
 
-  // Revoke Voucher from this user
+  // Revoke Voucher from this user (two-step inline confirmation — iframe-safe)
   const handleRevokeVoucher = async (v: Voucher) => {
-    if (!window.confirm(`Revoke voucher '${v.code}' from ${user.name || user.phone}?`)) return;
+    if (pendingRevokeCode !== v.code) {
+      setPendingRevokeCode(v.code);
+      return;
+    }
+    setPendingRevokeCode(null);
     setIsProcessing(true);
     try {
       const vId = v.id || v.code;
@@ -231,15 +236,36 @@ export default function UserVoucherInspectorModal({
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        disabled={isProcessing}
-                        onClick={() => handleRevokeVoucher(v)}
-                        className="p-2 text-red-600 hover:bg-red-50 rounded-xl transition cursor-pointer border border-red-200 shrink-0"
-                        title="Remove voucher from this user"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {pendingRevokeCode === v.code ? (
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            disabled={isProcessing}
+                            onClick={() => handleRevokeVoucher(v)}
+                            className="px-2.5 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-[10px] font-black uppercase transition cursor-pointer"
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPendingRevokeCode(null)}
+                            className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-xl transition cursor-pointer border border-slate-200"
+                            title="Cancel"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isProcessing}
+                          onClick={() => handleRevokeVoucher(v)}
+                          className="p-2 text-red-600 hover:bg-red-50 rounded-xl transition cursor-pointer border border-red-200 shrink-0"
+                          title="Remove voucher from this user"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   );
                 })}

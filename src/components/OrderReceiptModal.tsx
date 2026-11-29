@@ -185,24 +185,31 @@ For help or inquiries, contact us on WhatsApp.`;
   };
 
   const handlePrintPaper = () => {
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) return;
+    const escapeHtml = (value: unknown) =>
+      String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
 
     const itemsHtml = items
       .map(
         (item: any) => `
       <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 11px;">
-        <span>${item.quantity}x ${item.name}</span>
-        <span>Rs. ${item.price * item.quantity}</span>
+        <span>${escapeHtml(item.quantity)}x ${escapeHtml(item.name)}</span>
+        <span>Rs. ${escapeHtml((Number(item.price) || 0) * (Number(item.quantity) || 1))}</span>
       </div>
     `
       )
       .join("");
 
-    printWindow.document.write(`
+    const receiptHtml = `
+      <!doctype html>
       <html>
         <head>
-          <title>Order Receipt - ${orderIdShort}</title>
+          <meta charset="utf-8" />
+          <title>Order Receipt - ${escapeHtml(orderIdShort)}</title>
           <style>
             body { font-family: 'Courier New', Courier, monospace; padding: 15px; max-width: 280px; margin: 0 auto; color: #000; background: #fff; }
             h2 { text-align: center; margin: 0 0 4px 0; font-size: 18px; text-transform: uppercase; }
@@ -215,35 +222,68 @@ For help or inquiries, contact us on WhatsApp.`;
         </head>
         <body>
           <h2>DADU FOOD</h2>
-          <div class="subtitle">Fast Food & Grocery Express</div>
+          <div class="subtitle">Fast Food &amp; Grocery Express</div>
           <div class="divider"></div>
-          <div style="font-size: 11px;"><strong>Receipt #:</strong> ${orderIdShort}</div>
-          <div style="font-size: 11px;"><strong>Date:</strong> ${createdAtFormatted}</div>
-          <div style="font-size: 11px;"><strong>Customer:</strong> ${customerName}</div>
-          <div style="font-size: 11px;"><strong>Phone:</strong> ${customerPhone}</div>
+          <div style="font-size: 11px;"><strong>Receipt #:</strong> ${escapeHtml(orderIdShort)}</div>
+          <div style="font-size: 11px;"><strong>Date:</strong> ${escapeHtml(createdAtFormatted)}</div>
+          <div style="font-size: 11px;"><strong>Customer:</strong> ${escapeHtml(customerName)}</div>
+          <div style="font-size: 11px;"><strong>Phone:</strong> ${escapeHtml(customerPhone)}</div>
           <div class="divider"></div>
           ${itemsHtml}
           <div class="divider"></div>
-          <div class="row"><span>Subtotal:</span><span>Rs. ${order.totalPrice || 0}</span></div>
-          <div class="row"><span>Delivery:</span><span>Rs. ${order.deliveryFee || 0}</span></div>
-          <div class="row bold" style="font-size: 13px; margin-top: 4px;"><span>GRAND TOTAL:</span><span>Rs. ${order.grandTotal || 0}</span></div>
+          <div class="row"><span>Subtotal:</span><span>Rs. ${escapeHtml(order.totalPrice || 0)}</span></div>
+          <div class="row"><span>Delivery:</span><span>Rs. ${escapeHtml(order.deliveryFee || 0)}</span></div>
+          <div class="row bold" style="font-size: 13px; margin-top: 4px;"><span>GRAND TOTAL:</span><span>Rs. ${escapeHtml(order.grandTotal || 0)}</span></div>
           <div class="divider"></div>
-          <div style="font-size: 11px; margin-top: 5px;"><strong>Address:</strong><br/>${customerAddress}</div>
-          ${order.riderName ? `<div style="font-size: 11px; margin-top: 4px;"><strong>Rider:</strong> ${order.riderName}</div>` : ""}
+          <div style="font-size: 11px; margin-top: 5px;"><strong>Address:</strong><br/>${escapeHtml(customerAddress)}</div>
+          ${order.riderName ? `<div style="font-size: 11px; margin-top: 4px;"><strong>Rider:</strong> ${escapeHtml(order.riderName)}</div>` : ""}
           <div class="divider"></div>
           <div class="text-center" style="font-size: 11px; margin-top: 15px;">
             Thank you for ordering with Dadu Food!
           </div>
         </body>
       </html>
-    `);
+    `;
 
-    printWindow.document.close();
-    printWindow.focus();
+    // Hidden iframe printing works reliably inside mobile browsers and embedded preview iframes without popups.
+    const iframe = document.createElement("iframe");
+    iframe.setAttribute("aria-hidden", "true");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    document.body.appendChild(iframe);
+
+    const cleanup = () => {
+      try {
+        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      } catch {
+        /* ignore */
+      }
+    };
+
+    const doc = iframe.contentDocument || iframe.contentWindow?.document;
+    if (!doc || !iframe.contentWindow) {
+      cleanup();
+      return;
+    }
+
+    doc.open();
+    doc.write(receiptHtml);
+    doc.close();
+
     setTimeout(() => {
-      printWindow.print();
-      printWindow.close();
-    }, 300);
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch (err) {
+        console.error("Failed to print receipt:", err);
+      } finally {
+        setTimeout(cleanup, 1000);
+      }
+    }, 250);
   };
 
   return (

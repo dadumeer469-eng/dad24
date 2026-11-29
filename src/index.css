@@ -612,115 +612,87 @@
    Tailwind utilities where needed (same pattern as .glass above).
    ============================================================================ */
 .admin-glass-bg {
-  background-color: #0A0A0E;
+  background-color: #0B0D12;
   background-image:
-    radial-gradient(ellipse 55% 38% at 88% 0%, rgba(226, 27, 112, 0.16) 0%, rgba(226, 27, 112, 0) 62%),
-    radial-gradient(ellipse 45% 32% at 0% 100%, rgba(226, 27, 112, 0.07) 0%, rgba(226, 27, 112, 0) 60%);
+    radial-gradient(ellipse 48% 28% at 92% 0%, rgba(226, 27, 112, 0.09) 0%, rgba(226, 27, 112, 0) 65%);
 }
 .glass-dark {
   position: relative;
-  background-color: rgba(255, 255, 255, 0.10);
-  background-image:
-    linear-gradient(115deg, transparent 0%, rgba(255, 255, 255, 0.08) 22%, rgba(255, 255, 255, 0.02) 38%, transparent 55%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 30%, rgba(255, 255, 255, 0) 58%),
-    radial-gradient(ellipse 80% 42% at 50% 118%, rgba(226, 27, 112, 0.07) 0%, rgba(226, 27, 112, 0) 70%);
-  -webkit-backdrop-filter: blur(22px) saturate(1.5);
-  backdrop-filter: blur(22px) saturate(1.5);
-  border-color: rgba(255, 255, 255, 0.16);
-  border-top-color: rgba(255, 255, 255, 0.24);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.40), inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  background-color: #13161F;
+  background-image: none;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
 }
 .glass-dark-soft {
   position: relative;
-  background-color: rgba(255, 255, 255, 0.06);
-  background-image:
-    linear-gradient(115deg, transparent 0%, rgba(255, 255, 255, 0.05) 25%, transparent 50%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0) 55%);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
-  backdrop-filter: blur(16px) saturate(1.4);
-  border-color: rgba(255, 255, 255, 0.13);
-  border-top-color: rgba(255, 255, 255, 0.18);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  background-color: #10131B;
+  background-image: none;
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow: none;
 }
 .glass-header {
-  background-color: rgba(10, 10, 14, 0.80);
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 70%);
-  -webkit-backdrop-filter: blur(22px) saturate(1.5);
-  backdrop-filter: blur(22px) saturate(1.5);
+  background-color: rgba(14, 17, 24, 0.92);
+  background-image: none;
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 .glass-input {
-  background-color: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background-color: #0B0D12;
+  border: 1px solid rgba(255, 255, 255, 0.11);
   color: #fff;
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
 }
 .glass-input::placeholder {
-  color: rgba(255, 255, 255, 0.4);
+  color: rgba(255, 255, 255, 0.38);
 }
 .glass-input:focus {
-  border-color: rgba(226, 27, 112, 0.6);
-  box-shadow: 0 0 0 3px rgba(226, 27, 112, 0.18);
+  border-color: rgba(226, 27, 112, 0.65);
+  box-shadow: 0 0 0 3px rgba(226, 27, 112, 0.16);
   outline: none;
 }
-/* Pink/burgundy radial glow for the main chart panel — layers over .glass-dark
-   (defined after .glass-dark so its background-image wins; the sheen gradient
-   is included as the second layer so nothing is lost). */
 .glass-glow {
-  background-image:
-    radial-gradient(ellipse 62% 55% at 86% 38%, rgba(226, 27, 112, 0.26) 0%, rgba(139, 30, 45, 0.12) 48%, rgba(226, 27, 112, 0) 72%),
-    linear-gradient(115deg, transparent 0%, rgba(255, 255, 255, 0.08) 22%, rgba(255, 255, 255, 0.02) 38%, transparent 55%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.02) 32%, rgba(255, 255, 255, 0) 60%);
+  background-image: radial-gradient(ellipse 55% 45% at 90% 10%, rgba(226, 27, 112, 0.11) 0%, rgba(226, 27, 112, 0) 70%);
 }
-/* Glossy gradient tiles (reel bottom row) — bright top sheen + inset highlight */
 .glass-tile {
   position: relative;
   overflow: hidden;
   color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -8px 16px rgba(0, 0, 0, 0.12);
-}
-.glass-tile::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(115deg, transparent 0%, rgba(255, 255, 255, 0.22) 28%, rgba(255, 255, 255, 0.04) 45%, transparent 60%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0.10) 34%, rgba(255, 255, 255, 0) 62%);
-  pointer-events: none;
+  background-color: #0E1118;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: none;
 }
 .glass-tile-pink {
-  background-image: linear-gradient(155deg, #FF2B85 0%, #E21B70 52%, #B80C54 100%);
+  border-color: rgba(226, 27, 112, 0.28);
+  background-image: linear-gradient(155deg, rgba(226, 27, 112, 0.18) 0%, rgba(19, 22, 31, 0.95) 85%);
 }
 .glass-tile-blue {
-  background-image: linear-gradient(155deg, #4C8DFF 0%, #2A6DD6 52%, #1D4FA8 100%);
+  border-color: rgba(59, 130, 246, 0.25);
+  background-image: linear-gradient(155deg, rgba(59, 130, 246, 0.16) 0%, rgba(19, 22, 31, 0.95) 85%);
 }
 .glass-tile-green {
-  background-image: linear-gradient(155deg, #3ECF6E 0%, #2FA84F 52%, #1F7A37 100%);
+  border-color: rgba(16, 185, 129, 0.25);
+  background-image: linear-gradient(155deg, rgba(16, 185, 129, 0.16) 0%, rgba(19, 22, 31, 0.95) 85%);
 }
 .glass-tile-violet {
-  background-image: linear-gradient(155deg, #9B6BF3 0%, #7B4DDB 52%, #5B32B0 100%);
+  border-color: rgba(139, 92, 246, 0.25);
+  background-image: linear-gradient(155deg, rgba(139, 92, 246, 0.16) 0%, rgba(19, 22, 31, 0.95) 85%);
 }
 
-/* ---- Glass hover glow + entrance / shimmer-sweep animations ---- */
+/* ---- Subtle card hover & clean entrance animations ---- */
 .admin-glass-bg .glass-dark {
-  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.35s ease, box-shadow 0.35s ease, background-color 0.35s ease, filter 0.35s ease;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease;
 }
 .admin-glass-bg .glass-dark:hover {
-  border-color: rgba(255, 255, 255, 0.24);
-  border-top-color: rgba(255, 255, 255, 0.30);
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.50), inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 0 24px rgba(226, 27, 112, 0.10);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
 }
 .glass-tile:hover {
-  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -8px 16px rgba(0, 0, 0, 0.12), 0 0 22px rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.18);
 }
-/* Staggered entrance: card fades + rises in. `backwards` fill (not `both`)
-   so the hover lift keeps working after the entrance finishes. */
 @keyframes admin-rise {
   from {
     opacity: 0;
-    transform: translate3d(0, 16px, 0);
+    transform: translate3d(0, 12px, 0);
   }
   to {
     opacity: 1;
@@ -728,14 +700,13 @@
   }
 }
 .admin-anim-in {
-  animation: admin-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: admin-rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   will-change: transform, opacity;
 }
-/* Smoother tab switch: content fades + rises in when a tab mounts. */
 @keyframes admin-tab-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 10px, 0);
+    transform: translate3d(0, 8px, 0);
   }
   to {
     opacity: 1;
@@ -743,35 +714,11 @@
   }
 }
 .admin-glass-bg .animate-fade-in {
-  animation: admin-tab-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-/* Slow diagonal light sweep across a glass card — one gentle pass every
-   ~6.5s, then the band rests off-screen. Subtle on purpose (no flashing). */
-@keyframes sheen-sweep {
-  0% {
-    transform: translate3d(-180%, 0, 0) skewX(-12deg);
-  }
-  55% {
-    transform: translate3d(340%, 0, 0) skewX(-12deg);
-  }
-  100% {
-    transform: translate3d(340%, 0, 0) skewX(-12deg);
-  }
+  animation: admin-tab-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .glass-sheen-sweep {
   position: relative;
   overflow: hidden;
-}
-.glass-sheen-sweep::after {
-  content: "";
-  position: absolute;
-  top: -25%;
-  bottom: -25%;
-  left: 0;
-  width: 42%;
-  background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0.08) 45%, rgba(255, 255, 255, 0.02) 60%, transparent 100%);
-  animation: sheen-sweep 6.5s ease-in-out infinite;
-  pointer-events: none;
 }
 
 /* ============================================================================

@@ -2,9 +2,11 @@ import React, { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Dish } from "../types";
 import { AlertTriangle, Clock, Plus, Minus, X, Check } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useDragControls } from "motion/react";
 import { LazyImage } from "./LazyImage";
 import { useFocusTrap } from "../hooks/useFocusTrap";
+import { springSmooth } from "../utils/motion";
+import { RollingPrice } from "./CartMotionEffects";
 
 interface FoodDetailModalProps {
   dish: Dish | null;
@@ -63,6 +65,7 @@ export default function FoodDetailModal({
   // whenever a dish is set. Must sit above the `if (!dish) return null`
   // below so the hook order never changes.
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const dragControls = useDragControls();
   useFocusTrap(dialogRef, !!dish, handleClose);
 
   React.useEffect(() => {
@@ -145,28 +148,47 @@ export default function FoodDetailModal({
           aria-modal="true"
           aria-labelledby="food-detail-heading"
           tabIndex={-1}
-          initial={{ y: "100%", opacity: 0.8 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: "100%", opacity: 0.8 }}
-          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-          className="bg-white dark:bg-zinc-900 border-t sm:border border-zinc-100 dark:border-zinc-800 rounded-t-3xl sm:rounded-[32px] max-w-lg w-full overflow-hidden shadow-2xl relative max-h-[calc(92dvh-76px)] sm:max-h-[90dvh] flex flex-col"
+          initial={{ y: "100%", opacity: 0.85, scale: 0.98 }}
+          animate={{ y: 0, opacity: 1, scale: 1 }}
+          exit={{ y: "100%", opacity: 0.7 }}
+          transition={springSmooth}
+          drag="y"
+          dragControls={dragControls}
+          dragListener={false}
+          dragConstraints={{ top: 0, bottom: 0 }}
+          dragElastic={{ top: 0, bottom: 0.45 }}
+          onDragEnd={(_, info) => {
+            if (info.offset.y > 95 || info.velocity.y > 480) {
+              handleClose();
+            }
+          }}
+          className="bg-white dark:bg-zinc-900 border-t sm:border border-zinc-100 dark:border-zinc-800 rounded-t-3xl sm:rounded-[32px] max-w-lg w-full overflow-hidden shadow-2xl relative max-h-[calc(92dvh-76px)] sm:max-h-[90dvh] flex flex-col will-change-transform"
         >
-          {/* Mobile Bottom-Sheet Drag Handle */}
-          <div className="sm:hidden absolute top-2.5 left-1/2 -translate-x-1/2 w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-600 z-20 pointer-events-none shadow-xs" />
+          {/* Mobile Bottom-Sheet Drag Handle (swipe down to dismiss) */}
+          <div
+            onPointerDown={(e) => dragControls.start(e)}
+            className="sm:hidden absolute top-0 left-0 right-0 h-9 z-20 flex items-center justify-center touch-none cursor-grab active:cursor-grabbing"
+            aria-hidden="true"
+          >
+            <span className="w-11 h-1.5 rounded-full bg-white/85 shadow-sm" />
+          </div>
 
           {/* Close Button */}
           <button
             type="button"
             onClick={handleClose}
             aria-label="Close dish details"
-            className="absolute top-4 right-4 z-10 w-11 h-11 bg-black/45 hover:bg-black/65 backdrop-blur-md text-white rounded-full flex items-center justify-center transition-all duration-180 active:scale-[0.97] active:brightness-110 cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+            className="absolute top-4 right-4 z-30 w-11 h-11 bg-black/45 hover:bg-black/65 backdrop-blur-md text-white rounded-full flex items-center justify-center transition-all duration-180 active:scale-[0.97] active:brightness-110 cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
           >
             <X className="w-5 h-5" />
           </button>
 
             <>
-              {/* Header Image */}
-              <div className="h-48 sm:h-64 relative shrink-0 bg-zinc-100 dark:bg-zinc-800">
+              {/* Header Image (also swipeable down on mobile) */}
+              <div
+                onPointerDown={(e) => dragControls.start(e)}
+                className="h-48 sm:h-64 relative shrink-0 bg-zinc-100 dark:bg-zinc-800 touch-pan-x"
+              >
                 <LazyImage src={dish.imageUrl || "/images/dishes/pizza.jpg"} alt={dish.name} className="w-full h-full" referrerPolicy="no-referrer" />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
                 
@@ -441,7 +463,7 @@ export default function FoodDetailModal({
               }`}
             >
               <span>{isService ? "Book Visitation" : "Add to cart"}</span>
-              <span>Rs. {totalPrice}</span>
+              <RollingPrice value={totalPrice} prefix="Rs. " />
             </button>
           </div>
         </>

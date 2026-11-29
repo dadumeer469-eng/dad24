@@ -12,7 +12,7 @@
 // Roman-Urdu instruction stay byte-identical. No API key is ever logged
 // or stored here — keys come only from environment variables at runtime.
 
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import {
   buildSystemPrompt,
   validateOrder,
@@ -24,10 +24,27 @@ import {
 
 export { parseMultipart, readRawBody };
 
-const DEFAULT_MODEL = "gemini-3.5-flash";
-const FETCH_TIMEOUT_MS = 20000;
+const DEFAULT_MODEL = "gemini-3.1-flash-lite";
+const FALLBACK_MODEL = "gemini-4-hydrogen";
+const TRANSCRIBE_MODEL = "gemini-3.5-transcribe";
+const FETCH_TIMEOUT_MS = 12000;
 const MAX_CHAT_BODY_CHARS = 100_000;
 const MAX_AUDIO_BYTES = 4 * 1024 * 1024; // Vercel request limit is 4.5 MB
+
+const geminiClients = new Map<string, GoogleGenAI>();
+export function getGeminiClient(apiKey: string, apiVersion?: string): GoogleGenAI {
+  const cacheKey = `${apiVersion || "default"}:${apiKey}`;
+  let client = geminiClients.get(cacheKey);
+  if (!client) {
+    client = new GoogleGenAI({
+      apiKey,
+      ...(apiVersion ? { apiVersion } : {}),
+      httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+    });
+    geminiClients.set(cacheKey, client);
+  }
+  return client;
+}
 
 export const GEMINI_QUOTA_MESSAGE =
   "Maaf kijiye, line abhi masroof hai — thodi der baad dobara koshish karein.";
@@ -125,7 +142,7 @@ async function callGeminiChat(
   messages: { role: string; content: string }[],
   language: string,
 ): Promise<ChatResult> {
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = getGeminiClient(apiKey);
   // Gemini uses "model" for the assistant role (Groq/OpenAI use
   // "assistant") — convert, and drop any empty turns.
   const contents = messages
@@ -134,20 +151,38 @@ async function callGeminiChat(
       role: m.role === "assistant" ? "model" : "user",
       parts: [{ text: m.content }],
     }));
-  const resp = await ai.models.generateContent({
-    model,
-    contents,
-    config: {
-      systemInstruction: systemPrompt + geminiReplyRules(language),
-      temperature: 0.7,
-      maxOutputTokens: 1000,
-      // Do not think: the user wants an immediate, natural, human-like
-      // reply with no hesitation — a one-sentence order reply needs no
-      // deliberation, and thinking tokens were eating the output budget.
-      thinkingConfig: { thinkingBudget: 0 },
-      responseMimeType: "application/json",
-    },
-  });
+  const isLite = model.includes("flash-lite");
+  let resp;
+  try {
+    resp = await ai.models.generateContent({
+      model,
+      contents,
+      config: {
+        systemInstruction: systemPrompt + geminiReplyRules(language),
+        thinkingConfig: {
+          thinkingLevel: isLite ? ThinkingLevel.MINIMAL : ThinkingLevel.LOW,
+        },
+        maxOutputTokens: 400,
+        responseMimeType: "application/json",
+      },
+    });
+  } catch (err) {
+    const status = geminiStatusOf(err);
+    if (model !== FALLBACK_MODEL && (status === 404 || status === 400)) {
+      resp = await ai.models.generateContent({
+        model: FALLBACK_MODEL,
+        contents,
+        config: {
+          systemInstruction: systemPrompt + geminiReplyRules(language),
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          maxOutputTokens: 400,
+          responseMimeType: "application/json",
+        },
+      });
+    } else {
+      throw err;
+    }
+  }
   const raw = (resp.text || "").trim();
   let parsed = extractGeminiJson(raw);
   // Double-encoded reply: {"reply": "{\"reply\": \"...\"}"} — unwrap it.
@@ -188,23 +223,22 @@ export async function handleVoiceChat(
     .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
     .slice(-8)
     .map((m) => ({ role: m.role as string, content: (m.content as string).slice(0, 2000) }));
+  // Call-screen language choice ("ur" | "sd", default "ur") — the customer
+  // picks Sindhi or Urdu on the call screen; both base prompt & reply rules follow it.
+  const language = typeof b.language === "string" && b.language === "sd" ? "sd" : "ur";
   const systemPrompt = buildSystemPrompt({
     activeOrderText: typeof b.activeOrderText === "string" ? b.activeOrderText.slice(0, 1500) : undefined,
-    // Menu trimmed 40000 -> 25000 chars (28 Nov 2026 speed fix): the full
-    // menu (~630 items, ~30k chars) was sent on EVERY message. Food dishes
-    // come first in menuText, so they all survive the cut; the long tail of
-    // niche grocery items is dropped. Saves ~4k tokens per request.
-    menuText: (b.menuText as string).slice(0, 25000),
+    // Compact menu budget for fastest time-to-first-token: all food dishes
+    // come first, followed by top grocery items.
+    menuText: (b.menuText as string).slice(0, 16000),
     ordersText: typeof b.ordersText === "string" ? b.ordersText.slice(0, 8000) : "",
     userName: typeof b.userName === "string" ? b.userName.slice(0, 100) : undefined,
     userPhone: typeof b.userPhone === "string" ? b.userPhone.slice(0, 30) : undefined,
     userProfileText: typeof b.userProfileText === "string" ? b.userProfileText.slice(0, 1000) : undefined,
     locationText: typeof b.locationText === "string" ? b.locationText.slice(0, 200) : undefined,
+    language,
   });
   const model = getGeminiModel();
-  // Call-screen language choice ("ur" | "sd", default "ur") — the customer
-  // picks Sindhi or Urdu on the call screen; the reply rules follow it.
-  const language = typeof b.language === "string" && b.language === "sd" ? "sd" : "ur";
   for (const key of keys) {
     try {
       const result = await Promise.race([
@@ -232,8 +266,8 @@ export async function transcribeWithGemini(
   audio: Buffer,
   mimeType: string,
 ): Promise<{ text: string; language: string | null }> {
-  const ai = new GoogleGenAI({ apiKey });
-  const model = getGeminiModel();
+  const ai = getGeminiClient(apiKey);
+  const model = (process.env.GEMINI_TRANSCRIBE_MODEL || TRANSCRIBE_MODEL).trim() || TRANSCRIBE_MODEL;
   const resp = await Promise.race([
     ai.models.generateContent({
       model,
@@ -247,7 +281,6 @@ export async function transcribeWithGemini(
           ],
         },
       ],
-      config: { temperature: 0 },
     }),
     new Promise<never>((_, reject) =>
       setTimeout(() => reject(new GeminiQuotaError("Gemini transcribe timed out")), FETCH_TIMEOUT_MS),

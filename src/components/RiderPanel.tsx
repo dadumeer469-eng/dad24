@@ -1,41 +1,84 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { motion, AnimatePresence } from "motion/react";
 import OrderReceiptModal from "./OrderReceiptModal";
-import { 
-  collection, query, where, onSnapshot, doc, updateDoc, Timestamp, addDoc, serverTimestamp, runTransaction
+import {
+  collection,
+  query,
+  where,
+  limit,
+  onSnapshot,
+  doc,
+  updateDoc,
+  Timestamp,
+  addDoc,
+  serverTimestamp,
+  runTransaction,
 } from "firebase/firestore";
 import { db, handleFirestoreError } from "../firebase";
 import { Order, UserProfile } from "../types";
 import { awardLoyaltyCoinsForOrder, creditRiderCoinsForOrder } from "../lib/loyalty";
-import { 
-  CheckCircle2, Compass, Coins, CalendarDays, TrendingUp, History, User, 
-  MapPin, PhoneCall, LogOut, ArrowRight, ClipboardList, DollarSign, Clock, Loader2, Check, Store, XCircle, Star,
-  Ticket, Wallet
+import {
+  CheckCircle2,
+  Compass,
+  Coins,
+  History,
+  MapPin,
+  PhoneCall,
+  LogOut,
+  ArrowRight,
+  ClipboardList,
+  Clock,
+  Loader2,
+  Check,
+  Store,
+  XCircle,
+  Star,
+  Ticket,
+  Wallet,
+  BellRing,
+  Volume2,
+  VolumeX,
+  MessageSquare,
+  Receipt,
+  Navigation,
+  Package,
+  ChefHat,
+  Bike,
+  Power,
+  X,
+  AlertCircle,
+  Sun,
+  Moon,
+  ChevronDown,
+  ChevronUp,
+  Send,
+  ShieldCheck,
 } from "lucide-react";
 import OrderChat from "./OrderChat";
 import InAppCallButton from "./InAppCallButton";
 import { listenIncomingCalls, type CallDoc } from "../utils/webrtcCall";
+import { bindCallAudioUnlock, showIncomingCallNotification } from "../utils/callRingtone";
 import IncomingCallModal from "./IncomingCallModal";
 import { useRiderLocationTracker } from "../lib/riderLocationTracker";
 import { formatOrderId } from "../utils/catalogNormalizer";
+import { RollingPrice } from "./CartMotionEffects";
+import { springSnappy, springSmooth, usePrefersReducedMotion } from "../utils/motion";
 import L from "leaflet";
 import { MapContainer, TileLayer, Marker, useMap } from "react-leaflet";
 import GoogleMapsProvider from "./GoogleMapsProvider";
 
-// Re-measure the map after mount: the rider panel can render while its
-// section is still hidden/collapsing, and Leaflet then locks at 0 size
-// (blank map). Same fix as the cart map previews.
+// Re-measure the map after mount so Leaflet never locks at 0px height inside toggles.
 function RiderMapInvalidate() {
   const map = useMap();
   useEffect(() => {
-    const t = window.setTimeout(() => map.invalidateSize(), 350);
+    const t = window.setTimeout(() => map.invalidateSize(), 300);
     return () => window.clearTimeout(t);
   }, [map]);
   return null;
 }
 
-// Pink doorstep pin (Leaflet divIcon with inline HTML/SVG = lucide MapPin look).
 const RIDER_DEST_ICON = L.divIcon({
-  html: `<div style="width:32px;height:32px;background:#E21B70;border:2px solid #fff;border-radius:9999px;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 15px -3px rgba(0,0,0,.1),0 4px 6px -4px rgba(0,0,0,.1);color:#fff"><svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" /><circle cx="12" cy="10" r="3" /></svg></div>`,
+  html: `<div style="width:32px;height:32px;background:#E21B70;border:2px solid #fff;border-radius:9999px;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 15px -3px rgba(0,0,0,.18);color:#fff"><svg style="width:16px;height:16px" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" /><circle cx="12" cy="10" r="3" /></svg></div>`,
   className: "",
   iconSize: [32, 32],
   iconAnchor: [16, 16],
@@ -49,38 +92,66 @@ interface RiderPanelProps {
 
 export default function RiderPanel({ currentUser, onLogout, deliverySettings }: RiderPanelProps) {
   const [activeTab, setActiveTab] = useState<"dashboard" | "history" | "performance">("dashboard");
+  const [mobileQueueView, setMobileQueueView] = useState<"active" | "incoming">("incoming");
   const [timeframe, setTimeframe] = useState<"1day" | "7days" | "30days" | "60days" | "all">("all");
   const [riderReceiptOrder, setRiderReceiptOrder] = useState<any | null>(null);
   const [isRiderReceiptModalOpen, setIsRiderReceiptModalOpen] = useState(false);
+
+  // Daylight-first theme for outdoor motorbike legibility, with 1-tap Night mode toggle
+  const [isNight, setIsNight] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem("dadu_rider_night_mode") === "true";
+  });
+
+  const toggleNightMode = () => {
+    const next = !isNight;
+    setIsNight(next);
+    localStorage.setItem("dadu_rider_night_mode", String(next));
+  };
+
   const [isOnline, setIsOnline] = useState<boolean>(() => {
     const saved = localStorage.getItem(`rider_online_${currentUser.uid}`);
     return saved !== "false";
   });
 
   const handleToggleOnline = () => {
-    // Compute next from current state (not inside a setState updater):
-    // updaters must stay pure — side effects inside them can run twice
-    // under StrictMode and double-write the Firestore sync.
     const next = !isOnline;
     setIsOnline(next);
     localStorage.setItem(`rider_online_${currentUser.uid}`, String(next));
-    // Sync to Firestore so the admin can see who is actually on duty.
     updateDoc(doc(db, "users", currentUser.uid), {
       isOnline: next,
       lastSeenAt: serverTimestamp(),
     }).catch((e) => console.error("Failed to sync rider online status", e));
   };
+
   const [availableOrders, setAvailableOrders] = useState<Order[]>([]);
   const [myOrders, setMyOrders] = useState<Order[]>([]);
   const [selectedHistoryDate, setSelectedHistoryDate] = useState<string | null>(null);
   const [loadingActionId, setLoadingActionId] = useState<string | null>(null);
   const [isMuted, setIsMuted] = useState(false);
   const [etaInputs, setEtaInputs] = useState<{ [orderId: string]: string }>({});
+  const [riderToast, setRiderToast] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
+  const [cancelModalOrderId, setCancelModalOrderId] = useState<string | null>(null);
+  const [cancelReasonInput, setCancelReasonInput] = useState("");
+  const [confirmDeliverOrder, setConfirmDeliverOrder] = useState<Order | null>(null);
+
+  // Clean collapsible sections inside Active Delivery so riders never scroll through walls of boxes
+  const [showAllItems, setShowAllItems] = useState(false);
+  const [showMapPreview, setShowMapPreview] = useState(false);
+  const [showQuickTools, setShowQuickTools] = useState(false);
+
+  const prefersReduced = usePrefersReducedMotion();
+
+  const showRiderToast = (text: string, type: "success" | "error" | "info" = "info") => {
+    setRiderToast({ text, type });
+    window.setTimeout(() => {
+      setRiderToast((curr) => (curr?.text === text ? null : curr));
+    }, 3200);
+  };
 
   // Persistent AudioContext ref for mobile browsers
   const audioCtxRef = React.useRef<AudioContext | null>(null);
 
-  // Helper to get or unlock AudioContext on mobile touch/click
   const getAudioContext = () => {
     try {
       if (!audioCtxRef.current) {
@@ -93,12 +164,11 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
         audioCtxRef.current.resume().catch(() => {});
       }
       return audioCtxRef.current;
-    } catch (e) {
+    } catch {
       return null;
     }
   };
 
-  // Auto-unlock audio on user interaction
   useEffect(() => {
     const unlockAudio = () => {
       getAudioContext();
@@ -111,34 +181,30 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
     };
   }, []);
 
-  // Helper to trigger mobile device physical vibration
   const triggerVibration = () => {
     if (typeof window !== "undefined" && "vibrate" in navigator) {
       try {
         navigator.vibrate([400, 150, 400, 150, 400]);
-      } catch (e) {
+      } catch {
         // Ignored
       }
     }
   };
 
-  // High-Volume Dual-Tone Ringtone Generator for New Orders
   const playContinuousAlarm = () => {
     if (isMuted) return;
     try {
       const ctx = getAudioContext();
       if (!ctx) return;
       const now = ctx.currentTime;
-      
-      // Dual-oscillator high-pitch dispatcher ring tone (trin-trin!)
+
       const osc1 = ctx.createOscillator();
       const osc2 = ctx.createOscillator();
       const gain = ctx.createGain();
 
       osc1.type = "sawtooth";
-      osc2.type = "square"; // Piercing tone for mobile phone speakers
+      osc2.type = "square";
 
-      // Rapid dual-tone pitch sweep (Ringtone effect)
       osc1.frequency.setValueAtTime(950, now);
       osc1.frequency.setValueAtTime(1350, now + 0.12);
       osc1.frequency.setValueAtTime(950, now + 0.25);
@@ -149,7 +215,6 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
       osc2.frequency.setValueAtTime(475, now + 0.25);
       osc2.frequency.setValueAtTime(675, now + 0.38);
 
-      // High volume gain (0.95 - maximum loudness)
       gain.gain.setValueAtTime(0.95, now);
       gain.gain.exponentialRampToValueAtTime(0.01, now + 0.65);
 
@@ -166,9 +231,7 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
     }
   };
 
-  // Continuous loop ringtone siren effect for available pending orders
   useEffect(() => {
-    // Muted means fully silent: no ringtone AND no vibration.
     if (availableOrders.length === 0 || !isOnline || isMuted) return;
 
     playContinuousAlarm();
@@ -182,58 +245,80 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
     return () => clearInterval(interval);
   }, [availableOrders.length, isMuted, isOnline]);
 
-  // Get active accepted orders (memoised so the unread-messages listener
-  // below doesn't resubscribe on every render from a fresh array identity).
   const riderActiveOrders = useMemo(
-    () => myOrders.filter((o) => o.status === "accepted" || o.status === "preparing" || o.status === "out_for_delivery"),
+    () =>
+      myOrders.filter(
+        (o) => o.status === "accepted" || o.status === "preparing" || o.status === "out_for_delivery"
+      ),
     [myOrders]
   );
+
+  // Auto-select the most useful mobile tab when active order count changes
+  const prevActiveCountRef = React.useRef<number>(0);
+  useEffect(() => {
+    if (riderActiveOrders.length > 0 && prevActiveCountRef.current === 0) {
+      setMobileQueueView("active");
+    } else if (riderActiveOrders.length === 0 && prevActiveCountRef.current > 0) {
+      setMobileQueueView("incoming");
+    }
+    prevActiveCountRef.current = riderActiveOrders.length;
+  }, [riderActiveOrders.length]);
+
   const [focusedActiveOrderId, setFocusedActiveOrderId] = useState<string | null>(null);
   const [showLiveChat, setShowLiveChat] = useState(false);
   const [riderUnreadCount, setRiderUnreadCount] = useState(0);
-  // In-app incoming call (customer -> rider). Shows the WhatsApp-style
-  // incoming-call screen when a customer calls from inside their app.
   const [incomingCall, setIncomingCall] = useState<CallDoc | null>(null);
 
-  // Listen to unread messages for rider's active order
   useEffect(() => {
-    const activeOrderForUnread = riderActiveOrders.find(o => o.id === focusedActiveOrderId) || riderActiveOrders[0];
-    if (!activeOrderForUnread?.id || !currentUser?.uid) return;
+    const activeOrderForUnread =
+      riderActiveOrders.find((o) => o.id === focusedActiveOrderId) || riderActiveOrders[0];
+    if (!activeOrderForUnread?.id || !currentUser?.uid) {
+      setRiderUnreadCount(0);
+      return;
+    }
     const messagesRef = collection(db, "orders", activeOrderForUnread.id, "messages");
-    const unsubscribe = onSnapshot(messagesRef, (snapshot) => {
-      let unread = 0;
-      snapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        if (data.senderId !== currentUser.uid && !data.isRead) {
-          unread++;
-        }
-      });
-      setRiderUnreadCount(unread);
-    }, (err) => console.error("Rider unread listener error:", err));
+    const unsubscribe = onSnapshot(
+      messagesRef,
+      (snapshot) => {
+        let unread = 0;
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          if (data.senderId !== currentUser.uid && !data.isRead) {
+            unread++;
+          }
+        });
+        setRiderUnreadCount(unread);
+      },
+      (err) => console.error("Rider unread listener error:", err)
+    );
 
     return () => unsubscribe();
   }, [riderActiveOrders, focusedActiveOrderId, currentUser?.uid]);
 
-  // Listen for incoming in-app calls addressed to this rider.
+  useEffect(() => {
+    return bindCallAudioUnlock();
+  }, []);
+
   useEffect(() => {
     if (!currentUser?.uid) return;
     const unsub = listenIncomingCalls(currentUser.uid, (call) => {
       setIncomingCall(call);
+      showIncomingCallNotification(call.callerName || "Customer", call.orderId);
     });
     return () => unsub();
   }, [currentUser?.uid]);
 
-  // Focused active order reference
-  const focusedActiveOrder = riderActiveOrders.find((o) => o.id === focusedActiveOrderId) || riderActiveOrders[0];
+  const focusedActiveOrder =
+    riderActiveOrders.find((o) => o.id === focusedActiveOrderId) || riderActiveOrders[0];
 
-  // Smart Throttled Geolocation Watcher for Rider (Pushes to /live_orders/{orderId}/rider_location)
   const trackedRiderCoords = useRiderLocationTracker(
     focusedActiveOrder?.id,
     focusedActiveOrder?.status
   );
 
-  // Live rider coordinates for distance calculation
-  const [liveRiderCoords, setLiveRiderCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [liveRiderCoords, setLiveRiderCoords] = useState<{ latitude: number; longitude: number } | null>(
+    null
+  );
 
   useEffect(() => {
     if (trackedRiderCoords) {
@@ -247,15 +332,14 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
       (pos) => {
         setLiveRiderCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
       },
-      (err) => console.log("Rider coords fetching skipped:", err.message),
+      () => {},
       { enableHighAccuracy: true }
     );
   }, [myOrders.length]);
 
-  // Set default focused active order when list changes
   useEffect(() => {
     if (riderActiveOrders.length > 0) {
-      if (!focusedActiveOrderId || !riderActiveOrders.some(o => o.id === focusedActiveOrderId)) {
+      if (!focusedActiveOrderId || !riderActiveOrders.some((o) => o.id === focusedActiveOrderId)) {
         setFocusedActiveOrderId(riderActiveOrders[0].id);
       }
     } else {
@@ -263,20 +347,27 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
     }
   }, [riderActiveOrders.length, focusedActiveOrderId]);
 
-  // Haversine formula to find distance in KM between two points
+  // Reset collapsible sections when switching focused order
+  useEffect(() => {
+    setShowAllItems(false);
+    setShowMapPreview(false);
+    setShowQuickTools(false);
+  }, [focusedActiveOrderId]);
+
   const getDistanceKm = (lat1: number, lon1: number, lat2: number, lon2: number) => {
-    const R = 6371; // Radius of earth in km
-    const dLat = (lat2 - lat1) * Math.PI / 180;
-    const dLon = (lon2 - lon1) * Math.PI / 180;
-    const a = 
-      Math.sin(dLat/2) * Math.sin(dLat/2) +
-      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
-      Math.sin(dLon/2) * Math.sin(dLon/2); 
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)); 
+    const R = 6371;
+    const dLat = ((lat2 - lat1) * Math.PI) / 180;
+    const dLon = ((lon2 - lon1) * Math.PI) / 180;
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos((lat1 * Math.PI) / 180) *
+        Math.cos((lat2 * Math.PI) / 180) *
+        Math.sin(dLon / 2) *
+        Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     return R * c;
   };
 
-  // Helper to extract unique restaurant names from order items
   const getOrderRestaurants = (order: Order) => {
     if (!order.items || order.items.length === 0) {
       return ["Dadu Fast Food & Kitchen"];
@@ -290,65 +381,53 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
     return Array.from(new Set(names));
   };
 
-  // Removed live rider GPS pinpoint tracking to save data usage and database writes.
-  // The system now only relies on static user delivery coordinates.
-
-  // 1. Subscribe to Available Orders — ONLY admin-approved orders (status === "confirmed").
-  // Unapproved orders ("placed" COD food, "pending" COD grocery, "payment_verification_pending" Easypaisa)
-  // must NEVER reach a rider until the admin approves/verifies them in the Admin Panel.
+  // 1. Subscribe to Available Orders (only admin-approved "confirmed" orders, bounded)
   useEffect(() => {
-    // Only food/grocery deliveries are routed to standard riders
-    const q = query(
-      collection(db, "orders"),
-      where("status", "==", "confirmed")
-    );
+    const q = query(collection(db, "orders"), where("status", "==", "confirmed"), limit(40));
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const list: Order[] = [];
-      snapshot.forEach((doc) => {
-        const data = doc.data() as Order;
-        if (data.orderType !== "service" && !data.riderId) {
-          list.push({ ...data, id: doc.id });
-        }
-      });
-      list.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-      
-      // The ringtone interval effect (on availableOrders.length) already
-      // rings when a new order arrives — no side effect inside setState.
-      setAvailableOrders(list);
-    }, (err) => {
-      console.error("Firestore listening available orders error:", handleFirestoreError(err));
-    });
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const list: Order[] = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data() as Order;
+          if (data.orderType !== "service" && !data.riderId) {
+            list.push({ ...data, id: docSnap.id });
+          }
+        });
+        list.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+        setAvailableOrders(list);
+      },
+      (err) => {
+        console.error("Firestore listening available orders error:", handleFirestoreError(err));
+      }
+    );
 
     return () => unsubscribe();
   }, []);
 
-  // 2. Subscribe to Rider's Orders (accepted, complete, delivered, where riderId === uid)
+  // 2. Subscribe to Rider's Orders (bounded)
   useEffect(() => {
-    const q = query(
-      collection(db, "orders"), 
-      where("riderId", "==", currentUser.uid)
+    const q = query(collection(db, "orders"), where("riderId", "==", currentUser.uid), limit(60));
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const list: Order[] = [];
+        snapshot.forEach((docSnap) => {
+          list.push({ ...(docSnap.data() as Order), id: docSnap.id });
+        });
+        list.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+        setMyOrders(list);
+      },
+      (err) => {
+        console.error("Firestore listening rider orders error:", handleFirestoreError(err));
+      }
     );
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const list: Order[] = [];
-      snapshot.forEach((doc) => {
-        // BUG FIX: doc.data() does NOT include the document id — without
-        // `id: doc.id` every rider action on "my orders" (prepare / out for
-        // delivery / delivered / cancel / chat / receipt) received
-        // undefined as the order id, and focused-order matching never worked.
-        list.push({ ...(doc.data() as Order), id: doc.id });
-      });
-      list.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-      setMyOrders(list);
-    }, (err) => {
-      console.error("Firestore listening rider orders error:", handleFirestoreError(err));
-    });
-
     return () => unsubscribe();
-  }, [currentUser]);
+  }, [currentUser.uid]);
 
-  // Helper date parsing (handles firestore timestamp and object objects safely)
   const parseCompletedDate = (order: Order): Date | null => {
     if (!order.deliveryCompletedAt) return null;
     if (order.deliveryCompletedAt.seconds) {
@@ -360,12 +439,10 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
     return new Date(order.deliveryCompletedAt);
   };
 
-  // Dynamic calculations based on delivered orders
   const deliveredOrders = myOrders.filter((o) => {
     if (o.status !== "delivered") return false;
     if (o.riderSettled) return false;
-    
-    // Fallback date comparison
+
     if (currentUser?.lastSettledAt) {
       let orderTime = 0;
       if (o.deliveryCompletedAt?.seconds) {
@@ -383,7 +460,7 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
       } else if (typeof o.createdAt === "string") {
         orderTime = Date.parse(o.createdAt);
       }
-      
+
       let settledTime = 0;
       if (currentUser.lastSettledAt.seconds) {
         settledTime = currentUser.lastSettledAt.seconds * 1000;
@@ -394,7 +471,7 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
       } else if (typeof currentUser.lastSettledAt === "string") {
         settledTime = Date.parse(currentUser.lastSettledAt);
       }
-      
+
       if (orderTime <= settledTime) {
         return false;
       }
@@ -406,7 +483,6 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
   const currentMonth = new Date().getMonth();
   const currentYear = new Date().getFullYear();
 
-  // Metrics calculating functions (Delivery fee + Voucher & Coin discount subsidies)
   const stats = deliveredOrders.reduce(
     (acc, order) => {
       const compDate = parseCompletedDate(order);
@@ -419,7 +495,8 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
       const totalOrderEarning = charge + totalOrderSubsidy;
 
       const isToday = compDate.toDateString() === todayStr;
-      const isThisMonth = compDate.getMonth() === currentMonth && compDate.getFullYear() === currentYear;
+      const isThisMonth =
+        compDate.getMonth() === currentMonth && compDate.getFullYear() === currentYear;
 
       if (isToday) {
         acc.todayCount += 1;
@@ -435,59 +512,58 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
       }
       return acc;
     },
-    { 
-      todayCount: 0, 
+    {
+      todayCount: 0,
       todayDeliveryFees: 0,
       todayDiscountSubsidies: 0,
-      todayEarnings: 0, 
-      thisMonthCount: 0, 
+      todayEarnings: 0,
+      thisMonthCount: 0,
       thisMonthDeliveryFees: 0,
       thisMonthDiscountSubsidies: 0,
-      thisMonthEarnings: 0 
+      thisMonthEarnings: 0,
     }
   );
 
-  // Filtered statistics for dashboard based on selected timeframe
   const filteredRiderOrders = deliveredOrders.filter((o) => {
     const compDate = parseCompletedDate(o);
     if (!compDate) return false;
     const orderTime = compDate.getTime();
-    
+
     if (timeframe === "1day") {
       const todayStart = new Date().setHours(0, 0, 0, 0);
       return orderTime >= todayStart;
     } else if (timeframe === "7days") {
-      const limit = Date.now() - 7 * 24 * 60 * 60 * 1000;
-      return orderTime >= limit;
+      return orderTime >= Date.now() - 7 * 24 * 60 * 60 * 1000;
     } else if (timeframe === "30days") {
-      const limit = Date.now() - 30 * 24 * 60 * 60 * 1000;
-      return orderTime >= limit;
+      return orderTime >= Date.now() - 30 * 24 * 60 * 60 * 1000;
     } else if (timeframe === "60days") {
-      const limit = Date.now() - 60 * 24 * 60 * 60 * 1000;
-      return orderTime >= limit;
+      return orderTime >= Date.now() - 60 * 24 * 60 * 60 * 1000;
     }
-    return true; // "all"
+    return true;
   });
 
   const filteredDeliveryFees = filteredRiderOrders.reduce((sum, o) => sum + (o.deliveryFee || 0), 0);
-  const filteredVoucherSubsidies = filteredRiderOrders.reduce((sum, o) => sum + (o.voucher?.discountAmount || 0), 0);
+  const filteredVoucherSubsidies = filteredRiderOrders.reduce(
+    (sum, o) => sum + (o.voucher?.discountAmount || 0),
+    0
+  );
   const filteredCoinsSubsidies = filteredRiderOrders.reduce((sum, o) => sum + (o.coinsUsed || 0), 0);
   const filteredTotalSubsidies = filteredVoucherSubsidies + filteredCoinsSubsidies;
   const filteredRiderEarnings = filteredDeliveryFees + filteredTotalSubsidies;
-  const filteredCustomerCash = filteredRiderOrders.reduce((sum, o) => sum + (o.grandTotal || 0), 0);
 
-  // Lifetime / Unsettled Subsidies for Rider
   const unsettledDeliveryFees = deliveredOrders.reduce((sum, o) => sum + (o.deliveryFee || 0), 0);
-  const unsettledVoucherSubsidies = deliveredOrders.reduce((sum, o) => sum + (o.voucher?.discountAmount || 0), 0);
+  const unsettledVoucherSubsidies = deliveredOrders.reduce(
+    (sum, o) => sum + (o.voucher?.discountAmount || 0),
+    0
+  );
   const unsettledCoinsSubsidies = deliveredOrders.reduce((sum, o) => sum + (o.coinsUsed || 0), 0);
   const unsettledTotalSubsidies = unsettledVoucherSubsidies + unsettledCoinsSubsidies;
   const unsettledTotalPayoutDue = unsettledDeliveryFees + unsettledTotalSubsidies;
 
-  // Group delivered history by Date format: YYYY-MM-DD
   const historyGroupedByDate = deliveredOrders.reduce((groups: Record<string, Order[]>, order) => {
     const compDate = parseCompletedDate(order);
     if (!compDate) return groups;
-    
+
     const yyyy = compDate.getFullYear();
     const mm = String(compDate.getMonth() + 1).padStart(2, "0");
     const dd = String(compDate.getDate()).padStart(2, "0");
@@ -500,25 +576,21 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
     return groups;
   }, {});
 
-  // Sort dates descending
   const sortedDates = Object.keys(historyGroupedByDate).sort((a, b) => b.localeCompare(a));
 
-  // Auto-select the most recent delivery date so the history tab opens on
-  // real data instead of an empty "select a date" placeholder.
   useEffect(() => {
-    if (sortedDates.length > 0 && (!selectedHistoryDate || !historyGroupedByDate[selectedHistoryDate])) {
+    if (
+      sortedDates.length > 0 &&
+      (!selectedHistoryDate || !historyGroupedByDate[selectedHistoryDate])
+    ) {
       setSelectedHistoryDate(sortedDates[0]);
     }
   }, [sortedDates, selectedHistoryDate, historyGroupedByDate]);
 
-  // Rider Action: Accept Order (Cap to 3 orders)
-  // M10: the accept runs inside a transaction that first reads the order
-  // and only accepts when its status is still "confirmed" — two riders
-  // tapping Accept on the same order at the same time can no longer both
-  // claim it (the second transaction sees "accepted" and fails).
+  // Rider Action: Accept Order (Atomic Transaction)
   const handleAcceptOrder = async (orderId: string) => {
     if (riderActiveOrders.length >= 3) {
-      alert("⚠️ LIMIT REACHED!\n\nYou can only accept up to 3 active orders at the same time to ensure fast deliveries.");
+      showRiderToast("Limit reached: max 3 active orders at once.", "error");
       return;
     }
     setLoadingActionId(orderId);
@@ -530,32 +602,41 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
           throw new Error("Order not found — it may have been cancelled.");
         }
         if (snap.data().status !== "confirmed") {
-          throw new Error("Order is no longer available — another rider already accepted it or its status changed.");
+          throw new Error("Another rider already accepted this order.");
         }
         tx.update(orderRef, {
           status: "accepted",
           riderId: currentUser.uid,
           riderName: currentUser.name,
           riderPhone: currentUser.phone,
-          acceptedAt: Timestamp.now()
+          acceptedAt: Timestamp.now(),
         });
       });
+      setFocusedActiveOrderId(orderId);
+      setMobileQueueView("active");
+      showRiderToast("Order accepted! Route is ready.", "success");
     } catch (err) {
-      alert("Acceptance failed: " + handleFirestoreError(err));
+      showRiderToast(handleFirestoreError(err), "error");
     } finally {
       setLoadingActionId(null);
     }
   };
 
-  // Rider Action: Cancel/Return Order
-  const handleCancelOrder = async (orderId: string) => {
-    const reason = prompt("Please provide a reason for cancelling / returning the order (e.g. Customer not responding, location not found):");
-    if (reason === null) return;
-    if (reason.trim() === "") {
-      alert("Reason is required to cancel an order.");
+  const handleCancelOrder = (orderId: string) => {
+    setCancelReasonInput("");
+    setCancelModalOrderId(orderId);
+  };
+
+  const submitCancelOrder = async () => {
+    if (!cancelModalOrderId) return;
+    const reason = cancelReasonInput.trim();
+    if (!reason) {
+      showRiderToast("Please select or write a short reason.", "error");
       return;
     }
 
+    const orderId = cancelModalOrderId;
+    setCancelModalOrderId(null);
     setLoadingActionId(orderId);
     try {
       const orderRef = doc(db, "orders", orderId);
@@ -563,10 +644,9 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
         status: "cancelled",
         cancelReason: `Rider Cancelled: ${reason}`,
         cancelledBy: "rider",
-        cancelledAt: Timestamp.now()
+        cancelledAt: Timestamp.now(),
       });
-      // Optionally notify admin/customer
-      const targetOrder = myOrders.find(o => o.id === orderId);
+      const targetOrder = myOrders.find((o) => o.id === orderId);
       if (targetOrder) {
         await addDoc(collection(db, "notifications"), {
           userId: targetOrder.userId,
@@ -576,93 +656,202 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
           read: false,
         }).catch(() => {});
       }
+      showRiderToast("Order cancelled and customer notified.", "info");
     } catch (err) {
-      alert("Cancel transaction failed: " + handleFirestoreError(err));
+      showRiderToast("Cancel failed: " + handleFirestoreError(err), "error");
     } finally {
       setLoadingActionId(null);
     }
   };
 
-  // Rider Action: Delivered
   const handleMarkAsDelivered = async (orderId: string) => {
+    setConfirmDeliverOrder(null);
     setLoadingActionId(orderId);
     try {
       const orderRef = doc(db, "orders", orderId);
       await updateDoc(orderRef, {
         status: "delivered",
-        deliveryCompletedAt: Timestamp.now()
+        deliveryCompletedAt: Timestamp.now(),
       });
       await awardLoyaltyCoinsForOrder(db, orderId);
       await creditRiderCoinsForOrder(db, orderId);
+      showRiderToast("Delivery complete! Earnings added to your balance.", "success");
     } catch (err) {
-      alert("Deliver transaction failed: " + handleFirestoreError(err));
+      showRiderToast("Deliver failed: " + handleFirestoreError(err), "error");
     } finally {
       setLoadingActionId(null);
     }
   };
 
-  // Rider Action: Preparing status tracker update
   const handleMarkAsPreparing = async (orderId: string) => {
     setLoadingActionId(orderId);
     try {
-      const orderRef = doc(db, "orders", orderId);
-      await updateDoc(orderRef, {
-        status: "preparing"
-      });
-      const targetOrder = myOrders.find(o => o.id === orderId);
+      await updateDoc(doc(db, "orders", orderId), { status: "preparing" });
+      const targetOrder = myOrders.find((o) => o.id === orderId);
       if (targetOrder) {
         await addDoc(collection(db, "notifications"), {
           userId: targetOrder.userId,
-          title: "🍳 Order is being Prepared!",
-          message: `Your dadufood order is currently cooking & compiling in the kitchen!`,
+          title: "Order is being Prepared!",
+          message: `Your dadufood order is currently being prepared at the kitchen!`,
           createdAt: { seconds: Date.now() / 1000 },
           read: false,
-        });
+        }).catch(() => {});
       }
+      showRiderToast("Status updated: Preparing at store.", "success");
     } catch (err) {
-      alert("Preparing change failed: " + handleFirestoreError(err));
+      showRiderToast("Update failed: " + handleFirestoreError(err), "error");
     } finally {
       setLoadingActionId(null);
     }
   };
 
-  // Rider Action: Out for Delivery status tracker update
   const handleMarkAsOutForDelivery = async (orderId: string) => {
     setLoadingActionId(orderId);
     try {
-      const orderRef = doc(db, "orders", orderId);
-      await updateDoc(orderRef, {
-        status: "out_for_delivery"
-      });
-      const targetOrder = myOrders.find(o => o.id === orderId);
+      await updateDoc(doc(db, "orders", orderId), { status: "out_for_delivery" });
+      const targetOrder = myOrders.find((o) => o.id === orderId);
       if (targetOrder) {
         await addDoc(collection(db, "notifications"), {
           userId: targetOrder.userId,
-          title: "🛵 Order Out for Delivery!",
-          message: `Your delivery hero ${currentUser.name} has picked up your food and is on the way!`,
+          title: "Order Out for Delivery!",
+          message: `Your rider ${currentUser.name} has picked up your food and is on the way!`,
           createdAt: { seconds: Date.now() / 1000 },
           read: false,
-        });
+        }).catch(() => {});
       }
+      showRiderToast("Picked up! On the way to customer.", "success");
     } catch (err) {
-      alert("Out for delivery change failed: " + handleFirestoreError(err));
+      showRiderToast("Update failed: " + handleFirestoreError(err), "error");
     } finally {
       setLoadingActionId(null);
     }
   };
 
-  // Find active accepted order for this rider if any (defaults to focused order, falls back to first)
-  const riderActiveOrder = riderActiveOrders.find(o => o.id === focusedActiveOrderId) || riderActiveOrders[0] || null;
+  const handleQuickUpdateEta = async (order: Order, etaValue: string) => {
+    const cleanVal = etaValue.trim();
+    if (!cleanVal) return;
+    setEtaInputs((prev) => ({ ...prev, [order.id]: cleanVal }));
+    try {
+      await updateDoc(doc(db, "orders", order.id), { eta: cleanVal });
+      await addDoc(collection(db, "notifications"), {
+        userId: order.userId,
+        title: "Delivery ETA Updated",
+        message: `Your rider ${currentUser.name} updated arrival ETA: ${cleanVal}`,
+        createdAt: { seconds: Date.now() / 1000 },
+        read: false,
+      }).catch(() => {});
+      showRiderToast(`ETA set to ${cleanVal}`, "success");
+    } catch (err: any) {
+      showRiderToast("ETA update failed: " + err.message, "error");
+    }
+  };
 
-  // Format YYYY-MM-DD into a more readable date
+  const handleSendQuickMessage = async (order: Order, text: string, label: string) => {
+    try {
+      await addDoc(collection(db, "orders", order.id, "messages"), {
+        senderId: currentUser.uid,
+        senderName: currentUser.name || "Rider",
+        senderRole: "rider",
+        text,
+        createdAt: Timestamp.now(),
+        isRead: false,
+      });
+      showRiderToast(`Sent: "${label}"`, "success");
+    } catch (err: any) {
+      showRiderToast("Message failed: " + err.message, "error");
+    }
+  };
+
+  const riderActiveOrder =
+    riderActiveOrders.find((o) => o.id === focusedActiveOrderId) || riderActiveOrders[0] || null;
+
   const formatNiceDate = (dateStr: string) => {
     const [year, month, day] = dateStr.split("-").map(Number);
     const date = new Date(year, month - 1, day);
-    return date.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+    return date.toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    });
   };
 
+  const formatLongDate = (dateStr: string) => {
+    const [year, month, day] = dateStr.split("-").map(Number);
+    const date = new Date(year, month - 1, day);
+    return date.toLocaleDateString("en-US", {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    });
+  };
+
+  const activeCodTotal = riderActiveOrders.reduce(
+    (sum, o) =>
+      o.paymentMethod === "cod" || o.paymentMethod === "COD" ? sum + (o.grandTotal || 0) : sum,
+    0
+  );
+
+  const navItems: Array<{
+    id: "dashboard" | "performance" | "history";
+    label: string;
+    icon: React.ReactNode;
+  }> = [
+    { id: "dashboard", label: "Orders", icon: <Compass className="w-[18px] h-[18px]" /> },
+    { id: "performance", label: "Earnings", icon: <Wallet className="w-[18px] h-[18px]" /> },
+    { id: "history", label: "History", icon: <History className="w-[18px] h-[18px]" /> },
+  ];
+
+  // Clean theme token helper (Daylight-first with crisp Night mode pair)
+  const t = isNight
+    ? {
+        canvas: "bg-[#0B0D12] text-zinc-100",
+        header: "bg-[#0E1118]/92 border-white/[0.08]",
+        card: "bg-[#13161F] border-white/[0.08]",
+        subSurface: "bg-[#0B0D12] border-white/[0.07]",
+        subtleBtn: "bg-white/[0.05] hover:bg-white/[0.1] border-white/[0.09] text-zinc-200",
+        divider: "border-white/[0.08]",
+        title: "text-white",
+        body: "text-zinc-300",
+        muted: "text-zinc-400",
+        faint: "text-zinc-500",
+        input: "bg-[#0B0D12] border-white/[0.1] text-white placeholder:text-zinc-500",
+        segTrack: "bg-[#161A25] border-white/[0.08]",
+        segIdle: "text-zinc-400 hover:text-white",
+        bottomNav: "bg-[#0E1118]/95 border-white/[0.09]",
+      }
+    : {
+        canvas: "bg-[#F4F6F9] text-slate-900",
+        header: "bg-white/95 border-slate-200/90",
+        card: "bg-white border-slate-200/80 shadow-[0_1px_3px_rgba(15,23,42,0.04)]",
+        subSurface: "bg-slate-50 border-slate-200/80",
+        subtleBtn: "bg-slate-100 hover:bg-slate-200/80 border-slate-200 text-slate-800",
+        divider: "border-slate-200/80",
+        title: "text-slate-900",
+        body: "text-slate-700",
+        muted: "text-slate-500",
+        faint: "text-slate-400",
+        input: "bg-white border-slate-300 text-slate-900 placeholder:text-slate-400",
+        segTrack: "bg-slate-100 border-slate-200/80",
+        segIdle: "text-slate-600 hover:text-slate-900",
+        bottomNav: "bg-white/95 border-slate-200/90",
+      };
+
+  const getGoogleMapsUrl = (order: Order) => {
+    if (order.userCoords?.latitude && order.userCoords?.longitude) {
+      return `https://www.google.com/maps/dir/?api=1&destination=${order.userCoords.latitude},${order.userCoords.longitude}`;
+    }
+    const q = encodeURIComponent(`${order.userAddress || ""}, Dadu, Sindh, Pakistan`);
+    return `https://www.google.com/maps/search/?api=1&query=${q}`;
+  };
+
+  const isCodOrder = (order: Order) =>
+    order.paymentMethod === "cod" || order.paymentMethod === "COD" || !order.paymentMethod;
+
+  const riderFirstName = (currentUser.name || "Rider").split(" ")[0];
+
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col font-sans">
+    <div className={`min-h-screen flex flex-col font-sans antialiased transition-colors duration-200 ${t.canvas}`}>
       {incomingCall && (
         <IncomingCallModal
           call={incomingCall}
@@ -670,1129 +859,1564 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
           onClose={() => setIncomingCall(null)}
         />
       )}
-      
-      {/* Ultra Clean Compact Header */}
-      <header className="bg-zinc-900/95 backdrop-blur-md border-b border-zinc-800/80 sticky top-0 z-40 px-3.5 sm:px-4 py-2 flex items-center justify-between shadow-sm">
-        {/* Left: Clean Duty Switch */}
-        <button
-          onClick={handleToggleOnline}
-          aria-label="Toggle duty status"
-          aria-pressed={isOnline}
-          className={`py-1 px-3 rounded-full text-[10.5px] font-black tracking-wider uppercase transition-all duration-300 flex items-center gap-1.5 cursor-pointer active:scale-[0.97] active:brightness-110 border ${
-            isOnline
-              ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30 shadow-xs shadow-emerald-500/10"
-              : "bg-zinc-950 text-zinc-400 border-zinc-800"
-          }`}
-          title="Tap to toggle Duty Status"
-        >
-          <span className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full transition-colors duration-300 ${isOnline ? "bg-emerald-400" : "bg-zinc-600"}`}>
-            <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${isOnline ? "translate-x-[16px]" : "translate-x-[2px]"}`}></span>
-          </span>
-          <span>{isOnline ? "DUTY: ONLINE" : "DUTY: OFFLINE"}</span>
-        </button>
 
-        {/* Center: Rider Badge */}
-        <div className="flex items-center gap-1.5 text-xs font-black text-white">
-          <span className="text-pink-400 font-bold text-[11px] truncate max-w-[120px] sm:max-w-none">
-            {currentUser.name}
-          </span>
-        </div>
+      {/* Floating In-App Toast */}
+      <AnimatePresence>
+        {riderToast && (
+          <motion.div
+            initial={{ opacity: 0, y: -14, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -10, scale: 0.96 }}
+            transition={springSnappy}
+            className={`fixed top-16 left-1/2 -translate-x-1/2 z-[110] px-4 py-2.5 rounded-2xl border text-xs font-bold shadow-xl flex items-center gap-2 max-w-[92vw] ${
+              riderToast.type === "success"
+                ? "bg-emerald-600 border-emerald-500 text-white"
+                : riderToast.type === "error"
+                ? "bg-red-600 border-red-500 text-white"
+                : isNight
+                ? "bg-[#191E2B] border-white/15 text-white"
+                : "bg-slate-900 border-slate-800 text-white"
+            }`}
+          >
+            {riderToast.type === "success" ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            ) : riderToast.type === "error" ? (
+              <AlertCircle className="w-4 h-4 shrink-0" />
+            ) : (
+              <BellRing className="w-4 h-4 shrink-0" />
+            )}
+            <span>{riderToast.text}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-        {/* Right: Small Logout Button */}
-        <button
-          onClick={onLogout}
-          aria-label="Sign out"
-          className="bg-zinc-950 text-zinc-400 hover:text-pink-400 border border-zinc-800 px-2.5 py-1 rounded-xl transition-transform duration-180 cursor-pointer active:scale-[0.97] active:brightness-110 flex items-center gap-1 text-[10px] font-black uppercase tracking-wider"
-          title="Sign Out"
-        >
-          <LogOut className="w-3.5 h-3.5 text-pink-500 shrink-0" />
-          <span className="hidden sm:inline">Logout</span>
-        </button>
-      </header>
-
-      {/* Main Panel views layout */}
-      <main className="max-w-7xl mx-auto px-4 py-5 sm:py-8 pb-24 md:pb-8 flex-grow w-full space-y-6 sm:space-y-8">
-        
-        {/* Deliveries & Jobs View */}
-        {activeTab === "dashboard" && (
-          <div className="space-y-6 sm:space-y-8 animate-fade-in">
-
-            {/* Compact Rider Header Bar */}
-            <div className="bg-zinc-900 border border-zinc-800 p-3.5 sm:p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3 shadow-md">
-              <div className="flex items-center gap-3">
-                <div className="bg-emerald-500/10 text-emerald-400 p-2 rounded-xl border border-emerald-500/20">
-                  <Coins className="w-5 h-5" />
-                </div>
+      {/* Confirm Delivery Modal (Prevents accidental completion taps) */}
+      <AnimatePresence>
+        {confirmDeliverOrder && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setConfirmDeliverOrder(null);
+            }}
+            className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 24, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 20, scale: 0.97 }}
+              transition={springSmooth}
+              className={`w-full sm:max-w-md border rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl ${t.card}`}
+            >
+              <div className={`w-10 h-1 rounded-full mx-auto sm:hidden ${isNight ? "bg-zinc-700" : "bg-slate-300"}`} />
+              <div className="flex items-start justify-between gap-3">
                 <div>
-                  <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400 block">Today's Summary</span>
-                  <p className="text-xs sm:text-sm font-black text-white">
-                    Completed: <span className="text-pink-400">{stats.todayCount} Runs</span> | Earned: <span className="text-emerald-400">Rs. {stats.todayEarnings}</span>
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {availableOrders.length > 0 && (
-                  <button
-                    onClick={() => setIsMuted(prev => !prev)}
-                    className="py-1.5 px-3 rounded-xl text-[10px] font-black uppercase tracking-wider bg-pink-950/60 text-pink-300 border border-pink-800/60 hover:bg-pink-900/60 transition-transform duration-180 cursor-pointer active:scale-[0.97] active:brightness-110 flex items-center gap-1.5"
-                  >
-                    <span>{isMuted ? "🔇 Alarm Muted" : "🚨 Alarm Active"}</span>
-                  </button>
-                )}
-                <button
-                  onClick={() => setActiveTab("performance")}
-                  className="py-1.5 px-3 rounded-xl text-[10px] font-black uppercase tracking-wider bg-zinc-800 text-zinc-200 hover:bg-zinc-700 transition-transform duration-180 cursor-pointer active:scale-[0.97] active:brightness-110"
-                >
-                  Earnings Details →
-                </button>
-              </div>
-            </div>
-
-            {/* Offline Duty Banner */}
-            {!isOnline && (
-              <div className="bg-zinc-900/90 border border-amber-500/30 p-5 sm:p-6 rounded-2xl text-center space-y-3 shadow-xl relative overflow-hidden">
-                <div className="w-12 h-12 bg-amber-500/10 text-amber-400 rounded-full flex items-center justify-center mx-auto border border-amber-500/20">
-                  <Compass className="w-6 h-6 animate-pulse" />
-                </div>
-                <div className="space-y-1 max-w-md mx-auto">
-                  <h3 className="text-sm sm:text-base font-black text-white uppercase tracking-tight">Status is currently OFF DUTY</h3>
-                  <p className="text-xs text-zinc-400 font-medium">
-                    New delivery requests are paused. Go online to start receiving orders in Dadu city.
+                  <h3 className={`text-lg font-extrabold tracking-tight ${t.title}`}>
+                    Confirm Delivery
+                  </h3>
+                  <p className={`text-xs mt-0.5 ${t.muted}`}>
+                    Order {formatOrderId(confirmDeliverOrder.id)} · {confirmDeliverOrder.userName}
                   </p>
                 </div>
                 <button
-                  onClick={handleToggleOnline}
-                  className="py-2.5 px-6 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-black text-xs uppercase tracking-widest shadow-lg shadow-emerald-500/20 transition-transform duration-180 active:scale-[0.97] active:brightness-110 cursor-pointer inline-flex items-center gap-2"
+                  type="button"
+                  onClick={() => setConfirmDeliverOrder(null)}
+                  className={`min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center border cursor-pointer ${t.subtleBtn}`}
+                  aria-label="Close confirmation"
                 >
-                  <span>🟢 Go Online Now</span>
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-            )}
 
-            {/* New Order High-Volume Alarm Ringing Alert Banner */}
-            {isOnline && availableOrders.length > 0 && (
-              <div className="bg-gradient-to-r from-pink-950 via-[#E21B70]/40 to-pink-950 border-2 border-pink-500/70 p-4 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 shadow-2xl text-white">
-                <div className="flex items-center gap-3 text-center sm:text-left">
-                  <span className="text-3xl animate-bounce">🚨</span>
-                  <div>
-                    <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-pink-200 flex items-center gap-2 justify-center sm:justify-start">
-                      <span>NYA ORDER AAGAYA HAI! ({availableOrders.length} Waiting)</span>
-                      <span className="bg-red-500 text-white font-black text-[9px] px-2 py-0.5 rounded-full animate-pulse">
-                        RINGING
-                      </span>
-                    </h3>
-                    <p className="text-[11px] text-zinc-300 font-semibold mt-0.5">
-                      High volume dispatcher siren is active! Accept the order fast before someone else claims it.
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 w-full sm:w-auto justify-end shrink-0">
-                  <button
-                    onClick={() => {
-                      playContinuousAlarm();
-                      triggerVibration();
-                    }}
-                    className="py-2 px-3 bg-zinc-900 border border-pink-500/50 rounded-xl text-[10px] font-black uppercase text-pink-300 hover:bg-zinc-800 transition-transform duration-180 active:scale-[0.97] active:brightness-110 cursor-pointer"
-                    title="Test or trigger loud sound tone"
+              <div className={`rounded-2xl border p-4 space-y-2 ${t.subSurface}`}>
+                <div className="flex items-center justify-between text-sm">
+                  <span className={t.muted}>
+                    {isCodOrder(confirmDeliverOrder) ? "Cash to Collect" : "Payment Status"}
+                  </span>
+                  <span
+                    className={`font-extrabold tabular-nums text-base ${
+                      isCodOrder(confirmDeliverOrder) ? "text-emerald-600" : "text-sky-600"
+                    }`}
                   >
-                    🔊 Test Ring
-                  </button>
-                  <button
-                    onClick={() => setIsMuted(prev => !prev)}
-                    className="py-2 px-4 bg-[#E21B70] hover:bg-[#C2145E] text-white rounded-xl relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100 text-xs font-black uppercase tracking-wider transition-transform duration-180 active:scale-[0.97] active:brightness-110 cursor-pointer shadow-lg shadow-pink-500/30"
-                  >
-                    {isMuted ? "🔊 Unmute Ring" : "🔇 Stop Ringing"}
-                  </button>
-                </div>
-              </div>
-            )}
-            
-            {/* Active Order Pipeline & Available Orders Grid — hidden while
-                offline: the banner above says new requests are paused, so
-                the accept buttons must not stay live in rest mode. */}
-            {isOnline && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
-              
-              {/* Left Column: Active Order Assignment */}
-              <section className="space-y-4 sm:space-y-5">
-                <div className="flex items-center justify-between border-b border-zinc-800 pb-2 flex-wrap gap-2">
-                  <h2 className="text-xs sm:text-sm font-black uppercase tracking-widest text-[#E21B70] flex items-center gap-2">
-                    <span>🛵 Active Runs</span>
-                    {riderActiveOrders.length > 0 && (
-                      <span className="bg-[#E21B70] text-white font-black text-[10px] px-2 py-0.5 rounded-full">
-                        {riderActiveOrders.length} Active
-                      </span>
-                    )}
-                  </h2>
-                  {riderActiveOrders.length > 0 && (
-                    <span className="text-[9.5px] text-zinc-400 font-bold uppercase">
-                      Max 3 orders concurrently
-                    </span>
-                  )}
-                </div>
-
-                {/* Multi-Run Selector (When 2+ Orders Accepted) */}
-                {riderActiveOrders.length > 1 && (
-                  <div className="bg-zinc-900 border-2 border-pink-500/40 p-3 sm:p-4 rounded-2xl space-y-3 shadow-lg">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10.5px] font-black uppercase tracking-wider text-pink-300 flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                        🚨 2 Active Orders Accepted — Tap to switch view:
-                      </span>
-                      <span className="text-[9px] font-mono text-zinc-400 font-bold">
-                        {riderActiveOrders.length} Runs Total
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      {riderActiveOrders.map((order, idx) => {
-                        const isSelected = order.id === riderActiveOrder?.id;
-                        return (
-                          <button
-                            key={order.id}
-                            onClick={() => setFocusedActiveOrderId(order.id)}
-                            className={`p-2.5 rounded-xl text-left border transition-transform duration-180 cursor-pointer active:scale-[0.97] active:brightness-110 md:hover:-translate-y-0.5 flex flex-col justify-between ${
-                              isSelected
-                                ? "bg-[#E21B70] border-[#E21B70] text-white shadow-md"
-                                : "bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-pink-500/40"
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-1 mb-1">
-                              <span className="text-[10px] font-black uppercase tracking-wider">
-                                RUN #{idx + 1}
-                              </span>
-                              <span className={`text-[8.5px] font-bold px-1.5 py-0.2 rounded uppercase ${
-                                isSelected ? "bg-white/20 text-white" : "bg-zinc-800 text-zinc-400"
-                              }`}>
-                                {order.status === "out_for_delivery" ? "On the Way" : order.status}
-                              </span>
-                            </div>
-                            <span className="text-xs font-black truncate block">
-                              {order.userName}
-                            </span>
-                            <span className="text-[9.5px] font-mono opacity-80 mt-0.5 block">
-                              Rs. {order.grandTotal}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {riderActiveOrder ? (
-                  <div className="bg-zinc-900 border-2 border-[#E21B70]/40 rounded-3xl p-4 sm:p-6 space-y-5 sm:space-y-6 shadow-xl relative overflow-hidden animate-fade-in text-zinc-100">
-                    <div className="flex items-center justify-between border-b border-zinc-800 pb-3 gap-2 flex-wrap">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[10px] bg-[#E21B70] text-white font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full shadow-xs">
-                            {riderActiveOrders.length > 1 
-                              ? `RUN #${riderActiveOrders.findIndex(o => o.id === riderActiveOrder.id) + 1} OF ${riderActiveOrders.length}` 
-                              : "Active Run"}
-                          </span>
-                          <span className="text-[10px] text-zinc-400 font-mono font-bold">
-                            {formatOrderId(riderActiveOrder.id)}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-zinc-400 font-semibold">
-                          Accepted at: {(() => {
-                            const ts = (riderActiveOrder as any).acceptedAt?.seconds || riderActiveOrder.createdAt?.seconds;
-                            return ts ? new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "Just now";
-                          })()}
-                        </p>
-                      </div>
-
-                      <span className={`font-black text-[9.5px] py-1 px-3 rounded-full uppercase tracking-wider ${
-                        riderActiveOrder.status === "out_for_delivery" ? "bg-sky-500/20 text-sky-400 border border-sky-500/30" :
-                        riderActiveOrder.status === "preparing" ? "bg-amber-500/20 text-amber-400 border border-amber-500/30" :
-                        "bg-[#E21B70]/20 text-pink-300 border border-[#E21B70]/30"
-                      }`}>
-                        {riderActiveOrder.status === "out_for_delivery" ? "🛵 On the Way" :
-                         riderActiveOrder.status === "preparing" ? "🍳 Preparing" : "📦 Accepted"}
-                      </span>
-                    </div>
-
-                    {/* Prominent Cash Collection & Fee Callout Banner */}
-                    <div className="bg-emerald-950/40 border border-emerald-500/30 p-3.5 sm:p-4 rounded-2xl flex items-center justify-between gap-3 shadow-md">
-                      <div>
-                        <span className="text-[9px] uppercase tracking-widest font-black text-emerald-400 block">💵 Cash to Collect</span>
-                        <span className="text-xl sm:text-2xl font-black text-emerald-300 font-mono">
-                          Rs. {riderActiveOrder.grandTotal}
-                        </span>
-                        <span className="text-[9.5px] text-zinc-400 font-bold block mt-0.5 uppercase">
-                          Payment: {riderActiveOrder.paymentMethod === "cod" || riderActiveOrder.paymentMethod === "COD" ? "Cash on Delivery" : riderActiveOrder.paymentMethod === "easypaisa" ? "Easypaisa" : riderActiveOrder.paymentMethod}
-                        </span>
-                      </div>
-                      <div className="text-right border-l border-emerald-800/50 pl-3">
-                        <span className="text-[9px] uppercase tracking-widest font-black text-pink-400 block">🚲 Your Fee</span>
-                        <span className="text-base sm:text-lg font-black text-pink-300 font-mono">
-                          Rs. {riderActiveOrder.deliveryFee}
-                        </span>
-                        <span className="text-[9px] text-zinc-400 font-bold block mt-0.5">Pure Earnings</span>
-                      </div>
-                    </div>
-
-                    {(() => {
-                      const vDisc = riderActiveOrder.voucher?.discountAmount || 0;
-                      const cDisc = riderActiveOrder.coinsUsed || 0;
-                      const totalSubsidy = vDisc + cDisc;
-                      if (totalSubsidy <= 0) return null;
-
-                      return (
-                        <div className="bg-gradient-to-r from-amber-950/70 via-zinc-900 to-amber-950/70 border border-amber-500/40 p-3.5 sm:p-4 rounded-2xl flex items-center justify-between gap-3 shadow-md text-amber-200 animate-fade-in">
-                          <div className="flex items-center gap-3">
-                            <div className="p-2.5 bg-amber-500/20 text-amber-400 rounded-xl border border-amber-500/30 shrink-0">
-                              {vDisc > 0 ? <Ticket className="w-5 h-5 animate-pulse" /> : <Coins className="w-5 h-5 animate-bounce" />}
-                            </div>
-                            <div>
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-[11px] font-black uppercase tracking-wider block text-amber-300">
-                                  {vDisc > 0 && cDisc > 0 
-                                    ? `🎟️ Voucher (Rs. ${vDisc}) + 🪙 Coins (Rs. ${cDisc})`
-                                    : vDisc > 0 
-                                    ? `🎟️ Voucher Discount: Rs. ${vDisc}`
-                                    : `🪙 Coin Discount: Rs. ${cDisc}`}
-                                </span>
-                                <span className="bg-amber-500/20 text-amber-300 text-[8.5px] px-2 py-0.5 rounded-full border border-amber-500/30 font-black uppercase">
-                                  Admin Payable
-                                </span>
-                              </div>
-                              <span className="text-[10px] text-amber-200/90 font-medium block mt-0.5 leading-snug">
-                                Customer ne discount use kiya hai. Delivery hone par yeh <strong className="text-amber-300">Rs. {totalSubsidy}</strong> aapke Rider Panel mein add ho jayenge jo Admin settlement par aapko pay karega!
-                              </span>
-                            </div>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <span className="bg-amber-500 text-zinc-950 font-black text-[10px] px-2.5 py-1.5 rounded-lg uppercase block shadow-xs font-mono">
-                              +Rs. {totalSubsidy} Subsidy
-                            </span>
-                            <span className="text-[8px] text-amber-400 font-bold block mt-1">Due to Rider</span>
-                          </div>
-                        </div>
-                      );
-                    })()}
-                    
-                    {/* Interactive Milestones Shipment Progress Pipeline */}
-                    <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-3 animate-fade-in">
-                      <span className="text-[9.5px] font-black text-zinc-400 uppercase tracking-widest block pb-1 border-b border-zinc-900 flex items-center justify-between">
-                        <span>⏱️ Delivery Progress</span>
-                        <span className="text-[9px] text-pink-400 font-mono">Step {
-                          riderActiveOrder.status === "accepted" ? "1/3" :
-                          riderActiveOrder.status === "preparing" ? "2/3" : "3/3"
-                        }</span>
-                      </span>
-                      <div className="relative flex items-center justify-between pt-3 pb-2">
-                        {/* Connecting Line background */}
-                        <div className="absolute left-6 right-6 h-1 bg-zinc-800 top-1/2 -translate-y-1/2 z-0"></div>
-                        {/* Active connecting line fill */}
-                        <div 
-                          className="absolute left-6 h-1 bg-[#E21B70] top-1/2 -translate-y-1/2 z-0 transition-[width] duration-300 ease-out micro-progress"
-                          style={{
-                            width: 
-                              riderActiveOrder.status === "accepted" ? "0%" :
-                              riderActiveOrder.status === "preparing" ? "50%" : "100%"
-                          }}
-                        ></div>
-
-                        {/* Step 1: Accepted */}
-                        <div className="relative z-10 flex flex-col items-center">
-                          <div
-                            className={`w-9 h-9 rounded-xl flex items-center justify-center text-xs font-black border ${
-                              ["accepted", "preparing", "out_for_delivery", "delivered"].includes(riderActiveOrder.status)
-                                ? "bg-[#E21B70] text-white border-[#E21B70] shadow-md shadow-pink-500/20"
-                                : "bg-zinc-900 text-zinc-500 border-zinc-800"
-                            }`}
-                          >
-                            📦
-                          </div>
-                          <span className="text-[9px] font-black text-zinc-300 mt-1.5 uppercase">Accepted</span>
-                        </div>
-
-                        {/* Step 2: Preparing */}
-                        <div className="relative z-10 flex flex-col items-center">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (riderActiveOrder.status === "accepted") {
-                                handleMarkAsPreparing(riderActiveOrder.id);
-                              }
-                            }}
-                            disabled={loadingActionId !== null || riderActiveOrder.status !== "accepted"}
-                            aria-label="Mark order as preparing"
-                            className={`w-9 h-9 rounded-xl flex items-center justify-center text-xs font-black transition-all duration-300 border ${
-                              ["preparing", "out_for_delivery", "delivered"].includes(riderActiveOrder.status)
-                                ? "bg-[#E21B70] text-white border-[#E21B70] shadow-md shadow-pink-500/20 cursor-default"
-                                : "bg-zinc-900 text-zinc-400 border-zinc-700 hover:border-pink-500/40 cursor-pointer active:scale-[0.97] active:brightness-110"
-                            }`}
-                            title="Tap to mark as Preparing"
-                          >
-                            🍳
-                          </button>
-                          <span className={`text-[9px] font-black mt-1.5 uppercase ${riderActiveOrder.status === 'preparing' ? 'text-amber-400 animate-pulse' : 'text-zinc-500'}`}>Preparing</span>
-                        </div>
-
-                        {/* Step 3: Out for Delivery */}
-                        <div className="relative z-10 flex flex-col items-center">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (["accepted", "preparing"].includes(riderActiveOrder.status)) {
-                                handleMarkAsOutForDelivery(riderActiveOrder.id);
-                              }
-                            }}
-                            disabled={loadingActionId !== null || !["accepted", "preparing"].includes(riderActiveOrder.status)}
-                            aria-label="Mark order as out for delivery"
-                            className={`w-9 h-9 rounded-xl flex items-center justify-center text-xs font-black transition-all duration-300 border ${
-                              ["out_for_delivery", "delivered"].includes(riderActiveOrder.status)
-                                ? "bg-[#E21B70] text-white border-[#E21B70] shadow-md shadow-pink-500/20 cursor-default"
-                                : "bg-zinc-900 text-zinc-400 border-zinc-700 hover:border-pink-500/40 cursor-pointer active:scale-[0.97] active:brightness-110"
-                            }`}
-                            title="Tap to mark as Out for Delivery"
-                          >
-                            🛵
-                          </button>
-                          <span className={`text-[9px] font-black mt-1.5 uppercase ${riderActiveOrder.status === 'out_for_delivery' ? 'text-sky-400 animate-pulse' : 'text-zinc-500'}`}>On the Way</span>
-                        </div>
-
-                        {/* Step 4: Arrived / Delivered */}
-                        <div className="relative z-10 flex flex-col items-center">
-                          <div
-                            className={`w-9 h-9 rounded-xl flex items-center justify-center text-xs font-black border ${
-                              riderActiveOrder.status === "delivered"
-                                ? "bg-emerald-500 text-zinc-950 border-emerald-500 shadow-md shadow-emerald-500/20"
-                                : "bg-zinc-900 text-zinc-500 border-zinc-800"
-                            }`}
-                          >
-                            💵
-                          </div>
-                          <span className="text-[9px] font-black text-zinc-400 mt-1.5 uppercase">Delivered</span>
-                        </div>
-
-                      </div>
-                    </div>
-
-                    {/* Customer Logistics details */}
-                    <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-4 font-medium text-xs">
-                      <div className="flex items-start gap-3">
-                        <User className="w-4 h-4 text-[#E21B70] shrink-0 mt-0.5" />
-                        <div>
-                          <span className="text-[10px] uppercase text-zinc-500 font-black tracking-wider block">Customer Name</span>
-                          <span className="text-sm font-black text-zinc-100 block mt-0.5">{riderActiveOrder.userName}</span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-3 border-t border-zinc-900 pt-3">
-                        <Store className="w-4 h-4 text-pink-400 shrink-0 mt-0.5" />
-                        <div>
-                          <span className="text-[10px] uppercase text-zinc-500 font-black tracking-wider block">🏪 Pickup Store / Restaurant</span>
-                          <div className="mt-0.5">
-                            {getOrderRestaurants(riderActiveOrder).map(restName => {
-                              const restPhone = deliverySettings?.restaurantStatuses?.[restName]?.phone;
-                              return (
-                                <div key={restName} className="mb-1 last:mb-0">
-                                  <p className="text-sm font-black text-pink-400 leading-tight">{restName}</p>
-                                  {restPhone && (
-                                    <a href={`tel:${restPhone}`} className="text-[11px] text-zinc-400 font-bold hover:text-white hover:underline flex items-center gap-1 mt-0.5">
-                                      <PhoneCall className="w-3 h-3 text-emerald-400" /> {restPhone}
-                                    </a>
-                                  )}
-                                </div>
-                              )
-                            })}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-3 border-t border-zinc-900 pt-3">
-                        <MapPin className="w-4 h-4 text-[#E21B70] shrink-0 mt-0.5" />
-                        <div>
-                          <span className="text-[10px] uppercase text-zinc-500 font-black tracking-wider block">Delivery Destination</span>
-                          <p className="text-xs text-zinc-300 font-bold leading-relaxed mt-0.5">{riderActiveOrder.userAddress}</p>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-col gap-2.5 pt-3 border-t border-zinc-900">
-                        <span className="text-[10px] uppercase text-zinc-500 font-black tracking-wider block">Customer Communication</span>
-                        <div className="grid grid-cols-3 gap-1.5 sm:gap-2 w-full">
-                          {/* In-app call (user 28 Nov 03:06): rider calls the customer
-                              FROM INSIDE the app (WebRTC, no dialer, no phone number).
-                              Replaces the old tel: dialer button. */}
-                          <InAppCallButton
-                            myId={currentUser.uid}
-                            myName={currentUser.name || "Rider"}
-                            peerId={riderActiveOrder.userId || ""}
-                            peerName={riderActiveOrder.userName || "Customer"}
-                            orderId={riderActiveOrder.id}
-                          />
-
-                          <button
-                            type="button"
-                            onClick={() => setShowLiveChat(!showLiveChat)}
-                            className={`py-2 sm:py-2.5 px-2 rounded-xl relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100 transition-transform duration-180 text-center font-black text-[10.5px] sm:text-xs flex items-center justify-center gap-1.5 shadow-md cursor-pointer active:scale-[0.97] active:brightness-110 truncate relative ${
-                              showLiveChat 
-                                ? "bg-zinc-800 border border-[#E21B70] text-white hover:bg-zinc-800 ring-2 ring-[#E21B70]/30" 
-                                : "bg-gradient-to-r from-[#E21B70] to-pink-600 text-white hover:from-[#C2145E] hover:to-pink-700"
-                            }`}
-                          >
-                            <span>💬 {showLiveChat ? "Close Chat" : "Live Chat"}</span>
-                            {riderUnreadCount > 0 && !showLiveChat && (
-                              <span className="relative flex h-2.5 w-2.5 shrink-0">
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-80"></span>
-                                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500 ring-2 ring-zinc-900"></span>
-                              </span>
-                            )}
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRiderReceiptOrder(riderActiveOrder);
-                              setIsRiderReceiptModalOpen(true);
-                            }}
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white py-2 sm:py-2.5 px-2 rounded-xl transition-transform duration-180 text-center font-black text-[10.5px] sm:text-xs flex items-center justify-center gap-1 shadow-md cursor-pointer truncate active:scale-[0.97] active:brightness-110 border border-emerald-500/30"
-                          >
-                            <span>🧾 Bill & WhatsApp</span>
-                          </button>
-                        </div>
-
-                        {/* Quick Chat Templates for busy riders on wheels */}
-                        <div className="mt-2.5 pt-2.5 border-t border-zinc-900/50 space-y-2">
-                          <span className="text-[9px] uppercase text-zinc-500 font-black tracking-wider block flex items-center gap-1">
-                            ⚡ One-Tap Quick Messages (Sends instantly on wheels)
-                          </span>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                            {[
-                              { label: "On the way 🛵", text: "Assalam-o-Alaikum, order pick karliya hai, raste me hoon! 🛵" },
-                              { label: "At Store waiting 🍳", text: "Bhai ready horaha hai order restaurant par, main counter par wait kar raha hoon. 🍳" },
-                              { label: "Outside Doorstep 🏡", text: "Main aapke doorstep par pohanch gaya hoon, please receive karlein! 🏡" },
-                              { label: "Delayed in traffic 🌧️", text: "Thora traffic/barish hai raste me, kindly 5-10 min wait kijiyega. JazakAllah! 🙏" }
-                            ].map((tpl, tIdx) => (
-                              <button
-                                key={tIdx}
-                                type="button"
-                                onClick={async () => {
-                                  try {
-                                    const messagesRef = collection(db, "orders", riderActiveOrder.id, "messages");
-                                    await addDoc(messagesRef, {
-                                      senderId: currentUser.uid,
-                                      senderName: currentUser.name || "Rider",
-                                      senderRole: "rider",
-                                      text: tpl.text,
-                                      createdAt: Timestamp.now(),
-                                      isRead: false
-                                    });
-                                    setShowLiveChat(true);
-                                  } catch (err: any) {
-                                    alert("Template sending failed: " + err.message);
-                                  }
-                                }}
-                                className="bg-zinc-900/60 hover:bg-[#E21B70]/10 hover:text-pink-300 border border-zinc-800/80 hover:border-[#E21B70]/30 py-2 px-2.5 rounded-xl text-[10px] font-bold text-left transition-transform duration-180 cursor-pointer flex items-center justify-between gap-1 group active:scale-[0.97] active:brightness-110"
-                              >
-                                <span className="text-[#E21B70] group-hover:text-pink-400 font-extrabold">{tpl.label}</span>
-                                <span className="text-[9px] text-zinc-500 truncate max-w-[120px] sm:max-w-[160px]">{tpl.text}</span>
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                     {/* Pin-point user Delivery Destination GPS tracking */}
-                     {riderActiveOrder.userCoords && (
-                       <div className="bg-zinc-950 border border-zinc-800 p-3 sm:p-4 rounded-2xl flex flex-col gap-3 relative overflow-hidden">
-                         <span className="text-[9.5px] text-emerald-400 font-extrabold uppercase tracking-widest block flex items-center gap-1.5 pb-1 border-b border-zinc-900">
-                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
-                           🎯 Customer Pinpoint Map Destination
-                         </span>
-
-                         <div className="relative w-full h-48 sm:h-56 rounded-xl overflow-hidden border border-zinc-800 bg-zinc-900 shadow-inner">
-                           <GoogleMapsProvider>
-                            <MapContainer
-                              key={`rider-dest-map-${riderActiveOrder.id}`}
-                              center={[
-                                riderActiveOrder.userCoords.latitude,
-                                riderActiveOrder.userCoords.longitude,
-                              ]}
-                              zoom={16}
-                              zoomControl={false}
-                              style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
-                            >
-                              <TileLayer
-                                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                              />
-                              <Marker
-                                position={[
-                                  riderActiveOrder.userCoords.latitude,
-                                  riderActiveOrder.userCoords.longitude,
-                                ]}
-                                icon={RIDER_DEST_ICON}
-                              />
-                              <RiderMapInvalidate />
-                            </MapContainer>
-                          </GoogleMapsProvider>
-                           <div className="absolute bottom-2.5 right-2.5 bg-zinc-950/90 border border-zinc-850 py-1 px-2.5 rounded-lg text-[8px] sm:text-[9px] font-black tracking-wider text-emerald-400 shadow flex items-center gap-1.5 pointer-events-none backdrop-blur-md">
-                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                             CUSTOMER DOORSTEP
-                           </div>
-                         </div>
-
-                         <a
-                           href={`https://www.google.com/maps/dir/?api=1&destination=${riderActiveOrder.userCoords.latitude},${riderActiveOrder.userCoords.longitude}`}
-                           target="_blank"
-                           rel="noopener noreferrer"
-                           className="w-full bg-[#E21B70] hover:bg-[#C2145E] text-white font-black text-xs uppercase tracking-wider py-2.5 px-4 rounded-xl relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100 text-center shadow-md flex items-center justify-center gap-1.5 transition-transform duration-180 cursor-pointer active:scale-[0.97] active:brightness-110"
-                           id="google-maps-dir-button"
-                         >
-                           <Compass className="w-4 h-4 shrink-0" />
-                           Open in Google Maps Navigation 🗺️
-                         </a>
-                       </div>
-                     )}
-
-                    {/* Order contents summary */}
-                    <div className="space-y-2">
-                      <span className="text-[9.5px] font-black text-zinc-400 uppercase block tracking-wider">Package Items:</span>
-                      <div className="max-h-36 overflow-y-auto space-y-1.5 scrollbar-none pr-1">
-                        {riderActiveOrder.items.map((item, idx) => (
-                          <div key={idx} className="bg-zinc-950/45 border border-zinc-850 p-2 sm:p-2.5 rounded-xl flex items-center justify-between text-xs font-semibold">
-                            <div className="flex flex-col">
-                              <span className="text-zinc-200 text-[11.5px] sm:text-xs">
-                                {item.name} <span className="text-[#E21B70] font-black">×{item.quantity}</span>
-                              </span>
-                              {(item.selectedSize || item.selectedFlavor || (item.selectedAddOns && item.selectedAddOns.length > 0) || item.specialInstructions) && (
-                                <div className="text-[9px] text-zinc-500 mt-1 space-y-0.5 font-medium leading-tight">
-                                  {item.selectedSize && <div>Size: {item.selectedSize}</div>}
-                                  {item.selectedFlavor && <div>Flavor: {item.selectedFlavor}</div>}
-                                  {item.selectedAddOns && item.selectedAddOns.length > 0 && (
-                                    <div>Add-ons: {Object.entries(item.selectedAddOns.reduce((acc, curr) => { acc[curr.name] = (acc[curr.name] || 0) + 1; return acc; }, {} as Record<string, number>)).map(([name, count]) => `${Number(count) * (item.quantity || 1)}x ${name}`).join(', ')}</div>
-                                  )}
-                                  {item.specialInstructions && <div className="italic text-zinc-400">Note: {item.specialInstructions}</div>}
-                                </div>
-                              )}
-                            </div>
-                            <span className="text-zinc-400 font-mono">Rs. {item.price * item.quantity}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Dynamic ETA settings */}
-                    <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-3">
-                      <div className="flex items-center gap-1.5 text-[9.5px] font-black uppercase text-[#E21B70] tracking-wider">
-                         <Clock className="w-3.5 h-3.5 text-[#E21B70] animate-pulse" /> Set Delivery/Arrival Time (ETA)
-                      </div>
-                      <p className="text-[10px] text-zinc-400 font-semibold leading-relaxed">
-                        Let the customer know when they can expect their food/repair arrival! Updates the live map dashboard instantly.
-                      </p>
-                      {/* Quick ETA presets */}
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {["10 min", "15 min", "20 min", "25 min", "30 min", "45 min", "1 hour"].map((preset) => (
-                          <button
-                            key={preset}
-                            type="button"
-                            onClick={() => setEtaInputs({ ...etaInputs, [riderActiveOrder.id]: preset })}
-                            className="bg-zinc-900 hover:bg-[#E21B70]/20 border border-zinc-700 hover:border-[#E21B70] text-zinc-300 hover:text-pink-300 text-[10px] font-bold px-3 py-2 min-h-[40px] rounded-lg transition-transform duration-180 cursor-pointer active:scale-[0.97] active:brightness-110"
-                          >
-                            ⏱️ {preset}
-                          </button>
-                        ))}
-                      </div>
-
-                      <div className="flex flex-col sm:flex-row gap-2">
-                        <input
-                          type="text"
-                          placeholder="e.g. 15 mins, 25 mins, 9:30 PM"
-                          value={etaInputs[riderActiveOrder.id] !== undefined ? etaInputs[riderActiveOrder.id] : (riderActiveOrder.eta || "")}
-                          onChange={(e) => setEtaInputs({ ...etaInputs, [riderActiveOrder.id]: e.target.value })}
-                          className="flex-1 bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2.5 text-xs font-semibold text-white focus:outline-none focus:border-[#E21B70] transition"
-                        />
-                        <button
-                          onClick={async () => {
-                            const value = etaInputs[riderActiveOrder.id] !== undefined ? etaInputs[riderActiveOrder.id] : (riderActiveOrder.eta || "");
-                            try {
-                              await updateDoc(doc(db, "orders", riderActiveOrder.id), {
-                                eta: value
-                              });
-                              // Also dispatch an in-app notification to buyer
-                              await addDoc(collection(db, "notifications"), {
-                                userId: riderActiveOrder.userId,
-                                title: "🛵 Delivery ETA Time Updated!",
-                                message: `Your rider ${currentUser.name} updated the order arrival ETA: ${value}`,
-                                createdAt: { seconds: Date.now() / 1000 },
-                                read: false,
-                              }).catch(() => {});
-                              alert("⏱️ Delivery ETA updated & synchronized with customer profile!");
-                            } catch (err: any) {
-                              alert("Failed to update ETA: " + err.message);
-                            }
-                          }}
-                          className="bg-[#E21B70] hover:bg-[#C2145E] text-white font-black text-xs uppercase px-4 py-2.5 rounded-xl relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100 transition-transform duration-180 cursor-pointer active:scale-[0.97] active:brightness-110"
-                        >
-                          Update Time
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Totals panel */}
-                    <div className="grid grid-cols-2 gap-3 sm:gap-4 border-t border-zinc-800 pt-4 text-xs font-black">
-                      <div className="bg-zinc-950 p-3 rounded-xl border border-zinc-850">
-                        <span className="text-[9px] text-zinc-500 uppercase tracking-wider block">Total bill</span>
-                        <span className="text-sm sm:text-base text-zinc-200">Rs. {riderActiveOrder.grandTotal}</span>
-                      </div>
-                      <div className="bg-zinc-950 p-3 rounded-xl border border-zinc-850">
-                        <span className="text-[9px] text-zinc-500 uppercase tracking-wider block">payment Mode</span>
-                        <span className="text-sm sm:text-base text-emerald-400 uppercase">{riderActiveOrder.paymentMethod}</span>
-                      </div>
-                    </div>
-
-                    {/* Smart Mobile Step Action Buttons */}
-                    <div className="flex flex-col gap-2 mt-2">
-                      {riderActiveOrder.status === "accepted" && (
-                        <button
-                          onClick={() => handleMarkAsPreparing(riderActiveOrder.id)}
-                          disabled={loadingActionId === riderActiveOrder.id}
-                          className="w-full bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black py-4 rounded-2xl transition-transform duration-180 shadow-lg text-xs sm:text-sm tracking-wider uppercase flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 active:scale-[0.97] active:brightness-110 shadow-amber-500/20"
-                        >
-                          {loadingActionId === riderActiveOrder.id ? (
-                            <>
-                              <Clock className="w-5 h-5 animate-spin" />
-                              Updating status...
-                            </>
-                          ) : (
-                            <>
-                              <span>🍳 Mark as Preparing at Restaurant</span>
-                            </>
-                          )}
-                        </button>
-                      )}
-
-                      {riderActiveOrder.status === "preparing" && (
-                        <button
-                          onClick={() => handleMarkAsOutForDelivery(riderActiveOrder.id)}
-                          disabled={loadingActionId === riderActiveOrder.id}
-                          className="w-full bg-[#E21B70] hover:bg-[#C2145E] text-white font-black py-4 rounded-2xl relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100 transition-transform duration-180 shadow-lg text-xs sm:text-sm tracking-wider uppercase flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 active:scale-[0.97] active:brightness-110 shadow-pink-500/20"
-                        >
-                          {loadingActionId === riderActiveOrder.id ? (
-                            <>
-                              <Clock className="w-5 h-5 animate-spin text-white" />
-                              Updating status...
-                            </>
-                          ) : (
-                            <>
-                              <Compass className="w-5 h-5 animate-bounce" />
-                              Picked Up & On the Way to Customer 🛵
-                            </>
-                          )}
-                        </button>
-                      )}
-
-                      {riderActiveOrder.status === "out_for_delivery" && (
-                        <button
-                          onClick={() => handleMarkAsDelivered(riderActiveOrder.id)}
-                          disabled={loadingActionId === riderActiveOrder.id}
-                          className="w-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-black py-4 rounded-2xl transition-transform duration-180 shadow-lg text-xs sm:text-sm tracking-wider uppercase flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 active:scale-[0.97] active:brightness-110 shadow-emerald-500/20"
-                        >
-                          {loadingActionId === riderActiveOrder.id ? (
-                            <>
-                              <Clock className="w-5 h-5 animate-spin" />
-                              Marking as delivered...
-                            </>
-                          ) : (
-                            <>
-                              <CheckCircle2 className="w-5 h-5" />
-                              Delivered & Collect Rs. {riderActiveOrder.grandTotal} Cash
-                            </>
-                          )}
-                        </button>
-                      )}
-
-                      <button
-                        onClick={() => handleCancelOrder(riderActiveOrder.id)}
-                        disabled={loadingActionId === riderActiveOrder.id}
-                        className="w-full bg-zinc-950 hover:bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-red-400 font-bold py-2.5 rounded-xl transition-transform duration-180 text-[11px] tracking-wider uppercase flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 active:scale-[0.97] active:brightness-110 mt-1"
-                      >
-                        {loadingActionId === riderActiveOrder.id ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            Cancelling...
-                          </>
-                        ) : (
-                          <>
-                            <XCircle className="w-4 h-4" />
-                            Cancel / Return Order
-                          </>
-                        )}
-                      </button>
-                    </div>
-
-                  </div>
-                ) : (
-                  <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-8 text-center space-y-3.5 shadow-sm text-zinc-400">
-                    <span className="text-4xl block">📦</span>
-                    <span className="text-xs font-black uppercase text-zinc-500 tracking-wider">No active shipment selected</span>
-                    <p className="text-[11px] text-zinc-500 font-medium max-w-xs mx-auto leading-normal">
-                      Scan the available live orders lists in the next panel, then tap "Accept Delivery" to claim your shipment.
-                    </p>
-                  </div>
-                )}
-              </section>
-
-              {/* Right Column: Available orders waiting for drivers */}
-              <section className="space-y-4 sm:space-y-5">
-                <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
-                  <h2 className="text-xs sm:text-sm font-black uppercase tracking-widest text-[#E21B70]">
-                    🔔 Available Food Shipments ({availableOrders.length})
-                  </h2>
-                  <span className="text-[9px] bg-red-500/10 text-pink-400 py-0.5 px-2 rounded-full font-black uppercase animate-pulse">
-                    On-Screen Live Check
+                    {isCodOrder(confirmDeliverOrder)
+                      ? `Rs. ${confirmDeliverOrder.grandTotal}`
+                      : "Already Paid Online"}
                   </span>
                 </div>
+                <div className={`flex items-center justify-between text-sm pt-2 border-t ${t.divider}`}>
+                  <span className={t.muted}>Your Earning</span>
+                  <span className={`font-extrabold tabular-nums ${t.title}`}>
+                    +Rs.{" "}
+                    {(confirmDeliverOrder.deliveryFee || 0) +
+                      (confirmDeliverOrder.voucher?.discountAmount || 0) +
+                      (confirmDeliverOrder.coinsUsed || 0)}
+                  </span>
+                </div>
+              </div>
 
-                <div className="space-y-4 max-h-[550px] overflow-y-auto scrollbar-none pr-1">
-                  {availableOrders.length === 0 ? (
-                    <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-8 sm:p-10 text-center space-y-3 shadow-sm text-zinc-500">
-                      <span className="text-3xl block">⏳</span>
-                      <p className="text-xs font-black uppercase text-zinc-400 tracking-widest">No available orders currently</p>
-                      <p className="text-[10.5px] mt-1 text-zinc-500 font-semibold">We will alert you instantly with sound chime when buyers place orders!</p>
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeliverOrder(null)}
+                  className={`min-h-[48px] rounded-xl border text-sm font-bold cursor-pointer transition ${t.subtleBtn}`}
+                >
+                  Not Yet
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleMarkAsDelivered(confirmDeliverOrder.id)}
+                  disabled={loadingActionId === confirmDeliverOrder.id}
+                  className="min-h-[48px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer transition active:scale-[0.98]"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  Yes, Delivered
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* In-App Cancel Order Modal */}
+      <AnimatePresence>
+        {cancelModalOrderId && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setCancelModalOrderId(null);
+            }}
+            className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 24, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 20, scale: 0.97 }}
+              transition={springSmooth}
+              className={`w-full sm:max-w-md border rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl ${t.card}`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className={`text-base font-extrabold ${t.title}`}>Cancel Order</h3>
+                  <p className={`text-xs mt-0.5 ${t.muted}`}>
+                    Pick a reason so the customer and admin team are informed.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCancelModalOrderId(null)}
+                  className={`min-w-[40px] min-h-[40px] rounded-xl border flex items-center justify-center cursor-pointer ${t.subtleBtn}`}
+                  aria-label="Close cancel dialog"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2">
+                {[
+                  "Customer not answering phone",
+                  "Address not found / unreachable",
+                  "Restaurant closed or item unavailable",
+                  "Customer asked to cancel",
+                ].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setCancelReasonInput(preset)}
+                    className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-bold text-left border transition cursor-pointer ${
+                      cancelReasonInput === preset
+                        ? "bg-[#E21B70]/12 border-[#E21B70] text-[#E21B70]"
+                        : `${t.subSurface} ${t.body}`
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                rows={2}
+                value={cancelReasonInput}
+                onChange={(e) => setCancelReasonInput(e.target.value)}
+                placeholder="Or write a short reason..."
+                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:border-[#E21B70] ${t.input}`}
+              />
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setCancelModalOrderId(null)}
+                  className={`min-h-[46px] rounded-xl border text-xs font-bold cursor-pointer ${t.subtleBtn}`}
+                >
+                  Keep Order
+                </button>
+                <button
+                  type="button"
+                  onClick={submitCancelOrder}
+                  className="min-h-[46px] rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold cursor-pointer transition"
+                >
+                  Confirm Cancel
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Clean Single-Row Top Bar (56px height) */}
+      <header className={`sticky top-0 z-40 border-b backdrop-blur-md ${t.header}`}>
+        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 h-14 flex items-center justify-between gap-4">
+          {/* Zone 1: Brand / Rider Wordmark */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-[#E21B70] text-white flex items-center justify-center shrink-0">
+              <Bike className="w-4 h-4" />
+            </div>
+            <span className={`text-sm sm:text-base font-extrabold tracking-tight truncate whitespace-nowrap ${t.title}`}>
+              Dadu Rider
+            </span>
+            <span className={`hidden sm:inline text-xs font-medium truncate ${t.muted}`}>
+              · {riderFirstName}
+            </span>
+          </div>
+
+          {/* Zone 2: Desktop Gliding Navigation */}
+          <nav className={`hidden sm:flex items-center p-1 rounded-xl border ${t.segTrack}`}>
+            {navItems.map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`relative px-4 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                    isActive ? "text-white" : t.segIdle
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="rider-desktop-tab"
+                      transition={prefersReduced ? { duration: 0.1 } : springSnappy}
+                      className="absolute inset-0 rounded-lg bg-[#E21B70]"
+                    />
+                  )}
+                  <span className="relative z-10 flex items-center gap-1.5">
+                    {tab.icon}
+                    <span>{tab.label}</span>
+                    {tab.id === "dashboard" && riderActiveOrders.length + availableOrders.length > 0 && (
+                      <span
+                        className={`text-[11px] font-extrabold tabular-nums ${
+                          isActive ? "text-pink-100" : "text-[#E21B70]"
+                        }`}
+                      >
+                        ({riderActiveOrders.length + availableOrders.length})
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Zone 3: Duty Switch + Theme + Logout */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleOnline}
+              aria-label="Toggle online duty status"
+              aria-pressed={isOnline}
+              className={`min-h-[40px] px-3 rounded-xl text-xs font-extrabold transition flex items-center gap-2 cursor-pointer border active:scale-95 whitespace-nowrap shrink-0 ${
+                isOnline
+                  ? isNight
+                    ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/35"
+                    : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : isNight
+                  ? "bg-white/[0.05] text-zinc-400 border-white/10"
+                  : "bg-slate-100 text-slate-600 border-slate-200"
+              }`}
+            >
+              <span
+                className={`w-7 h-4 rounded-full p-0.5 flex items-center transition-colors ${
+                  isOnline ? "bg-emerald-500 justify-end" : isNight ? "bg-zinc-600 justify-start" : "bg-slate-400 justify-start"
+                }`}
+              >
+                <motion.span
+                  layout
+                  transition={prefersReduced ? { duration: 0.1 } : springSnappy}
+                  className="w-3 h-3 rounded-full bg-white shadow-sm"
+                />
+              </span>
+              <span>{isOnline ? "Online" : "Offline"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleNightMode}
+              aria-label={isNight ? "Switch to daylight theme" : "Switch to night theme"}
+              title={isNight ? "Daylight Mode" : "Night Mode"}
+              className={`min-w-[40px] min-h-[40px] rounded-xl border flex items-center justify-center cursor-pointer transition active:scale-95 ${t.subtleBtn}`}
+            >
+              {isNight ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={onLogout}
+              aria-label="Sign out"
+              title="Sign Out"
+              className={`min-w-[40px] min-h-[40px] sm:px-3 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer transition active:scale-95 ${t.subtleBtn}`}
+            >
+              <LogOut className="w-4 h-4 text-[#E21B70] shrink-0" />
+              <span className="hidden md:inline whitespace-nowrap">Sign Out</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="max-w-6xl mx-auto px-3.5 sm:px-6 py-4 sm:py-6 pb-24 sm:pb-10 flex-grow w-full">
+        <AnimatePresence mode="wait">
+          {/* TAB 1: ORDERS (ACTIVE + INCOMING) */}
+          {activeTab === "dashboard" && (
+            <motion.div
+              key="rider-tab-dashboard"
+              initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              transition={{ duration: 0.18 }}
+              className="space-y-4 sm:space-y-5"
+            >
+              {/* Compact 3-Metric Shift Summary Strip (Single Elevation, Zero Clutter) */}
+              <div className={`rounded-2xl border grid grid-cols-3 divide-x ${t.card} ${isNight ? "divide-white/[0.08]" : "divide-slate-200/80"}`}>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("performance")}
+                  className="p-3 sm:p-4 text-left cursor-pointer hover:opacity-85 transition"
+                >
+                  <span className={`text-[11px] font-semibold block ${t.muted}`}>Today Earned</span>
+                  <span className={`text-lg sm:text-2xl font-extrabold tabular-nums mt-0.5 block ${isNight ? "text-emerald-400" : "text-emerald-600"}`}>
+                    <RollingPrice value={stats.todayEarnings} prefix="Rs. " />
+                  </span>
+                </button>
+
+                <div className="p-3 sm:p-4">
+                  <span className={`text-[11px] font-semibold block ${t.muted}`}>Completed</span>
+                  <div className="mt-0.5 flex items-baseline gap-1.5">
+                    <span className={`text-lg sm:text-2xl font-extrabold tabular-nums ${t.title}`}>
+                      {stats.todayCount}
+                    </span>
+                    <span className={`text-[11px] font-medium hidden sm:inline ${t.muted}`}>
+                      today
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("performance")}
+                  className="p-3 sm:p-4 text-left cursor-pointer hover:opacity-85 transition"
+                >
+                  <span className={`text-[11px] font-semibold block ${t.muted}`}>
+                    {activeCodTotal > 0 ? "Cash to Collect" : "Unsettled Pay"}
+                  </span>
+                  <span className={`text-lg sm:text-2xl font-extrabold tabular-nums mt-0.5 block ${t.title}`}>
+                    Rs. {activeCodTotal > 0 ? activeCodTotal : unsettledTotalPayoutDue}
+                  </span>
+                </button>
+              </div>
+
+              {/* Incoming Order Siren Alert Strip */}
+              <AnimatePresence>
+                {isOnline && availableOrders.length > 0 && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    className="bg-[#E21B70] text-white rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                        <BellRing className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-extrabold">
+                          {availableOrders.length} New{" "}
+                          {availableOrders.length === 1 ? "Order" : "Orders"} Waiting
+                        </p>
+                        <p className="text-xs text-pink-100">
+                          Tap Accept quickly to claim the delivery.
+                        </p>
+                      </div>
                     </div>
-                  ) : (
-                    availableOrders.map((order) => {
-                      const isDisabled = riderActiveOrders.length >= 3 || loadingActionId !== null;
-                      
-                      // Calculate distance if coordinates exist
-                      const orderCoords = order.userCoords;
-                      let distanceToRider: number | null = null;
-                      if (orderCoords && liveRiderCoords) {
-                        distanceToRider = getDistanceKm(
-                          liveRiderCoords.latitude,
-                          liveRiderCoords.longitude,
-                          orderCoords.latitude,
-                          orderCoords.longitude
-                        );
-                      }
 
-                      // Check proximity to active orders (if distance is within 3km, it means location is close!)
-                      const nearbyActiveOrderMatches = riderActiveOrders.map(active => {
-                        if (!orderCoords || !active.userCoords) return null;
-                        const dist = getDistanceKm(
-                          active.userCoords.latitude,
-                          active.userCoords.longitude,
-                          orderCoords.latitude,
-                          orderCoords.longitude
-                        );
-                        return { name: active.userName, dist };
-                      }).filter((m): m is {name: string, dist: number} => m !== null && m.dist <= 3.0);
+                    <div className="flex items-center gap-2 justify-end shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playContinuousAlarm();
+                          triggerVibration();
+                        }}
+                        className="min-h-[40px] px-3 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        Test Ring
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsMuted((prev) => !prev)}
+                        className="min-h-[40px] px-3.5 rounded-xl bg-white text-[#E21B70] hover:bg-pink-50 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition active:scale-95 whitespace-nowrap"
+                      >
+                        {isMuted ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                        {isMuted ? "Unmute" : "Mute"}
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
-                      const hasNearbyMatches = nearbyActiveOrderMatches.length > 0;
+              {/* Offline Rest View */}
+              {!isOnline ? (
+                <div className={`rounded-3xl border p-8 sm:p-12 text-center max-w-lg mx-auto space-y-5 ${t.card}`}>
+                  <div
+                    className={`w-16 h-16 rounded-2xl mx-auto flex items-center justify-center ${
+                      isNight ? "bg-amber-500/15 text-amber-400" : "bg-amber-50 text-amber-600"
+                    }`}
+                  >
+                    <Power className="w-8 h-8" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <h2 className={`text-xl font-extrabold tracking-tight ${t.title}`}>
+                      You are Offline
+                    </h2>
+                    <p className={`text-sm max-w-sm mx-auto leading-relaxed ${t.muted}`}>
+                      New delivery alerts are paused. Go online when you are ready to accept orders in Dadu.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleToggleOnline}
+                    className="w-full sm:w-auto min-h-[50px] px-8 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm transition cursor-pointer inline-flex items-center justify-center gap-2 active:scale-[0.98]"
+                  >
+                    <Power className="w-4 h-4" />
+                    Go Online Now
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {/* Mobile Quick Switcher: Active vs New Orders (Zero Scrolling Friction!) */}
+                  <div className={`lg:hidden grid grid-cols-2 p-1 rounded-2xl border ${t.segTrack}`}>
+                    <button
+                      type="button"
+                      onClick={() => setMobileQueueView("active")}
+                      className={`relative min-h-[44px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                        mobileQueueView === "active" ? "text-white" : t.segIdle
+                      }`}
+                    >
+                      {mobileQueueView === "active" && (
+                        <motion.span
+                          layoutId="rider-mobile-queue-pill"
+                          transition={prefersReduced ? { duration: 0.1 } : springSnappy}
+                          className="absolute inset-0 rounded-xl bg-[#E21B70]"
+                        />
+                      )}
+                      <span className="relative z-10 flex items-center gap-1.5">
+                        <Bike className="w-4 h-4" />
+                        <span>Active Order</span>
+                        <span className="tabular-nums opacity-90">({riderActiveOrders.length})</span>
+                      </span>
+                    </button>
 
-                      return (
-                        <div 
-                          key={order.id} 
-                          className={`bg-zinc-900 border rounded-2xl p-4 sm:p-5 hover:border-[#E21B70]/40 transition duration-300 md:hover:-translate-y-0.5 space-y-4 shadow-xs relative text-zinc-100 group ${
-                            hasNearbyMatches ? "border-emerald-500/30 ring-1 ring-emerald-500/10" : "border-zinc-800"
-                          }`}
-                        >
-                          {/* Order metadata header */}
-                          <div className="flex items-start justify-between gap-2 flex-wrap sm:flex-nowrap">
-                            <div>
-                              <div className="flex flex-wrap gap-1.5 items-center">
-                                <span className="text-[9px] bg-zinc-950 border border-zinc-800 py-1 px-2 rounded text-zinc-400 font-black tracking-wider uppercase block w-max">
-                                  Rs. {order.deliveryFee} Rider Fee
+                    <button
+                      type="button"
+                      onClick={() => setMobileQueueView("incoming")}
+                      className={`relative min-h-[44px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                        mobileQueueView === "incoming" ? "text-white" : t.segIdle
+                      }`}
+                    >
+                      {mobileQueueView === "incoming" && (
+                        <motion.span
+                          layoutId="rider-mobile-queue-pill"
+                          transition={prefersReduced ? { duration: 0.1 } : springSnappy}
+                          className="absolute inset-0 rounded-xl bg-[#E21B70]"
+                        />
+                      )}
+                      <span className="relative z-10 flex items-center gap-1.5">
+                        <Package className="w-4 h-4" />
+                        <span>New Orders</span>
+                        <span className="tabular-nums opacity-90">({availableOrders.length})</span>
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Desktop 2-Column Workspace / Mobile Focused View */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                    {/* LEFT 7 COLS: ACTIVE DELIVERY */}
+                    <section
+                      className={`lg:col-span-7 space-y-4 ${
+                        mobileQueueView === "active" ? "block" : "hidden lg:block"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between px-0.5">
+                        <h2 className={`text-sm font-extrabold tracking-tight ${t.title}`}>
+                          Active Delivery{" "}
+                          {riderActiveOrders.length > 0 && (
+                            <span className={`font-semibold tabular-nums ${t.muted}`}>
+                              · {riderActiveOrders.length} of 3
+                            </span>
+                          )}
+                        </h2>
+                        {riderActiveOrder && (
+                          <span className={`text-xs font-semibold ${t.muted}`}>
+                            {riderActiveOrder.status === "out_for_delivery"
+                              ? "On the Way"
+                              : riderActiveOrder.status === "preparing"
+                              ? "Preparing at Store"
+                              : "Accepted"}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Multi-Order Switcher (only shown if carrying 2-3 orders) */}
+                      {riderActiveOrders.length > 1 && (
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          {riderActiveOrders.map((order, idx) => {
+                            const isSelected = order.id === riderActiveOrder?.id;
+                            return (
+                              <button
+                                key={order.id}
+                                type="button"
+                                onClick={() => setFocusedActiveOrderId(order.id)}
+                                className={`p-3 rounded-2xl text-left border transition cursor-pointer active:scale-[0.98] ${
+                                  isSelected
+                                    ? "bg-[#E21B70] border-[#E21B70] text-white"
+                                    : `${t.card} ${t.body}`
+                                }`}
+                              >
+                                <div className="flex items-center justify-between text-[11px] font-bold">
+                                  <span>Order #{idx + 1}</span>
+                                  <span className="tabular-nums">Rs. {order.grandTotal}</span>
+                                </div>
+                                <p className="text-xs font-extrabold truncate mt-1">
+                                  {order.userName}
+                                </p>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {riderActiveOrder ? (
+                        <div className={`rounded-3xl border p-4 sm:p-6 space-y-5 ${t.card}`}>
+                          {/* 1. Customer & Money Header */}
+                          <div className={`flex items-start justify-between gap-3 pb-4 border-b ${t.divider}`}>
+                            <div className="min-w-0">
+                              <div className={`text-xs font-medium flex items-center gap-1.5 flex-wrap ${t.muted}`}>
+                                <span className={`font-mono font-bold tabular-nums ${t.title}`}>
+                                  {formatOrderId(riderActiveOrder.id)}
                                 </span>
-                                {distanceToRider !== null && distanceToRider <= 4.0 && (
-                                  <span className="text-[8.5px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 py-0.5 px-2 rounded font-black uppercase">
-                                    📍 Near You ({distanceToRider.toFixed(1)} km)
-                                  </span>
-                                )}
-                                {hasNearbyMatches && (
-                                  <span className="text-[8.5px] bg-sky-500/10 text-sky-400 border border-sky-500/20 py-0.5 px-2 rounded font-black uppercase animate-pulse">
-                                    🔥 On Active Way 
-                                  </span>
+                                <span aria-hidden="true">·</span>
+                                <span>
+                                  {(() => {
+                                    const ts =
+                                      (riderActiveOrder as any).acceptedAt?.seconds ||
+                                      riderActiveOrder.createdAt?.seconds;
+                                    return ts
+                                      ? new Date(ts * 1000).toLocaleTimeString([], {
+                                          hour: "2-digit",
+                                          minute: "2-digit",
+                                        })
+                                      : "Just now";
+                                  })()}
+                                </span>
+                                {riderActiveOrder.eta && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="text-[#E21B70] font-bold">
+                                      ETA {riderActiveOrder.eta}
+                                    </span>
+                                  </>
                                 )}
                               </div>
-                              <h4 className="font-extrabold text-xs sm:text-sm mt-2 text-zinc-200">
-                                Dadu Order: <span className="font-mono text-xs text-[#E21B70]">{formatOrderId(order.id)}</span>
-                              </h4>
+                              <h3 className={`text-lg font-extrabold tracking-tight mt-1 truncate ${t.title}`}>
+                                {riderActiveOrder.userName}
+                              </h3>
                             </div>
-                            <span className="text-[10px] text-zinc-500 font-mono font-bold mt-1 sm:mt-0">
-                              {order.createdAt?.seconds ? new Date(order.createdAt.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "New"}
-                            </span>
+
+                            {/* Cash / Paid Callout */}
+                            <div className="text-right shrink-0">
+                              <span
+                                className={`text-[11px] font-bold block ${
+                                  isCodOrder(riderActiveOrder)
+                                    ? isNight
+                                      ? "text-emerald-400"
+                                      : "text-emerald-700"
+                                    : isNight
+                                    ? "text-sky-400"
+                                    : "text-sky-700"
+                                }`}
+                              >
+                                {isCodOrder(riderActiveOrder) ? "Collect Cash" : "Paid Online"}
+                              </span>
+                              <span
+                                className={`text-2xl font-extrabold tabular-nums block leading-tight ${
+                                  isCodOrder(riderActiveOrder)
+                                    ? isNight
+                                      ? "text-emerald-300"
+                                      : "text-emerald-600"
+                                    : isNight
+                                    ? "text-sky-300"
+                                    : "text-sky-600"
+                                }`}
+                              >
+                                Rs. {riderActiveOrder.grandTotal}
+                              </span>
+                              <span className={`text-[11px] font-semibold tabular-nums block ${t.muted}`}>
+                                Your Fee +Rs. {riderActiveOrder.deliveryFee}
+                              </span>
+                            </div>
                           </div>
 
-                          {/* Order location and timing */}
-                          <div className="bg-zinc-950/60 p-3 rounded-xl border border-zinc-850 space-y-2 text-[11px] font-semibold text-zinc-300">
-                            
-                            {/* Display pickup store / restaurant! */}
-                            <div className="flex flex-col gap-1.5 border-b border-zinc-900 pb-1.5">
-                              <div className="flex items-start gap-1.5 justify-between">
-                                <span className="text-zinc-500 font-bold">🏪 Pickup From:</span>
-                                <span className="text-pink-400 font-extrabold text-right max-w-[200px]">
-                                  {getOrderRestaurants(order).map(restName => {
-                                    const restPhone = deliverySettings?.restaurantStatuses?.[restName]?.phone;
+                          {/* Subsidy Notice (only if discount used) */}
+                          {(() => {
+                            const vDisc = riderActiveOrder.voucher?.discountAmount || 0;
+                            const cDisc = riderActiveOrder.coinsUsed || 0;
+                            const totalSubsidy = vDisc + cDisc;
+                            if (totalSubsidy <= 0) return null;
+                            return (
+                              <div
+                                className={`rounded-2xl border p-3.5 flex items-center gap-3 ${
+                                  isNight
+                                    ? "bg-amber-500/10 border-amber-500/25 text-amber-200"
+                                    : "bg-amber-50 border-amber-200 text-amber-900"
+                                }`}
+                              >
+                                {vDisc > 0 ? (
+                                  <Ticket className="w-5 h-5 text-amber-500 shrink-0" />
+                                ) : (
+                                  <Coins className="w-5 h-5 text-amber-500 shrink-0" />
+                                )}
+                                <div className="text-xs">
+                                  <span className="font-extrabold block">
+                                    Admin Subsidy +Rs. {totalSubsidy}
+                                  </span>
+                                  <span className="opacity-85">
+                                    Customer used a discount — Admin will reimburse you Rs. {totalSubsidy} on settlement.
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })()}
+
+                          {/* 2. Clean 3-Step Visual Progress Bar */}
+                          <div className="space-y-2">
+                            <div className="relative flex items-center justify-between px-2">
+                              <div
+                                className={`absolute left-7 right-7 top-4 h-0.5 ${
+                                  isNight ? "bg-white/10" : "bg-slate-200"
+                                }`}
+                              />
+                              <div
+                                className="absolute left-7 top-4 h-0.5 bg-[#E21B70] transition-[width] duration-300"
+                                style={{
+                                  width:
+                                    riderActiveOrder.status === "accepted"
+                                      ? "0%"
+                                      : riderActiveOrder.status === "preparing"
+                                      ? "44%"
+                                      : "84%",
+                                }}
+                              />
+
+                              {[
+                                {
+                                  key: "accepted",
+                                  label: "Accepted",
+                                  icon: <Package className="w-3.5 h-3.5" />,
+                                  done: true,
+                                  clickable: false,
+                                  onClick: undefined,
+                                },
+                                {
+                                  key: "preparing",
+                                  label: "At Store",
+                                  icon: <ChefHat className="w-3.5 h-3.5" />,
+                                  done: ["preparing", "out_for_delivery", "delivered"].includes(
+                                    riderActiveOrder.status
+                                  ),
+                                  clickable:
+                                    riderActiveOrder.status === "accepted" && loadingActionId === null,
+                                  onClick: () => handleMarkAsPreparing(riderActiveOrder.id),
+                                },
+                                {
+                                  key: "out_for_delivery",
+                                  label: "On Way",
+                                  icon: <Bike className="w-3.5 h-3.5" />,
+                                  done: ["out_for_delivery", "delivered"].includes(
+                                    riderActiveOrder.status
+                                  ),
+                                  clickable:
+                                    ["accepted", "preparing"].includes(riderActiveOrder.status) &&
+                                    loadingActionId === null,
+                                  onClick: () => handleMarkAsOutForDelivery(riderActiveOrder.id),
+                                },
+                                {
+                                  key: "delivered",
+                                  label: "Done",
+                                  icon: <Check className="w-3.5 h-3.5" />,
+                                  done: riderActiveOrder.status === "delivered",
+                                  clickable: false,
+                                  onClick: undefined,
+                                },
+                              ].map((step) => (
+                                <div
+                                  key={step.key}
+                                  className="relative z-10 flex flex-col items-center gap-1"
+                                >
+                                  <button
+                                    type="button"
+                                    disabled={!step.clickable}
+                                    onClick={step.onClick}
+                                    className={`w-8 h-8 rounded-full flex items-center justify-center border transition ${
+                                      step.done
+                                        ? "bg-[#E21B70] border-[#E21B70] text-white"
+                                        : isNight
+                                        ? "bg-[#0B0D12] border-white/15 text-zinc-500"
+                                        : "bg-white border-slate-300 text-slate-400"
+                                    } ${step.clickable ? "cursor-pointer hover:border-[#E21B70]" : ""}`}
+                                  >
+                                    {step.icon}
+                                  </button>
+                                  <span
+                                    className={`text-[11px] font-bold ${
+                                      step.done ? t.title : t.faint
+                                    }`}
+                                  >
+                                    {step.label}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+
+                          {/* 3. Clear Pickup -> Dropoff Route */}
+                          <div className={`rounded-2xl border p-4 space-y-4 ${t.subSurface}`}>
+                            {/* Pickup */}
+                            <div className="flex items-start gap-3">
+                              <div className="w-8 h-8 rounded-xl bg-[#E21B70]/12 text-[#E21B70] flex items-center justify-center shrink-0 mt-0.5">
+                                <Store className="w-4 h-4" />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <span className={`text-[11px] font-semibold block ${t.muted}`}>
+                                  Pickup Restaurant
+                                </span>
+                                <div className="space-y-1 mt-0.5">
+                                  {getOrderRestaurants(riderActiveOrder).map((restName) => {
+                                    const restPhone =
+                                      deliverySettings?.restaurantStatuses?.[restName]?.phone;
                                     return (
-                                      <div key={restName} className="mb-0.5">
-                                        <span className="block truncate leading-tight">{restName}</span>
+                                      <div
+                                        key={restName}
+                                        className="flex items-center justify-between gap-2 flex-wrap"
+                                      >
+                                        <span className={`text-sm font-extrabold ${t.title}`}>
+                                          {restName}
+                                        </span>
                                         {restPhone && (
-                                          <a href={`tel:${restPhone}`} className="text-[10px] text-zinc-400 hover:text-white hover:underline flex items-center justify-end gap-1 mt-0.5" onClick={(e) => e.stopPropagation()}>
-                                            <PhoneCall className="w-2.5 h-2.5" /> {restPhone}
+                                          <a
+                                            href={`tel:${restPhone}`}
+                                            className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 hover:underline"
+                                          >
+                                            <PhoneCall className="w-3.5 h-3.5" />
+                                            Call Store
                                           </a>
                                         )}
                                       </div>
-                                    )
+                                    );
                                   })}
-                                </span>
+                                </div>
                               </div>
                             </div>
 
-                            {/* Item List Display */}
-                            <div className="border-b border-zinc-900 pb-2 space-y-1.5">
-                              <span className="text-zinc-500 font-bold block">📦 Items to Pick Up:</span>
-                              <div className="space-y-1">
-                                {order.items?.map((item: any, idx: number) => (
-                                  <div key={idx} className="flex justify-between items-start text-[10.5px]">
-                                    <div className="flex-1 pr-2">
-                                      <span className="text-zinc-200 font-bold">{item.quantity}x {item.name}</span>
-                                      {item.restaurantName && (
-                                        <span className="block text-[9px] text-pink-400/80 font-medium mt-0.5 leading-tight">{item.restaurantName}</span>
-                                      )}
-                                      {(item.selectedSize || item.selectedFlavor || (item.selectedAddOns && item.selectedAddOns.length > 0) || item.specialInstructions) && (
-                                        <div className="text-[8px] text-zinc-500 mt-0.5 space-y-0.5 font-medium leading-tight">
+                            <div className={`border-t ${t.divider}`} />
+
+                            {/* Dropoff + Direct Google Maps Button */}
+                            <div className="flex items-start gap-3">
+                              <div
+                                className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                                  isNight
+                                    ? "bg-emerald-500/15 text-emerald-400"
+                                    : "bg-emerald-100 text-emerald-700"
+                                }`}
+                              >
+                                <MapPin className="w-4 h-4" />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <span className={`text-[11px] font-semibold block ${t.muted}`}>
+                                  Dropoff Address
+                                </span>
+                                <p className={`text-sm font-bold leading-snug mt-0.5 ${t.title}`}>
+                                  {riderActiveOrder.userAddress}
+                                </p>
+                                <div className="flex flex-wrap items-center gap-2 mt-2.5">
+                                  <a
+                                    href={getGoogleMapsUrl(riderActiveOrder)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    id="google-maps-dir-button"
+                                    className={`min-h-[40px] px-3.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 transition active:scale-[0.98] ${
+                                      isNight
+                                        ? "bg-white hover:bg-zinc-200 text-slate-900"
+                                        : "bg-slate-900 hover:bg-slate-800 text-white"
+                                    }`}
+                                  >
+                                    <Navigation className="w-3.5 h-3.5 text-[#E21B70]" />
+                                    Open Google Maps
+                                  </a>
+
+                                  {riderActiveOrder.userCoords && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setShowMapPreview((v) => !v)}
+                                      className={`min-h-[40px] px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${t.subtleBtn}`}
+                                    >
+                                      <MapPin className="w-3.5 h-3.5 text-emerald-600" />
+                                      {showMapPreview ? "Hide Map" : "View Pin"}
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Collapsible Pin Map */}
+                            <AnimatePresence>
+                              {showMapPreview && riderActiveOrder.userCoords && (
+                                <motion.div
+                                  initial={{ opacity: 0, height: 0 }}
+                                  animate={{ opacity: 1, height: "auto" }}
+                                  exit={{ opacity: 0, height: 0 }}
+                                  className="overflow-hidden pt-1"
+                                >
+                                  <div className="relative w-full h-44 rounded-xl overflow-hidden border border-slate-300/60 bg-slate-200">
+                                    <GoogleMapsProvider>
+                                      <MapContainer
+                                        key={`rider-dest-map-${riderActiveOrder.id}`}
+                                        center={[
+                                          riderActiveOrder.userCoords.latitude,
+                                          riderActiveOrder.userCoords.longitude,
+                                        ]}
+                                        zoom={16}
+                                        zoomControl={false}
+                                        style={{ position: "absolute", inset: 0 }}
+                                      >
+                                        <TileLayer
+                                          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                                          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                                        />
+                                        <Marker
+                                          position={[
+                                            riderActiveOrder.userCoords.latitude,
+                                            riderActiveOrder.userCoords.longitude,
+                                          ]}
+                                          icon={RIDER_DEST_ICON}
+                                        />
+                                        <RiderMapInvalidate />
+                                      </MapContainer>
+                                    </GoogleMapsProvider>
+                                  </div>
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </div>
+
+                          {/* 4. One-Tap Customer Contact & Bill Row */}
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            {(riderActiveOrder.userPhone || riderActiveOrder.phone) && (
+                              <a
+                                href={`tel:${riderActiveOrder.userPhone || riderActiveOrder.phone}`}
+                                className="min-h-[44px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition active:scale-[0.98]"
+                              >
+                                <PhoneCall className="w-4 h-4 shrink-0" />
+                                <span>Call Phone</span>
+                              </a>
+                            )}
+
+                            <InAppCallButton
+                              myId={currentUser.uid}
+                              myName={currentUser.name || "Rider"}
+                              peerId={riderActiveOrder.userId || ""}
+                              peerName={riderActiveOrder.userName || "Customer"}
+                              orderId={riderActiveOrder.id}
+                            />
+
+                            <button
+                              type="button"
+                              onClick={() => setShowLiveChat(!showLiveChat)}
+                              className={`min-h-[44px] px-3 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-[0.98] relative ${
+                                showLiveChat
+                                  ? "bg-[#E21B70] border-[#E21B70] text-white"
+                                  : t.subtleBtn
+                              }`}
+                            >
+                              <MessageSquare className="w-4 h-4 shrink-0" />
+                              <span>Chat</span>
+                              {riderUnreadCount > 0 && !showLiveChat && (
+                                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#E21B70] text-white text-[10px] font-black flex items-center justify-center">
+                                  {riderUnreadCount}
+                                </span>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRiderReceiptOrder(riderActiveOrder);
+                                setIsRiderReceiptModalOpen(true);
+                              }}
+                              className={`min-h-[44px] px-3 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-[0.98] ${t.subtleBtn}`}
+                            >
+                              <Receipt className="w-4 h-4 text-emerald-600 shrink-0" />
+                              <span>Bill</span>
+                            </button>
+                          </div>
+
+                          {/* 5. Compact Order Items List */}
+                          <div className={`rounded-2xl border p-3.5 space-y-2 ${t.subSurface}`}>
+                            <button
+                              type="button"
+                              onClick={() => setShowAllItems((v) => !v)}
+                              className="w-full flex items-center justify-between text-xs font-bold cursor-pointer"
+                            >
+                              <span className={t.title}>
+                                Order Items ({riderActiveOrder.items.length})
+                              </span>
+                              <span className={`inline-flex items-center gap-1 ${t.muted}`}>
+                                {showAllItems ? "Less" : "Details"}
+                                {showAllItems ? (
+                                  <ChevronUp className="w-3.5 h-3.5" />
+                                ) : (
+                                  <ChevronDown className="w-3.5 h-3.5" />
+                                )}
+                              </span>
+                            </button>
+
+                            <div className="space-y-1.5 pt-1">
+                              {(showAllItems
+                                ? riderActiveOrder.items
+                                : riderActiveOrder.items.slice(0, 3)
+                              ).map((item, idx) => (
+                                <div
+                                  key={idx}
+                                  className={`flex items-start justify-between gap-2 text-xs pb-1.5 border-b last:border-0 last:pb-0 ${t.divider}`}
+                                >
+                                  <div className="min-w-0">
+                                    <span className={`font-bold ${t.title}`}>
+                                      <span className="text-[#E21B70] font-extrabold mr-1.5">
+                                        {item.quantity}x
+                                      </span>
+                                      {item.name}
+                                    </span>
+                                    {showAllItems &&
+                                      (item.selectedSize ||
+                                        item.selectedFlavor ||
+                                        (item.selectedAddOns && item.selectedAddOns.length > 0) ||
+                                        item.specialInstructions) && (
+                                        <div className={`text-[11px] mt-0.5 space-y-0.5 ${t.muted}`}>
                                           {item.selectedSize && <div>Size: {item.selectedSize}</div>}
                                           {item.selectedFlavor && <div>Flavor: {item.selectedFlavor}</div>}
                                           {item.selectedAddOns && item.selectedAddOns.length > 0 && (
-                                            <div>Add-ons: {Object.entries(item.selectedAddOns.reduce((acc: any, curr: any) => { acc[curr.name] = (acc[curr.name] || 0) + 1; return acc; }, {})).map(([name, count]: [string, any]) => `${Number(count) * (item.quantity || 1)}x ${name}`).join(', ')}</div>
+                                            <div>
+                                              Add-ons:{" "}
+                                              {Object.entries(
+                                                item.selectedAddOns.reduce((acc, curr) => {
+                                                  acc[curr.name] = (acc[curr.name] || 0) + 1;
+                                                  return acc;
+                                                }, {} as Record<string, number>)
+                                              )
+                                                .map(
+                                                  ([name, count]) =>
+                                                    `${Number(count) * (item.quantity || 1)}x ${name}`
+                                                )
+                                                .join(", ")}
+                                            </div>
                                           )}
-                                          {item.specialInstructions && <div className="italic text-zinc-400">Note: {item.specialInstructions}</div>}
+                                          {item.specialInstructions && (
+                                            <div className="italic">Note: {item.specialInstructions}</div>
+                                          )}
                                         </div>
                                       )}
-                                    </div>
                                   </div>
-                                ))}
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-1.5 justify-between border-b border-zinc-900 pb-1.5 pt-1">
-                              <span className="text-zinc-500 font-bold">Buyer Name:</span>
-                              <span className="text-zinc-100 font-extrabold">{order.userName || "Customer"}</span>
-                            </div>
-                            
-                            <div className="flex items-center gap-1.5 border-b border-zinc-900 pb-1.5">
-                              <span className="text-zinc-500 font-bold">📞 Phone:</span>
-                              <a href={`tel:${order.userPhone}`} className="text-emerald-400 font-mono font-bold hover:underline">
-                                {order.userPhone || "N/A"}
-                              </a>
-                            </div>
-                            
-                            <div className="flex items-start gap-1.5">
-                              <span className="text-[#E21B70] shrink-0 font-bold">📍 Destination:</span>
-                              <span className="text-zinc-200">{order.userAddress}</span>
-                            </div>
-
-                            {/* Nearby concurrent orders path markers helper */}
-                            {nearbyActiveOrderMatches.length > 0 && (
-                              <div className="mt-2 pt-2 border-t border-zinc-900 space-y-1">
-                                <span className="text-[9px] text-[#E21B70] uppercase font-black tracking-wider block">🗺️ Proximity Analysis:</span>
-                                {nearbyActiveOrderMatches.map((match, mIdx) => (
-                                  <p key={mIdx} className="text-[10px] text-zinc-400 font-medium">
-                                    • Just <span className="text-emerald-400 font-black">{match.dist.toFixed(1)} km</span> away from active order customer <span className="text-zinc-200 font-semibold">{match.name}</span>! Extremely convenient to accept both.
-                                  </p>
-                                ))}
-                              </div>
-                            )}
-
-                            <div className="flex items-center gap-1.5 justify-between border-t border-zinc-900 pt-1.5 mt-1.5">
-                              {order.userCoords ? (
-                                <span className="text-emerald-400 text-[9px] uppercase font-bold flex items-center gap-1 bg-emerald-950/20 px-1.5 py-0.5 rounded border border-emerald-900/10">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                                  📍 GPS Pin Locked
-                                </span>
-                              ) : (
-                                <span className="text-amber-500 text-[9px] uppercase font-bold bg-amber-950/20 px-1.5 py-0.5 rounded border border-amber-900/10">
-                                  ⚠️ No GPS Pin
-                                </span>
+                                  <span className={`font-mono font-semibold tabular-nums shrink-0 ${t.muted}`}>
+                                    Rs. {item.price * item.quantity}
+                                  </span>
+                                </div>
+                              ))}
+                              {!showAllItems && riderActiveOrder.items.length > 3 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setShowAllItems(true)}
+                                  className="text-xs font-bold text-[#E21B70] cursor-pointer"
+                                >
+                                  +{riderActiveOrder.items.length - 3} more items
+                                </button>
                               )}
-                              <span className="text-amber-500 font-extrabold uppercase">COD</span>
-                            </div>
-                            
-                            <div className="flex items-center justify-between text-[10px] text-zinc-400 font-bold border-t border-zinc-900 pt-1.5 mt-1.5">
-                              <span>Items: Rs. {order.totalPrice ?? order.items?.reduce((s, i) => s + (i.price || 0) * (i.quantity || 1), 0) ?? 0}</span>
-                              <span className="text-[#E21B70] font-black">Total: Rs. {order.grandTotal}</span>
                             </div>
                           </div>
 
-                          {/* View Bill & Send WhatsApp Receipt */}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRiderReceiptOrder(order);
-                              setIsRiderReceiptModalOpen(true);
-                            }}
-                            className="w-full py-2 px-3 mb-2 rounded-xl text-[10.5px] font-black text-emerald-300 bg-emerald-950/40 hover:bg-emerald-900/60 border border-emerald-800/60 transition-transform duration-180 flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.97] active:brightness-110 shadow-xs"
-                          >
-                            <span>🧾 Order Bill & WhatsApp Customer</span>
-                          </button>
+                          {/* 6. Collapsible Quick Messages & 1-Tap ETA */}
+                          <div className={`rounded-2xl border p-3.5 ${t.subSurface}`}>
+                            <button
+                              type="button"
+                              onClick={() => setShowQuickTools((v) => !v)}
+                              className="w-full flex items-center justify-between text-xs font-bold cursor-pointer"
+                            >
+                              <span className={`inline-flex items-center gap-1.5 ${t.title}`}>
+                                <Send className="w-3.5 h-3.5 text-[#E21B70]" />
+                                Quick Message &amp; ETA
+                              </span>
+                              <span className={`inline-flex items-center gap-1 ${t.muted}`}>
+                                {showQuickTools ? "Hide" : "1-Tap Send"}
+                                {showQuickTools ? (
+                                  <ChevronUp className="w-3.5 h-3.5" />
+                                ) : (
+                                  <ChevronDown className="w-3.5 h-3.5" />
+                                )}
+                              </span>
+                            </button>
 
-                          {/* Accept Action Button */}
-                          <button
-                            onClick={() => handleAcceptOrder(order.id)}
-                            disabled={isDisabled}
-                            className={`w-full py-3 rounded-xl relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100 text-[11px] font-black uppercase tracking-wider transition-transform duration-180 flex items-center justify-center gap-2 cursor-pointer border active:scale-[0.97] active:brightness-110 ${
-                              isDisabled && riderActiveOrders.length >= 3
-                                ? "bg-zinc-950 text-zinc-600 border-zinc-850 cursor-not-allowed"
-                                : "bg-gradient-to-r from-[#E21B70] to-pink-600 text-white hover:from-pink-500 hover:to-pink-600 border-[#E21B70] shadow-md shadow-pink-500/10"
-                            }`}
-                          >
-                            {loadingActionId === order.id ? (
+                            <AnimatePresence>
+                              {showQuickTools && (
+                                <motion.div
+                                  initial={{ opacity: 0, height: 0 }}
+                                  animate={{ opacity: 1, height: "auto" }}
+                                  exit={{ opacity: 0, height: 0 }}
+                                  className="overflow-hidden"
+                                >
+                                  <div className="space-y-3 pt-3">
+                                    {/* 1-Tap Quick Messages */}
+                                    <div className="grid grid-cols-2 gap-2">
+                                      {[
+                                        {
+                                          label: "On the way",
+                                          text: "Assalam-o-Alaikum, order pick karliya hai, raste me hoon!",
+                                        },
+                                        {
+                                          label: "At restaurant",
+                                          text: "Order restaurant par tayyar ho raha hai, main wait kar raha hoon.",
+                                        },
+                                        {
+                                          label: "At your door",
+                                          text: "Main aapke doorstep par pohanch gaya hoon, please receive karlein!",
+                                        },
+                                        {
+                                          label: "5-10 min delay",
+                                          text: "Thora traffic hai raste me, 5-10 min wait kijiyega. Shukriya!",
+                                        },
+                                      ].map((tpl) => (
+                                        <button
+                                          key={tpl.label}
+                                          type="button"
+                                          onClick={() =>
+                                            handleSendQuickMessage(
+                                              riderActiveOrder,
+                                              tpl.text,
+                                              tpl.label
+                                            )
+                                          }
+                                          className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-bold text-left transition cursor-pointer active:scale-[0.98] ${t.card} ${t.title}`}
+                                        >
+                                          {tpl.label}
+                                        </button>
+                                      ))}
+                                    </div>
+
+                                    {/* 1-Tap ETA Chips */}
+                                    <div className={`pt-2.5 border-t space-y-2 ${t.divider}`}>
+                                      <span className={`text-[11px] font-semibold block ${t.muted}`}>
+                                        Tap ETA to notify customer immediately:
+                                      </span>
+                                      <div className="flex flex-wrap gap-1.5">
+                                        {["10 min", "15 min", "20 min", "30 min", "45 min"].map(
+                                          (preset) => (
+                                            <button
+                                              key={preset}
+                                              type="button"
+                                              onClick={() =>
+                                                handleQuickUpdateEta(riderActiveOrder, preset)
+                                              }
+                                              className={`min-h-[36px] px-3 rounded-lg border text-xs font-bold cursor-pointer transition active:scale-95 ${
+                                                riderActiveOrder.eta === preset
+                                                  ? "bg-[#E21B70] border-[#E21B70] text-white"
+                                                  : `${t.card} ${t.body}`
+                                              }`}
+                                            >
+                                              {preset}
+                                            </button>
+                                          )
+                                        )}
+                                      </div>
+                                      <div className="flex gap-2">
+                                        <input
+                                          type="text"
+                                          placeholder="Custom ETA (e.g. 12 min)"
+                                          value={
+                                            etaInputs[riderActiveOrder.id] !== undefined
+                                              ? etaInputs[riderActiveOrder.id]
+                                              : riderActiveOrder.eta || ""
+                                          }
+                                          onChange={(e) =>
+                                            setEtaInputs({
+                                              ...etaInputs,
+                                              [riderActiveOrder.id]: e.target.value,
+                                            })
+                                          }
+                                          className={`flex-1 rounded-xl border px-3 py-2 text-xs font-semibold focus:outline-none focus:border-[#E21B70] ${t.input}`}
+                                        />
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleQuickUpdateEta(
+                                              riderActiveOrder,
+                                              etaInputs[riderActiveOrder.id] ??
+                                                riderActiveOrder.eta ??
+                                                ""
+                                            )
+                                          }
+                                          className={`px-3.5 py-2 rounded-xl border text-xs font-extrabold cursor-pointer ${t.subtleBtn}`}
+                                        >
+                                          Send
+                                        </button>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </div>
+
+                          {/* 7. Giant Primary 56px Thumb-Zone Action CTA */}
+                          <div className="space-y-2 pt-1">
+                            {riderActiveOrder.status === "accepted" && (
                               <>
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                                Accepting package...
-                              </>
-                            ) : riderActiveOrders.length >= 3 ? (
-                              "Limit reached (Max 3 orders active)"
-                            ) : (
-                              <>
-                                <span>Accept Delivery Shipment</span>
-                                <ArrowRight className="w-3.5 h-3.5 shrink-0 group-hover:translate-x-1 transition-transform" />
+                                <button
+                                  type="button"
+                                  onClick={() => handleMarkAsPreparing(riderActiveOrder.id)}
+                                  disabled={loadingActionId === riderActiveOrder.id}
+                                  className="w-full min-h-[54px] bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold rounded-2xl text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition active:scale-[0.98]"
+                                >
+                                  {loadingActionId === riderActiveOrder.id ? (
+                                    <>
+                                      <Loader2 className="w-5 h-5 animate-spin" />
+                                      Updating...
+                                    </>
+                                  ) : (
+                                    <>
+                                      <ChefHat className="w-5 h-5" />
+                                      At Store — Mark Preparing
+                                    </>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleMarkAsOutForDelivery(riderActiveOrder.id)}
+                                  disabled={loadingActionId === riderActiveOrder.id}
+                                  className={`w-full min-h-[44px] rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${t.subtleBtn}`}
+                                >
+                                  <Bike className="w-4 h-4 text-[#E21B70]" />
+                                  Already Picked Up — Start Delivery
+                                </button>
                               </>
                             )}
-                          </button>
 
+                            {riderActiveOrder.status === "preparing" && (
+                              <button
+                                type="button"
+                                onClick={() => handleMarkAsOutForDelivery(riderActiveOrder.id)}
+                                disabled={loadingActionId === riderActiveOrder.id}
+                                className="w-full min-h-[54px] bg-[#E21B70] hover:bg-[#C2145E] text-white font-extrabold rounded-2xl text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition active:scale-[0.98] shadow-md shadow-[#E21B70]/20"
+                              >
+                                {loadingActionId === riderActiveOrder.id ? (
+                                  <>
+                                    <Loader2 className="w-5 h-5 animate-spin" />
+                                    Updating...
+                                  </>
+                                ) : (
+                                  <>
+                                    <Bike className="w-5 h-5" />
+                                    Picked Up — Start Delivery
+                                  </>
+                                )}
+                              </button>
+                            )}
+
+                            {riderActiveOrder.status === "out_for_delivery" && (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeliverOrder(riderActiveOrder)}
+                                disabled={loadingActionId === riderActiveOrder.id}
+                                className="w-full min-h-[54px] bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold rounded-2xl text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition active:scale-[0.98] shadow-md shadow-emerald-600/20"
+                              >
+                                {loadingActionId === riderActiveOrder.id ? (
+                                  <>
+                                    <Loader2 className="w-5 h-5 animate-spin" />
+                                    Completing...
+                                  </>
+                                ) : (
+                                  <>
+                                    <CheckCircle2 className="w-5 h-5" />
+                                    Complete Delivery · Rs. {riderActiveOrder.grandTotal}
+                                  </>
+                                )}
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => handleCancelOrder(riderActiveOrder.id)}
+                              disabled={loadingActionId === riderActiveOrder.id}
+                              className={`w-full min-h-[42px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                                isNight
+                                  ? "text-zinc-400 hover:text-red-400 hover:bg-red-500/10"
+                                  : "text-slate-500 hover:text-red-600 hover:bg-red-50"
+                              }`}
+                            >
+                              <XCircle className="w-4 h-4" />
+                              Cancel Order
+                            </button>
+                          </div>
                         </div>
-                      );
-                    })
-                  )}
-                </div>
-              </section>
+                      ) : (
+                        <div className={`rounded-3xl border p-8 sm:p-10 text-center space-y-3 ${t.card}`}>
+                          <div
+                            className={`w-14 h-14 rounded-2xl mx-auto flex items-center justify-center ${
+                              isNight ? "bg-white/[0.05] text-zinc-400" : "bg-slate-100 text-slate-500"
+                            }`}
+                          >
+                            <Bike className="w-6 h-6" />
+                          </div>
+                          <h3 className={`text-base font-extrabold ${t.title}`}>No Active Order</h3>
+                          <p className={`text-xs max-w-xs mx-auto leading-relaxed ${t.muted}`}>
+                            Accept an order from New Orders to start delivering.
+                          </p>
+                          {availableOrders.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setMobileQueueView("incoming")}
+                              className="lg:hidden min-h-[44px] px-5 rounded-xl bg-[#E21B70] text-white text-xs font-extrabold cursor-pointer"
+                            >
+                              View {availableOrders.length} New Orders
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </section>
 
-            </div>
-            )}
+                    {/* RIGHT 5 COLS: AVAILABLE NEW ORDERS */}
+                    <section
+                      className={`lg:col-span-5 space-y-4 ${
+                        mobileQueueView === "incoming" ? "block" : "hidden lg:block"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between px-0.5">
+                        <h2 className={`text-sm font-extrabold tracking-tight ${t.title}`}>
+                          New Orders{" "}
+                          <span className={`font-semibold tabular-nums ${t.muted}`}>
+                            · {availableOrders.length}
+                          </span>
+                        </h2>
+                        <span className={`text-xs font-semibold ${t.muted}`}>
+                          Auto-updating
+                        </span>
+                      </div>
 
+                      <div className="space-y-3">
+                        {availableOrders.length === 0 ? (
+                          <div className={`rounded-3xl border p-8 sm:p-10 text-center space-y-3 ${t.card}`}>
+                            <div
+                              className={`w-12 h-12 rounded-2xl mx-auto flex items-center justify-center ${
+                                isNight ? "bg-white/[0.05] text-zinc-400" : "bg-slate-100 text-slate-500"
+                              }`}
+                            >
+                              <Clock className="w-5 h-5" />
+                            </div>
+                            <p className={`text-sm font-extrabold ${t.title}`}>
+                              Waiting for new orders
+                            </p>
+                            <p className={`text-xs max-w-xs mx-auto leading-relaxed ${t.muted}`}>
+                              Stay online — your phone will ring as soon as a new order is approved.
+                            </p>
+                          </div>
+                        ) : (
+                          availableOrders.map((order) => {
+                            const isDisabled =
+                              riderActiveOrders.length >= 3 || loadingActionId !== null;
+                            const orderCoords = order.userCoords;
+                            let distanceToRider: number | null = null;
+                            if (orderCoords && liveRiderCoords) {
+                              distanceToRider = getDistanceKm(
+                                liveRiderCoords.latitude,
+                                liveRiderCoords.longitude,
+                                orderCoords.latitude,
+                                orderCoords.longitude
+                              );
+                            }
 
+                            const nearbyActiveMatch = riderActiveOrders.some((active) => {
+                              if (!orderCoords || !active.userCoords) return false;
+                              return (
+                                getDistanceKm(
+                                  active.userCoords.latitude,
+                                  active.userCoords.longitude,
+                                  orderCoords.latitude,
+                                  orderCoords.longitude
+                                ) <= 3.0
+                              );
+                            });
 
-          </div>
-        )}
+                            const restaurants = getOrderRestaurants(order);
 
-        {/* Offline Rest Mode view for offline riders */}
-        {activeTab === "dashboard" && !isOnline && (
-          <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-8 sm:p-12 text-center max-w-2xl mx-auto space-y-6 shadow-2xl animate-fade-in relative overflow-hidden text-zinc-100">
-            <div className="absolute top-0 left-0 w-32 h-32 bg-blue-500/5 rounded-full blur-2xl pointer-events-none"></div>
-            <div className="space-y-3">
-              <span className="text-5xl block animate-pulse">🛌</span>
-              <h2 className="text-base sm:text-lg font-black text-white uppercase tracking-wider">Rider Duty: Offline & Resting</h2>
-              <p className="text-xs text-[#E21B70] font-extrabold uppercase tracking-widest">Aap rest mode par hain, dost!</p>
-              <p className="text-xs text-zinc-400 font-semibold max-w-md mx-auto leading-relaxed">
-                Naye orders ki siren notification ko temporary band (muted) kar diya gaya hai. Jab aap tayyar hon, upar green button daba kar dobara online duty join karlein!
-              </p>
-            </div>
+                            return (
+                              <motion.div
+                                key={order.id}
+                                layout
+                                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                className={`rounded-2xl border p-4 space-y-3.5 transition ${t.card}`}
+                              >
+                                {/* Top Row: Restaurant & Rider Fee */}
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="min-w-0">
+                                    <h3 className={`text-base font-extrabold truncate ${t.title}`}>
+                                      {restaurants.join(" + ")}
+                                    </h3>
+                                    <div className={`text-xs mt-0.5 flex items-center gap-1.5 flex-wrap ${t.muted}`}>
+                                      <span className="font-mono font-bold tabular-nums">
+                                        {formatOrderId(order.id)}
+                                      </span>
+                                      <span aria-hidden="true">·</span>
+                                      <span>
+                                        {order.createdAt?.seconds
+                                          ? new Date(order.createdAt.seconds * 1000).toLocaleTimeString(
+                                              [],
+                                              { hour: "2-digit", minute: "2-digit" }
+                                            )
+                                          : "Just now"}
+                                      </span>
+                                      {distanceToRider !== null && distanceToRider <= 6 && (
+                                        <>
+                                          <span aria-hidden="true">·</span>
+                                          <span className="font-bold text-emerald-600">
+                                            {distanceToRider.toFixed(1)} km
+                                          </span>
+                                        </>
+                                      )}
+                                      {nearbyActiveMatch && (
+                                        <>
+                                          <span aria-hidden="true">·</span>
+                                          <span className="font-bold text-sky-600">On your route</span>
+                                        </>
+                                      )}
+                                    </div>
+                                  </div>
 
+                                  <div className="text-right shrink-0">
+                                    <span className={`text-base font-extrabold tabular-nums block ${isNight ? "text-emerald-400" : "text-emerald-600"}`}>
+                                      +Rs. {order.deliveryFee}
+                                    </span>
+                                    <span className={`text-[11px] font-semibold ${t.muted}`}>
+                                      Delivery Fee
+                                    </span>
+                                  </div>
+                                </div>
 
+                                {/* Dropoff & Items Summary */}
+                                <div className={`rounded-xl border p-3 space-y-2 text-xs ${t.subSurface}`}>
+                                  <div className="flex items-start gap-2">
+                                    <MapPin className="w-4 h-4 text-[#E21B70] shrink-0 mt-0.5" />
+                                    <div className="min-w-0">
+                                      <span className={`font-bold block ${t.title}`}>
+                                        {order.userName || "Customer"}
+                                      </span>
+                                      <span className={`leading-snug block ${t.muted}`}>
+                                        {order.userAddress}
+                                      </span>
+                                    </div>
+                                  </div>
 
-            <button
-              onClick={handleToggleOnline}
-              className="w-full bg-[#E21B70] hover:bg-[#C2145E] text-white font-black text-xs uppercase tracking-wider py-4 px-6 rounded-2xl relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100 transition-transform duration-180 shadow-lg shadow-pink-500/10 active:scale-[0.97] active:brightness-110 cursor-pointer"
+                                  <div className={`pt-2 border-t flex items-center justify-between gap-2 ${t.divider}`}>
+                                    <span className={`truncate ${t.body}`}>
+                                      {order.items?.length || 0}{" "}
+                                      {(order.items?.length || 0) === 1 ? "item" : "items"} ·{" "}
+                                      {order.items
+                                        ?.slice(0, 2)
+                                        .map((i: any) => `${i.quantity}x ${i.name}`)
+                                        .join(", ")}
+                                    </span>
+                                    <span className={`font-extrabold tabular-nums shrink-0 ${t.title}`}>
+                                      {isCodOrder(order) ? "COD" : "Paid"} · Rs. {order.grandTotal}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                {/* Action Buttons */}
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRiderReceiptOrder(order);
+                                      setIsRiderReceiptModalOpen(true);
+                                    }}
+                                    className={`min-h-[48px] px-3.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 ${t.subtleBtn}`}
+                                  >
+                                    <Receipt className="w-4 h-4 text-emerald-600" />
+                                    Bill
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => handleAcceptOrder(order.id)}
+                                    disabled={isDisabled}
+                                    className={`flex-1 min-h-[48px] rounded-xl text-sm font-extrabold flex items-center justify-center gap-2 transition cursor-pointer active:scale-[0.98] ${
+                                      isDisabled && riderActiveOrders.length >= 3
+                                        ? `${t.subtleBtn} opacity-60 cursor-not-allowed`
+                                        : "bg-[#E21B70] hover:bg-[#C2145E] text-white shadow-sm"
+                                    }`}
+                                  >
+                                    {loadingActionId === order.id ? (
+                                      <>
+                                        <Loader2 className="w-4 h-4 animate-spin" />
+                                        Accepting...
+                                      </>
+                                    ) : riderActiveOrders.length >= 3 ? (
+                                      "Max 3 Active"
+                                    ) : (
+                                      <>
+                                        <span>Accept Order</span>
+                                        <ArrowRight className="w-4 h-4" />
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                              </motion.div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </section>
+                  </div>
+                </>
+              )}
+            </motion.div>
+          )}
+
+          {/* TAB 2: DELIVERY HISTORY */}
+          {activeTab === "history" && (
+            <motion.div
+              key="rider-tab-history"
+              initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              transition={{ duration: 0.18 }}
+              className="space-y-4"
             >
-              🟢 Start Online Duty Now
-            </button>
-          </div>
-        )}
-
-        {activeTab === "history" && (
-          <div className="space-y-6 sm:space-y-8 animate-fade-in text-zinc-100">
-            
-            <section className="bg-zinc-900 border border-zinc-800 rounded-3xl p-4 sm:p-6 space-y-6 shadow-sm">
-              <div className="flex items-center gap-2.5 border-b border-zinc-800 pb-4">
-                <History className="w-5 h-5 text-[#E21B70]" />
-                <div>
-                  <h3 className="text-xs sm:text-sm font-black uppercase tracking-widest text-[#E21B70]">Past Delivered Catalog</h3>
-                  <p className="text-[11px] text-zinc-400 font-semibold leading-relaxed">Grouped by delivery sequence complete dates. Select a date to view full catalog breakdown.</p>
+              <div className={`rounded-3xl border p-4 sm:p-6 space-y-5 ${t.card}`}>
+                <div className={`pb-4 border-b ${t.divider}`}>
+                  <h2 className={`text-lg font-extrabold tracking-tight ${t.title}`}>
+                    Delivery History
+                  </h2>
+                  <p className={`text-xs mt-0.5 ${t.muted}`}>
+                    Tap any date to see completed deliveries and receipts.
+                  </p>
                 </div>
-              </div>
 
-              {sortedDates.length === 0 ? (
-                <div className="text-center p-8 sm:p-12 text-zinc-500 space-y-2">
-                  <span className="text-3xl block">📚</span>
-                  <p className="text-xs font-black uppercase text-zinc-400 tracking-wider">No delivered package history yet</p>
-                  <p className="text-[10.5px] text-zinc-600 font-semibold leading-tight">Complete your current package deliveries inside the main dashboard panel to register logs.</p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-8">
-                  
-                  {/* Left: Interactive list of Calendar Dates */}
-                  <div className="space-y-3">
-                    <span className="text-[10px] font-black text-zinc-500 uppercase tracking-widest block border-b border-zinc-800 pb-1.5">Select Catalog Date</span>
-                    <div className="space-y-2 max-h-[300px] md:max-h-[360px] overflow-y-auto scrollbar-none">
+                {sortedDates.length === 0 ? (
+                  <div className="text-center py-12 space-y-2">
+                    <ClipboardList className={`w-8 h-8 mx-auto ${t.faint}`} />
+                    <p className={`text-sm font-bold ${t.title}`}>No completed deliveries yet</p>
+                    <p className={`text-xs ${t.muted}`}>
+                      Your finished deliveries will appear here automatically.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {/* Easy Horizontal Date Scroller */}
+                    <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
                       {sortedDates.map((dateKey) => {
                         const dayOrders = historyGroupedByDate[dateKey] || [];
-                        const dayEarnings = dayOrders.reduce((sum, o) => {
-                          const fee = o.deliveryFee || 0;
-                          const subsidy = (o.voucher?.discountAmount || 0) + (o.coinsUsed || 0);
-                          return sum + fee + subsidy;
-                        }, 0);
+                        const dayEarnings = dayOrders.reduce(
+                          (sum, o) =>
+                            sum +
+                            (o.deliveryFee || 0) +
+                            (o.voucher?.discountAmount || 0) +
+                            (o.coinsUsed || 0),
+                          0
+                        );
                         const isSelected = selectedHistoryDate === dateKey;
-
                         return (
                           <button
                             key={dateKey}
+                            type="button"
                             onClick={() => setSelectedHistoryDate(dateKey)}
-                            className={`w-full p-3 rounded-xl border text-left transition-all duration-300 flex items-center justify-between gap-3 text-xs cursor-pointer active:scale-[0.97] active:brightness-110 ${
+                            className={`shrink-0 px-4 py-2.5 rounded-2xl border text-left transition cursor-pointer ${
                               isSelected
-                                ? "bg-[#E21B70] text-white border-[#E21B70]"
-                                : "bg-zinc-950 hover:bg-zinc-850 text-zinc-300 border-zinc-800"
+                                ? "bg-[#E21B70] border-[#E21B70] text-white"
+                                : `${t.subSurface} ${t.body}`
                             }`}
                           >
-                            <div>
-                              <span className={`font-black block uppercase tracking-wide ${isSelected ? "text-zinc-950" : "text-zinc-100"}`}>
-                                {formatNiceDate(dateKey)}
-                              </span>
-                              <span className={`text-[10px] font-bold block mt-0.5 ${isSelected ? "text-zinc-900/80" : "text-zinc-500"}`}>
-                                {dayOrders.length} Shipments Delivered
-                              </span>
-                            </div>
-                            <span className={`font-mono font-black text-sm block ${isSelected ? "text-zinc-950" : "text-emerald-400"}`}>
-                              Rs. {dayEarnings}
+                            <span className="text-xs font-extrabold block whitespace-nowrap">
+                              {formatNiceDate(dateKey)}
+                            </span>
+                            <span
+                              className={`text-[11px] font-bold tabular-nums block mt-0.5 ${
+                                isSelected ? "text-pink-100" : "text-emerald-600"
+                              }`}
+                            >
+                              {dayOrders.length} runs · Rs. {dayEarnings}
                             </span>
                           </button>
                         );
                       })}
                     </div>
-                  </div>
 
-                  {/* Right: Selected Date catalog orders breakdown */}
-                  <div className="md:col-span-2 space-y-4">
-                    {selectedHistoryDate ? (
-                      <div className="space-y-4">
+                    {/* Selected Day Summary + Orders */}
+                    {selectedHistoryDate && (
+                      <div className="space-y-3">
                         {(() => {
                           const selectedDayOrders = historyGroupedByDate[selectedHistoryDate] || [];
-                          const dayFees = selectedDayOrders.reduce((sum, o) => sum + (o.deliveryFee || 0), 0);
-                          const daySubsidies = selectedDayOrders.reduce((sum, o) => sum + ((o.voucher?.discountAmount || 0) + (o.coinsUsed || 0)), 0);
-                          const dayTotalPayout = dayFees + daySubsidies;
-
+                          const dayFees = selectedDayOrders.reduce(
+                            (sum, o) => sum + (o.deliveryFee || 0),
+                            0
+                          );
+                          const daySubsidies = selectedDayOrders.reduce(
+                            (sum, o) =>
+                              sum + ((o.voucher?.discountAmount || 0) + (o.coinsUsed || 0)),
+                            0
+                          );
                           return (
-                            <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 flex items-center justify-between gap-3 flex-wrap">
+                            <div
+                              className={`rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3 ${t.subSurface}`}
+                            >
                               <div>
-                                <span className="text-[9px] uppercase tracking-wider text-[#E21B70] font-black block">Log catalog details for</span>
-                                <h4 className="font-extrabold text-xs sm:text-sm text-zinc-100 mt-1">{formatNiceDate(selectedHistoryDate)}</h4>
+                                <span className={`text-xs font-extrabold block ${t.title}`}>
+                                  {formatLongDate(selectedHistoryDate)}
+                                </span>
+                                <span className={`text-xs ${t.muted}`}>
+                                  {selectedDayOrders.length} deliveries completed
+                                </span>
                               </div>
-                              
-                              <div className="flex items-center gap-4 sm:gap-6 flex-wrap">
-                                <div className="text-right">
-                                  <span className="text-[9px] text-zinc-400 uppercase tracking-widest block leading-none">Completed</span>
-                                  <span className="text-xs sm:text-sm font-black text-zinc-200 block mt-1">{selectedDayOrders.length} Orders</span>
-                                </div>
+                              <div className="flex items-center gap-4 tabular-nums">
                                 {daySubsidies > 0 && (
                                   <div className="text-right">
-                                    <span className="text-[9px] text-amber-400 uppercase tracking-widest block leading-none">Subsidies</span>
-                                    <span className="text-xs sm:text-sm font-mono font-black text-amber-300 block mt-1 font-sans">
+                                    <span className={`text-[11px] block ${t.muted}`}>Subsidies</span>
+                                    <span className="text-sm font-extrabold text-amber-600">
                                       +Rs. {daySubsidies}
                                     </span>
                                   </div>
                                 )}
                                 <div className="text-right">
-                                  <span className="text-[9px] text-emerald-400 uppercase tracking-widest block leading-none">Total Payout</span>
-                                  <span className="text-sm sm:text-base font-mono font-black text-emerald-400 block mt-1 font-sans">
-                                    Rs. {dayTotalPayout}
+                                  <span className={`text-[11px] block ${t.muted}`}>Day Total</span>
+                                  <span className="text-base font-extrabold text-emerald-600">
+                                    Rs. {dayFees + daySubsidies}
                                   </span>
                                 </div>
                               </div>
@@ -1800,497 +2424,360 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
                           );
                         })()}
 
-                        {/* Order catalogs scroll block */}
-                        <div className="space-y-4 max-h-[360px] overflow-y-auto scrollbar-none pr-1">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                           {(historyGroupedByDate[selectedHistoryDate] || []).map((order) => {
                             const completedTimeStr = order.deliveryCompletedAt?.seconds
-                              ? new Date(order.deliveryCompletedAt.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                              : "N/A";
+                              ? new Date(order.deliveryCompletedAt.seconds * 1000).toLocaleTimeString(
+                                  [],
+                                  { hour: "2-digit", minute: "2-digit" }
+                                )
+                              : "";
                             const fee = order.deliveryFee || 0;
-                            const vDisc = order.voucher?.discountAmount || 0;
-                            const cDisc = order.coinsUsed || 0;
-                            const totalSubsidy = vDisc + cDisc;
-                            const totalOrderEarning = fee + totalSubsidy;
+                            const subsidy =
+                              (order.voucher?.discountAmount || 0) + (order.coinsUsed || 0);
 
                             return (
-                              <div key={order.id} className="bg-zinc-950 border border-zinc-850 p-4 sm:p-5 rounded-2xl space-y-3 shadow-sm text-zinc-100">
-                                {/* metadata */}
-                                <div className="flex justify-between items-start border-b border-zinc-850 pb-2.5 gap-2 text-xs">
-                                  <div>
-                                    <span className="text-[#E21B70] font-black uppercase text-[9px] tracking-wider block">ID: {formatOrderId(order.id)}</span>
-                                    <h5 className="font-extrabold text-zinc-200 mt-1">Buyer: {order.userName}</h5>
+                              <div
+                                key={order.id}
+                                className={`rounded-2xl border p-4 space-y-2.5 ${t.subSurface}`}
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <span className={`text-sm font-extrabold block truncate ${t.title}`}>
+                                      {order.userName}
+                                    </span>
+                                    <span className={`text-xs font-mono ${t.muted}`}>
+                                      {formatOrderId(order.id)}
+                                      {completedTimeStr ? ` · ${completedTimeStr}` : ""}
+                                    </span>
                                   </div>
-                                  <div className="text-right font-mono">
-                                    <span className="text-[9px] text-zinc-400 uppercase block">Delivered At</span>
-                                    <span className="font-bold text-zinc-200 block mt-0.5">{completedTimeStr}</span>
-                                  </div>
+                                  <span className="text-sm font-extrabold text-emerald-600 tabular-nums shrink-0">
+                                    +Rs. {fee + subsidy}
+                                  </span>
                                 </div>
 
-                                {/* items */}
-                                <div className="space-y-2">
-                                  {order.items.map((item, idx) => (
-                                    <div key={idx} className="flex justify-between items-start text-[11px] font-semibold text-zinc-400">
-                                      <div className="flex flex-col">
-                                        <span>
-                                          {item.name} <span className="text-[#E21B70] font-bold">×{item.quantity}</span>
-                                        </span>
-                                        {(item.selectedSize || item.selectedFlavor || (item.selectedAddOns && item.selectedAddOns.length > 0) || item.specialInstructions) && (
-                                          <div className="text-[9px] text-zinc-500 mt-0.5 space-y-0.5 font-medium leading-tight">
-                                            {item.selectedSize && <div>Size: {item.selectedSize}</div>}
-                                            {item.selectedFlavor && <div>Flavor: {item.selectedFlavor}</div>}
-                                            {item.selectedAddOns && item.selectedAddOns.length > 0 && (
-                                              <div>Add-ons: {Object.entries(item.selectedAddOns.reduce((acc, curr) => { acc[curr.name] = (acc[curr.name] || 0) + 1; return acc; }, {} as Record<string, number>)).map(([name, count]) => `${Number(count) * (item.quantity || 1)}x ${name}`).join(', ')}</div>
-                                            )}
-                                            {item.specialInstructions && <div className="italic text-zinc-400">Note: {item.specialInstructions}</div>}
-                                          </div>
-                                        )}
-                                      </div>
-                                      <span className="font-mono text-zinc-300">Rs. {item.price * item.quantity}</span>
-                                    </div>
-                                  ))}
+                                <p className={`text-xs truncate ${t.muted}`}>{order.userAddress}</p>
+
+                                <div
+                                  className={`pt-2.5 border-t flex items-center justify-between gap-2 text-xs ${t.divider}`}
+                                >
+                                  <span className={`tabular-nums ${t.muted}`}>
+                                    Bill Rs. {order.grandTotal} · Fee Rs. {fee}
+                                    {subsidy > 0 ? ` · Sub +${subsidy}` : ""}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRiderReceiptOrder(order);
+                                      setIsRiderReceiptModalOpen(true);
+                                    }}
+                                    className={`min-h-[34px] px-3 rounded-lg border text-xs font-bold inline-flex items-center gap-1 cursor-pointer ${t.card} ${t.title}`}
+                                  >
+                                    <Receipt className="w-3.5 h-3.5 text-emerald-600" />
+                                    Bill
+                                  </button>
                                 </div>
-
-                                 {/* address & earnings breakdown */}
-                                <div className="text-[11px] text-zinc-400 font-semibold border-t border-zinc-900 pt-2.5 space-y-2">
-                                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                                    <div>
-                                      <span className="truncate max-w-xs text-zinc-400 block">📍 Destination: {order.userAddress}</span>
-                                      <span className="text-[10px] text-zinc-400 font-mono block mt-0.5">
-                                        Customer Paid (Cash): <strong className="text-zinc-200">Rs. {order.grandTotal}</strong>
-                                      </span>
-                                    </div>
-                                    <div className="flex flex-col items-end text-right text-[10.5px] shrink-0">
-                                      <div className="text-zinc-400">Delivery Fee: <span className="font-mono text-zinc-200">Rs. {fee}</span></div>
-                                      {vDisc > 0 && (
-                                        <div className="text-amber-400 text-[10px] font-bold mt-0.5">
-                                          🎟️ Voucher Subsidy: <span className="font-mono">+Rs. {vDisc}</span>
-                                        </div>
-                                      )}
-                                      {cDisc > 0 && (
-                                        <div className="text-amber-400 text-[10px] font-bold mt-0.5">
-                                          🪙 Coin Subsidy: <span className="font-mono">+Rs. {cDisc}</span>
-                                        </div>
-                                      )}
-                                      <div className="text-emerald-400 font-black mt-1 text-xs border-t border-zinc-900 pt-1 font-mono">
-                                        Total Due to Rider: Rs. {totalOrderEarning}
-                                      </div>
-                                    </div>
-                                  </div>
-
-                                  <div className="pt-1 flex justify-end">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setRiderReceiptOrder(order);
-                                        setIsRiderReceiptModalOpen(true);
-                                      }}
-                                      className="text-[10px] font-black text-emerald-300 bg-emerald-950/40 hover:bg-emerald-900/60 border border-emerald-800/60 py-1.5 px-3 rounded-lg flex items-center gap-1 cursor-pointer transition-transform duration-180 active:scale-[0.97] active:brightness-110"
-                                    >
-                                      <span>🧾 View / Send WhatsApp Receipt</span>
-                                    </button>
-                                  </div>
-                                </div>
-
                               </div>
                             );
                           })}
                         </div>
-
-                      </div>
-                    ) : (
-                      <div className="bg-zinc-950 border border-zinc-800 rounded-3xl p-10 sm:p-16 text-center space-y-2 text-zinc-500 shadow-sm leading-normal">
-                        <span className="text-3xl block">📋</span>
-                        <p className="text-xs font-black uppercase text-zinc-500 tracking-widest mt-1">Please select a catalog date</p>
-                        <p className="text-[10.5px] mt-0.5 font-medium text-zinc-600 max-w-xs mx-auto">Select any of the delivery dates in the left layout selector to review specific shipment items, times, and earnings.</p>
                       </div>
                     )}
                   </div>
-
-                </div>
-              )}
-
-            </section>
-
-          </div>
-        )}
-
-        {activeTab === "performance" && (() => {
-          const ratedOrders = myOrders.filter((o) => o.rating !== undefined);
-          const totalRated = ratedOrders.length;
-          const avgRating = totalRated > 0
-            ? (ratedOrders.reduce((sum, o) => sum + (o.rating || 0), 0) / totalRated).toFixed(1)
-            : "N/A";
-          
-          // Count different star buckets
-          const starCounts = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
-          ratedOrders.forEach(o => {
-            const r = Math.round(o.rating || 0);
-            if (r >= 1 && r <= 5) {
-              starCounts[r as 1|2|3|4|5] += 1;
-            }
-          });
-
-          return (
-            <div className="space-y-6 sm:space-y-8 animate-fade-in text-zinc-100">
-
-              {/* Timeframe Filter Panel */}
-              <div className="bg-zinc-900 border border-zinc-800 p-4 sm:p-5 rounded-3xl space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-zinc-800/60 pb-3">
-                  <div>
-                    <h3 className="text-xs sm:text-sm font-black uppercase tracking-widest text-[#E21B70] flex items-center gap-1.5">
-                      📊 Dynamic Earnings Calculator
-                    </h3>
-                    <p className="text-[10px] text-zinc-400 font-semibold mt-0.5">Apni pure rider fees (Rs. 50, 100, 200, etc.) filter karkay check karein.</p>
-                  </div>
-                  
-                  {/* Timeframe selector */}
-                  <div className="flex flex-wrap gap-1 bg-zinc-950 p-1 rounded-xl border border-zinc-800">
-                    {[
-                      { id: "1day", label: "1 Din" },
-                      { id: "7days", label: "1 Week" },
-                      { id: "30days", label: "1 Month" },
-                      { id: "60days", label: "2 Months" },
-                      { id: "all", label: "All Time" },
-                    ].map((item) => (
-                      <button
-                        key={item.id}
-                        onClick={() => setTimeframe(item.id as any)}
-                        className={`px-3 py-1.5 rounded-lg text-[9.5px] font-black uppercase tracking-wider transition-all duration-300 cursor-pointer active:scale-[0.97] active:brightness-110 ${
-                          timeframe === item.id
-                            ? "bg-[#E21B70] text-white"
-                            : "text-zinc-300 hover:text-zinc-100"
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  <div className="bg-zinc-950/60 border border-zinc-850 p-4 rounded-2xl flex items-center justify-between">
-                    <div>
-                      <span className="text-[9px] uppercase tracking-widest text-zinc-500 font-black">Filtered Runs</span>
-                      <span className="text-xl sm:text-2xl font-black text-zinc-100 block mt-1">{filteredRiderOrders.length} Runs</span>
-                    </div>
-                    <span className="text-2xl">📦</span>
-                  </div>
-                  <div className="bg-zinc-950/60 border border-zinc-850 p-4 rounded-2xl flex items-center justify-between">
-                    <div>
-                      <span className="text-[9px] uppercase tracking-widest text-emerald-500 font-black">Delivery Fees</span>
-                      <span className="text-xl sm:text-2xl font-mono font-black text-emerald-400 block mt-1 font-sans">Rs. {filteredDeliveryFees}</span>
-                    </div>
-                    <span className="text-2xl">🚲</span>
-                  </div>
-                  <div className="bg-zinc-950/60 border border-amber-500/20 p-4 rounded-2xl flex items-center justify-between">
-                    <div>
-                      <span className="text-[9px] uppercase tracking-widest text-amber-400 font-black">Discount Subsidies</span>
-                      <span className="text-xl sm:text-2xl font-mono font-black text-amber-300 block mt-1 font-sans">Rs. {filteredTotalSubsidies}</span>
-                    </div>
-                    <span className="text-2xl">🎟️</span>
-                  </div>
-                  <div className="bg-zinc-950/60 border border-pink-500/20 p-4 rounded-2xl flex items-center justify-between">
-                    <div>
-                      <span className="text-[9px] uppercase tracking-widest text-pink-400 font-black">Total Payout Due</span>
-                      <span className="text-xl sm:text-2xl font-mono font-black text-white block mt-1 font-sans">Rs. {filteredRiderEarnings}</span>
-                    </div>
-                    <span className="text-2xl">💵</span>
-                  </div>
-                </div>
+                )}
               </div>
+            </motion.div>
+          )}
 
-              {/* Customer Discounts & Subsidy Reimbursement Wallet */}
-              <div className="bg-gradient-to-r from-amber-950/80 via-zinc-900 to-amber-950/80 border border-amber-500/40 p-5 rounded-3xl space-y-4 shadow-xl">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-amber-500/20 pb-3">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2.5 bg-amber-500/20 text-amber-400 rounded-2xl border border-amber-500/30 shrink-0">
-                      <Wallet className="w-6 h-6 animate-pulse" />
-                    </div>
-                    <div>
-                      <h3 className="text-sm sm:text-base font-black text-amber-300 uppercase tracking-wide flex items-center gap-2 flex-wrap">
-                        <span>🎟️ & 🪙 Customer Discount Reimbursement (Admin Payable)</span>
-                        <span className="bg-amber-500/20 text-amber-300 text-[9px] px-2 py-0.5 rounded-full border border-amber-500/30 font-extrabold uppercase">
-                          100% Guaranteed by Admin
+          {/* TAB 3: EARNINGS & RATINGS */}
+          {activeTab === "performance" &&
+            (() => {
+              const ratedOrders = myOrders.filter((o) => o.rating !== undefined);
+              const totalRated = ratedOrders.length;
+              const avgRating =
+                totalRated > 0
+                  ? (
+                      ratedOrders.reduce((sum, o) => sum + (o.rating || 0), 0) / totalRated
+                    ).toFixed(1)
+                  : "—";
+              const starCounts = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+              ratedOrders.forEach((o) => {
+                const r = Math.round(o.rating || 0);
+                if (r >= 1 && r <= 5) {
+                  starCounts[r as 1 | 2 | 3 | 4 | 5] += 1;
+                }
+              });
+
+              return (
+                <motion.div
+                  key="rider-tab-performance"
+                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                  transition={{ duration: 0.18 }}
+                  className="space-y-5"
+                >
+                  {/* Hero Payable Summary Card */}
+                  <div className={`rounded-3xl border p-5 sm:p-6 space-y-4 ${t.card}`}>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div>
+                        <span className={`text-xs font-semibold block ${t.muted}`}>
+                          Total Unsettled Balance Payable to You
                         </span>
-                      </h3>
-                      <p className="text-xs text-amber-200/80 font-medium mt-0.5">
-                        Customer ne jo bhi Voucher code ya Coins discount use kiya hai, wo amount aapke is panel mein add ho jati hai. Admin settlement ke waqt aapko iska full cash/online payout deta hai.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div className="bg-zinc-950/70 border border-amber-500/20 p-4 rounded-2xl">
-                    <span className="text-[9.5px] uppercase tracking-widest text-amber-300 font-extrabold block">🎟️ Voucher Subsidies</span>
-                    <span className="text-2xl font-black text-amber-300 block mt-1 font-mono font-sans">
-                      Rs. {unsettledVoucherSubsidies}
-                    </span>
-                    <span className="text-[10px] text-zinc-400 font-medium block mt-0.5">Voucher Discount Reimbursement</span>
-                  </div>
-
-                  <div className="bg-zinc-950/70 border border-amber-500/20 p-4 rounded-2xl">
-                    <span className="text-[9.5px] uppercase tracking-widest text-amber-400 font-extrabold block">🪙 Coin Subsidies</span>
-                    <span className="text-2xl font-black text-amber-400 block mt-1 font-mono font-sans">
-                      Rs. {unsettledCoinsSubsidies}
-                    </span>
-                    <span className="text-[10px] text-zinc-400 font-medium block mt-0.5">Coins Redeemed Reimbursement</span>
-                  </div>
-
-                  <div className="bg-zinc-950/70 border border-emerald-500/20 p-4 rounded-2xl">
-                    <span className="text-[9.5px] uppercase tracking-widest text-emerald-400 font-extrabold block">Total Pending Subsidy</span>
-                    <span className="text-2xl font-black text-emerald-400 block mt-1 font-mono font-sans">
-                      Rs. {unsettledTotalSubsidies}
-                    </span>
-                    <span className="text-[10px] text-zinc-400 font-medium block mt-0.5">Pending from Admin</span>
-                  </div>
-
-                  <div className="bg-zinc-950/70 border border-pink-500/20 p-4 rounded-2xl">
-                    <span className="text-[9.5px] uppercase tracking-widest text-pink-300 font-extrabold block">⭐ Net Payable to Rider</span>
-                    <span className="text-2xl font-black text-pink-400 block mt-1 font-mono font-sans">
-                      Rs. {unsettledTotalPayoutDue}
-                    </span>
-                    <span className="text-[10px] text-zinc-400 font-medium block mt-0.5">Delivery Fees + Discount Subsidies</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Analytics Widgets Grid */}
-              <section className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-                <div className="bg-zinc-900 border border-zinc-800 p-4 sm:p-5 rounded-2xl relative overflow-hidden flex flex-col justify-between shadow-sm">
-                  <div className="absolute top-0 right-0 p-3 text-[#E21B70] opacity-10">
-                    <ClipboardList className="w-12 h-12" />
-                  </div>
-                  <div>
-                    <span className="text-[9px] sm:text-[10px] text-zinc-400 font-extrabold uppercase tracking-widest block">Today's Orders</span>
-                    <p className="text-2xl sm:text-3xl font-black text-white mt-1">{stats.todayCount}</p>
-                  </div>
-                  <div className="border-t border-zinc-850 pt-2 flex items-center gap-1.5 text-[10px] sm:text-[10.5px] text-emerald-400 mt-3 font-bold">
-                    <TrendingUp className="w-3.5 h-3.5" />
-                    <span>Completed Today</span>
-                  </div>
-                </div>
-
-                <div className="bg-zinc-900 border border-zinc-800 p-4 sm:p-5 rounded-2xl relative overflow-hidden flex flex-col justify-between shadow-sm">
-                  <div className="absolute top-0 right-0 p-3 text-emerald-500 opacity-10">
-                    <Coins className="w-12 h-12" />
-                  </div>
-                  <div>
-                    <span className="text-[9px] sm:text-[10px] text-zinc-400 font-extrabold uppercase tracking-widest block">Today's Earnings</span>
-                    <p className="text-2xl sm:text-3xl font-black text-white mt-1">Rs. {stats.todayEarnings}</p>
-                  </div>
-                  <div className="border-t border-zinc-850 pt-2 flex items-center gap-1.5 text-[10px] sm:text-[10.5px] text-amber-500 mt-3 font-bold">
-                    <DollarSign className="w-3.5 h-3.5" />
-                    <span>Pure Rider Fees</span>
-                  </div>
-                </div>
-
-                <div className="bg-zinc-900 border border-zinc-800 p-4 sm:p-5 rounded-2xl relative overflow-hidden flex flex-col justify-between shadow-sm">
-                  <div className="absolute top-0 right-0 p-3 text-purple-500 opacity-10">
-                    <CalendarDays className="w-12 h-12" />
-                  </div>
-                  <div>
-                    <span className="text-[9px] sm:text-[10px] text-zinc-400 font-extrabold uppercase tracking-widest block">This Month's Orders</span>
-                    <p className="text-2xl sm:text-3xl font-black text-white mt-1">{stats.thisMonthCount}</p>
-                  </div>
-                  <div className="border-t border-zinc-850 pt-2 flex items-center gap-1.5 text-[10px] sm:text-[10.5px] text-[#E21B70] mt-3 font-bold">
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Monthly Total</span>
-                  </div>
-                </div>
-
-                <div className="bg-zinc-900 border border-zinc-800 p-4 sm:p-5 rounded-2xl relative overflow-hidden flex flex-col justify-between shadow-sm">
-                  <div className="absolute top-0 right-0 p-3 text-amber-500 opacity-10">
-                    <TrendingUp className="w-12 h-12" />
-                  </div>
-                  <div>
-                    <span className="text-[9px] sm:text-[10px] text-zinc-400 font-extrabold uppercase tracking-widest block">This Month's Earnings</span>
-                    <p className="text-2xl sm:text-3xl font-black text-white mt-1">Rs. {stats.thisMonthEarnings}</p>
-                  </div>
-                  <div className="border-t border-zinc-850 pt-2 flex items-center gap-1.5 text-[10px] sm:text-[10.5px] text-emerald-400 mt-3 font-bold">
-                    <Coins className="w-3.5 h-3.5" />
-                    <span>Accumulated Earnings</span>
-                  </div>
-                </div>
-              </section>
-
-              {/* Performance Summary Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                
-                {/* Avg Rating Card */}
-                <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-3xl relative overflow-hidden flex flex-col justify-between shadow-xl">
-                  <div className="absolute top-0 right-0 p-4 text-amber-500 opacity-10">
-                    <Star className="w-16 h-16 fill-amber-500" />
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-zinc-400 font-extrabold uppercase tracking-widest block">Average Rating</span>
-                    <div className="flex items-baseline gap-2 mt-2">
-                      <p className="text-4xl sm:text-5xl font-black text-white">{avgRating}</p>
-                      <span className="text-sm font-bold text-zinc-500">/ 5.0</span>
-                    </div>
-                    <div className="flex items-center gap-1 mt-2">
-                      {Array.from({ length: 5 }).map((_, i) => {
-                        const numVal = Number(avgRating) || 0;
-                        const isFilled = i < Math.floor(numVal);
-                        return (
-                          <Star
-                            key={i}
-                            className={`w-4 h-4 ${
-                              isFilled ? "text-amber-400 fill-amber-400" : "text-zinc-700"
-                            }`}
-                          />
-                        );
-                      })}
-                      <span className="text-xs font-bold text-zinc-400 ml-1">({totalRated} ratings)</span>
-                    </div>
-                  </div>
-                  <div className="border-t border-zinc-850 pt-3 flex items-center gap-1.5 text-xs text-amber-400 mt-4 font-bold">
-                    <span>Outstanding Captain Status</span>
-                  </div>
-                </div>
-
-                {/* Rating Distribution Progress */}
-                <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-3xl shadow-xl md:col-span-2 space-y-3">
-                  <span className="text-[10px] text-zinc-400 font-extrabold uppercase tracking-widest block">Rating Distribution</span>
-                  <div className="space-y-2 pt-1">
-                    {([5, 4, 3, 2, 1] as const).map((stars) => {
-                      const count = starCounts[stars] || 0;
-                      const percentage = totalRated > 0 ? (count / totalRated) * 100 : 0;
-                      return (
-                        <div key={stars} className="flex items-center gap-3 text-xs font-bold text-zinc-300 font-sans">
-                          <span className="w-3 text-right">{stars}</span>
-                          <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
-                          <div className="flex-1 h-2 bg-zinc-950 rounded-full overflow-hidden border border-zinc-850">
-                            <div
-                              className="h-full bg-amber-400 rounded-full transition-[width] duration-300 ease-out micro-progress"
-                              style={{ width: `${percentage}%` }}
-                            />
-                          </div>
-                          <span className="w-8 text-right text-zinc-500">{count}</span>
+                        <div className={`text-3xl sm:text-4xl font-extrabold tabular-nums mt-1 ${isNight ? "text-emerald-400" : "text-emerald-600"}`}>
+                          Rs. {unsettledTotalPayoutDue}
                         </div>
-                      );
-                    })}
-                  </div>
-                </div>
+                        <p className={`text-xs mt-1 ${t.muted}`}>
+                          Includes delivery fees + full reimbursement for customer vouchers &amp; coins.
+                        </p>
+                      </div>
 
-              </div>
-
-              {/* Feedbacks Ledger */}
-              <section className="bg-zinc-900 border border-zinc-800 rounded-3xl p-4 sm:p-6 space-y-6 shadow-xl">
-                <div className="flex items-center gap-2.5 border-b border-zinc-800 pb-4">
-                  <Star className="w-5 h-5 text-amber-400 fill-amber-400" />
-                  <div>
-                    <h3 className="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-400">Customer Reviews & Remarks</h3>
-                    <p className="text-[11px] text-zinc-400 font-semibold leading-relaxed">Direct in-app ratings and detailed remarks shared by your customers upon order delivery.</p>
-                  </div>
-                </div>
-
-                {ratedOrders.length === 0 ? (
-                  <div className="text-center p-8 sm:p-12 text-zinc-500 space-y-2">
-                    <span className="text-3xl block">⭐</span>
-                    <p className="text-xs font-black uppercase text-zinc-400 tracking-wider">No reviews received yet</p>
-                    <p className="text-[10.5px] text-zinc-600 font-semibold leading-tight">Once buyers complete your deliveries and submit star feedback, they will display instantly here.</p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {ratedOrders.map((order) => (
-                      <div key={order.id} className="bg-zinc-950 border border-zinc-850 p-4 rounded-2xl space-y-3 shadow-xs">
-                        <div className="flex justify-between items-start gap-2">
-                          <div>
-                            <span className="text-[11px] font-black text-zinc-200 block">{order.userName || "Customer"}</span>
-                            <span className="text-[9px] text-zinc-500 font-mono">ID: {formatOrderId(order.id)}</span>
-                          </div>
-                          <div className="flex items-center gap-1 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 text-amber-400 font-black text-xs">
-                            ⭐ {order.rating}
-                          </div>
-                        </div>
-
-                        {order.ratingComment ? (
-                          <p className="text-xs text-zinc-300 italic bg-zinc-900/50 p-2.5 rounded-xl border border-zinc-850/40">
-                            "{order.ratingComment}"
-                          </p>
-                        ) : (
-                          <p className="text-xs text-zinc-500 italic">No comment shared.</p>
-                        )}
-
-                        <div className="flex justify-between items-center text-[10px] text-zinc-500 font-semibold border-t border-zinc-900 pt-2 mt-1">
-                          <span>Payment: {(order.paymentMethod || "COD").toUpperCase()}</span>
-                          <span>
-                            {order.deliveryCompletedAt?.seconds
-                              ? new Date(order.deliveryCompletedAt.seconds * 1000).toLocaleDateString()
-                              : "Recently"}
+                      <div className={`rounded-2xl border p-3.5 flex items-center gap-3 shrink-0 ${t.subSurface}`}>
+                        <ShieldCheck className="w-6 h-6 text-[#E21B70] shrink-0" />
+                        <div className="text-xs">
+                          <span className={`font-extrabold block ${t.title}`}>
+                            This Month: {stats.thisMonthCount} runs
+                          </span>
+                          <span className={`tabular-nums ${t.muted}`}>
+                            Earned Rs. {stats.thisMonthEarnings}
                           </span>
                         </div>
                       </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            </div>
-          );
-        })()}
+                    </div>
 
+                    <div className={`grid grid-cols-3 gap-3 pt-4 border-t ${t.divider}`}>
+                      <div>
+                        <span className={`text-[11px] font-semibold block ${t.muted}`}>
+                          Delivery Fees
+                        </span>
+                        <span className={`text-base sm:text-lg font-extrabold tabular-nums ${t.title}`}>
+                          Rs. {unsettledDeliveryFees}
+                        </span>
+                      </div>
+                      <div>
+                        <span className={`text-[11px] font-semibold block ${t.muted}`}>
+                          Voucher Subsidy
+                        </span>
+                        <span className="text-base sm:text-lg font-extrabold tabular-nums text-amber-600">
+                          Rs. {unsettledVoucherSubsidies}
+                        </span>
+                      </div>
+                      <div>
+                        <span className={`text-[11px] font-semibold block ${t.muted}`}>
+                          Coin Subsidy
+                        </span>
+                        <span className="text-base sm:text-lg font-extrabold tabular-nums text-amber-600">
+                          Rs. {unsettledCoinsSubsidies}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Period Breakdown */}
+                  <div className={`rounded-3xl border p-5 space-y-4 ${t.card}`}>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <h3 className={`text-base font-extrabold ${t.title}`}>Earnings by Period</h3>
+                      <div className={`flex flex-wrap gap-1 p-1 rounded-xl border ${t.segTrack}`}>
+                        {[
+                          { id: "1day", label: "Today" },
+                          { id: "7days", label: "7 Days" },
+                          { id: "30days", label: "30 Days" },
+                          { id: "60days", label: "60 Days" },
+                          { id: "all", label: "All" },
+                        ].map((item) => {
+                          const isActive = timeframe === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => setTimeframe(item.id as any)}
+                              className={`relative px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                                isActive ? "text-white" : t.segIdle
+                              }`}
+                            >
+                              {isActive && (
+                                <motion.span
+                                  layoutId="rider-timeframe-pill"
+                                  transition={prefersReduced ? { duration: 0.1 } : springSnappy}
+                                  className="absolute inset-0 rounded-lg bg-[#E21B70]"
+                                />
+                              )}
+                              <span className="relative z-10">{item.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div className={`rounded-2xl border p-4 ${t.subSurface}`}>
+                        <span className={`text-xs font-semibold block ${t.muted}`}>Deliveries</span>
+                        <span className={`text-2xl font-extrabold tabular-nums mt-1 block ${t.title}`}>
+                          {filteredRiderOrders.length}
+                        </span>
+                      </div>
+                      <div className={`rounded-2xl border p-4 ${t.subSurface}`}>
+                        <span className={`text-xs font-semibold block ${t.muted}`}>Fees</span>
+                        <span className="text-2xl font-extrabold tabular-nums text-emerald-600 mt-1 block">
+                          Rs. {filteredDeliveryFees}
+                        </span>
+                      </div>
+                      <div className={`rounded-2xl border p-4 ${t.subSurface}`}>
+                        <span className={`text-xs font-semibold block ${t.muted}`}>Subsidies</span>
+                        <span className="text-2xl font-extrabold tabular-nums text-amber-600 mt-1 block">
+                          Rs. {filteredTotalSubsidies}
+                        </span>
+                      </div>
+                      <div className={`rounded-2xl border p-4 ${t.subSurface}`}>
+                        <span className={`text-xs font-semibold block ${t.muted}`}>Total Earned</span>
+                        <span className={`text-2xl font-extrabold tabular-nums mt-1 block ${t.title}`}>
+                          Rs. {filteredRiderEarnings}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Ratings & Reviews */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className={`rounded-3xl border p-5 flex flex-col justify-between ${t.card}`}>
+                      <div>
+                        <span className={`text-xs font-semibold block ${t.muted}`}>Your Rating</span>
+                        <div className="flex items-baseline gap-2 mt-2">
+                          <span className={`text-4xl font-extrabold tabular-nums ${t.title}`}>
+                            {avgRating}
+                          </span>
+                          <span className={`text-sm font-semibold ${t.muted}`}>/ 5.0</span>
+                        </div>
+                        <div className="flex items-center gap-1 mt-2">
+                          {Array.from({ length: 5 }).map((_, i) => (
+                            <Star
+                              key={i}
+                              className={`w-4 h-4 ${
+                                i < Math.floor(Number(avgRating) || 0)
+                                  ? "text-amber-400 fill-amber-400"
+                                  : isNight
+                                  ? "text-zinc-700"
+                                  : "text-slate-200"
+                              }`}
+                            />
+                          ))}
+                          <span className={`text-xs ml-1 ${t.muted}`}>({totalRated})</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className={`rounded-3xl border p-5 md:col-span-2 space-y-2.5 ${t.card}`}>
+                      <span className={`text-xs font-semibold block ${t.muted}`}>
+                        Rating Breakdown
+                      </span>
+                      {([5, 4, 3, 2, 1] as const).map((stars) => {
+                        const count = starCounts[stars] || 0;
+                        const pct = totalRated > 0 ? (count / totalRated) * 100 : 0;
+                        return (
+                          <div key={stars} className="flex items-center gap-3 text-xs font-bold">
+                            <span className={`w-3 text-right tabular-nums ${t.body}`}>{stars}</span>
+                            <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
+                            <div
+                              className={`flex-1 h-2 rounded-full overflow-hidden ${
+                                isNight ? "bg-[#0B0D12]" : "bg-slate-100"
+                              }`}
+                            >
+                              <div
+                                className="h-full bg-amber-400 rounded-full transition-[width] duration-300"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <span className={`w-7 text-right tabular-nums ${t.muted}`}>{count}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {ratedOrders.length > 0 && (
+                    <div className={`rounded-3xl border p-5 space-y-3 ${t.card}`}>
+                      <h3 className={`text-sm font-extrabold ${t.title}`}>Customer Feedback</h3>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {ratedOrders.map((order) => (
+                          <div
+                            key={order.id}
+                            className={`rounded-2xl border p-3.5 space-y-1.5 ${t.subSurface}`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className={`text-xs font-extrabold ${t.title}`}>
+                                {order.userName || "Customer"}
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-500 tabular-nums">
+                                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                                {order.rating}
+                              </span>
+                            </div>
+                            <p className={`text-xs ${t.muted}`}>
+                              {order.ratingComment ? `"${order.ratingComment}"` : "No comment."}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </motion.div>
+              );
+            })()}
+        </AnimatePresence>
       </main>
 
-      {/* Footer support credits */}
-      <footer className="bg-zinc-900 border-t border-zinc-800 py-6 text-center text-[11px] font-black text-zinc-500 uppercase tracking-widest mt-auto">
-        <div className="max-w-7xl mx-auto px-4 space-y-2">
-          <p>© 2026 DADUFOOD Delivery Services. All Rights Reserved.</p>
-          <p className="text-zinc-400">
-            Support helpline:{" "}
-            <a 
-              href="https://wa.me/923277004471" 
-              target="_blank" 
-              rel="noopener noreferrer" 
-              className="text-emerald-400 hover:underline hover:text-emerald-300 transition"
-            >
-              03277004471 (WhatsApp Support)
-            </a>
-          </p>
+      {/* Quiet Footer */}
+      <footer className={`border-t py-4 text-xs mt-auto hidden sm:block ${t.header} ${t.muted}`}>
+        <div className="max-w-6xl mx-auto px-6 flex items-center justify-between">
+          <span>© 2026 Dadu Food Rider Portal</span>
+          <a
+            href="https://wa.me/923277004471"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-emerald-600 font-bold hover:underline"
+          >
+            WhatsApp Support · 03277004471
+          </a>
         </div>
       </footer>
 
-      {/* Sticky Mobile Bottom Navigation Bar */}
-      <nav className="sm:hidden fixed bottom-0 left-0 right-0 bg-zinc-900/95 backdrop-blur-md border-t border-zinc-800 z-50 px-4 py-2 flex items-center justify-around shadow-2xl">
-        <button
-          onClick={() => setActiveTab("dashboard")}
-          className={`flex flex-col items-center gap-1 py-1 px-4 rounded-xl transition-all duration-300 cursor-pointer active:scale-[0.97] active:brightness-110 ${
-            activeTab === "dashboard" ? "text-[#E21B70] font-black" : "text-zinc-400 font-semibold hover:text-zinc-200"
-          }`}
-        >
-          <div className="relative">
-            <Compass className="w-5 h-5" />
-            {riderActiveOrders.length > 0 && (
-              <span className="absolute -top-1.5 -right-2 bg-[#E21B70] text-white text-[8px] font-black w-4 h-4 rounded-full flex items-center justify-center border border-zinc-950">
-                {riderActiveOrders.length}
-              </span>
-            )}
-          </div>
-          <span className="text-[9.5px] uppercase tracking-wider">Deliveries</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("performance")}
-          className={`flex flex-col items-center gap-1 py-1 px-4 rounded-xl transition-all duration-300 cursor-pointer active:scale-[0.97] active:brightness-110 ${
-            activeTab === "performance" ? "text-[#E21B70] font-black" : "text-zinc-400 font-semibold hover:text-zinc-200"
-          }`}
-        >
-          <DollarSign className="w-5 h-5" />
-          <span className="text-[9.5px] uppercase tracking-wider">Earnings</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("history")}
-          className={`flex flex-col items-center gap-1 py-1 px-4 rounded-xl transition-all duration-300 cursor-pointer active:scale-[0.97] active:brightness-110 ${
-            activeTab === "history" ? "text-[#E21B70] font-black" : "text-zinc-400 font-semibold hover:text-zinc-200"
-          }`}
-        >
-          <History className="w-5 h-5" />
-          <span className="text-[9.5px] uppercase tracking-wider">History</span>
-        </button>
+      {/* Mobile Gliding Bottom Tab Bar (56px height) */}
+      <nav
+        className={`sm:hidden fixed bottom-0 left-0 right-0 border-t backdrop-blur-lg z-50 px-3 h-14 grid grid-cols-3 items-center ${t.bottomNav}`}
+      >
+        {navItems.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`relative h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                isActive ? "text-[#E21B70] font-extrabold" : `${t.muted} font-semibold`
+              }`}
+            >
+              {isActive && (
+                <motion.span
+                  layoutId="rider-mobile-tab"
+                  transition={prefersReduced ? { duration: 0.1 } : springSnappy}
+                  className="absolute inset-x-3 inset-y-0.5 rounded-xl bg-[#E21B70]/10"
+                />
+              )}
+              <div className="relative z-10 flex items-center justify-center">
+                {tab.icon}
+                {tab.id === "dashboard" && riderActiveOrders.length + availableOrders.length > 0 && (
+                  <span className="absolute -top-1.5 -right-3 bg-[#E21B70] text-white text-[9px] font-black min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center tabular-nums">
+                    {riderActiveOrders.length + availableOrders.length}
+                  </span>
+                )}
+              </div>
+              <span className="relative z-10 text-[10px] leading-none">{tab.label}</span>
+            </button>
+          );
+        })}
       </nav>
 
-      {/* RIDER ORDER RECEIPT & WHATSAPP MODAL */}
+      {/* Order Receipt Modal */}
       <OrderReceiptModal
         order={riderReceiptOrder}
         isOpen={isRiderReceiptModalOpen}
@@ -2298,14 +2785,14 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
         senderRole="rider"
       />
 
-      {/* RIDER LIVE CHAT MODAL OVERLAY */}
+      {/* Live Chat Modal */}
       {showLiveChat && riderActiveOrder && (
         <OrderChat
           orderId={riderActiveOrder.id}
           currentUser={{
             uid: currentUser.uid,
             name: currentUser.name || "Rider",
-            role: "rider"
+            role: "rider",
           }}
           recipientName={riderActiveOrder.userName || "Customer"}
           recipientRole="user"
@@ -2313,7 +2800,6 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
           isOpen={showLiveChat}
         />
       )}
-
     </div>
   );
 }

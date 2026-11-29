@@ -67,7 +67,7 @@ export async function getMicStream(): Promise<MediaStream> {
   return navigator.mediaDevices.getUserMedia({ audio: true, video: false });
 }
 
-// Rider: start a call to the user. Returns the call id.
+// Rider or Customer: start an in-app call. Returns the call id.
 export async function startCall(opts: {
   callerId: string;
   callerName: string;
@@ -86,6 +86,24 @@ export async function startCall(opts: {
     offer: opts.offer,
     createdAt: serverTimestamp(),
   } as CallDoc);
+
+  // Also push an in-app Firestore notification so the customer gets a live
+  // notification banner/chime and keeps a record if they miss the call.
+  if (opts.calleeId) {
+    addDoc(collection(db, "notifications"), {
+      userId: opts.calleeId,
+      title: `Incoming Call · ${opts.callerName || "Dadu Food Rider"}`,
+      message: opts.orderId
+        ? `${opts.callerName || "Rider"} aapko order #${opts.orderId.slice(0, 6)} ke liye app ke andar call kar raha hai.`
+        : `${opts.callerName || "Rider"} aapko app ke andar call kar raha hai.`,
+      type: "incoming_call",
+      callId: ref.id,
+      orderId: opts.orderId || "",
+      createdAt: { seconds: Math.floor(Date.now() / 1000) },
+      read: false,
+    }).catch(() => {});
+  }
+
   return ref.id;
 }
 
@@ -126,22 +144,34 @@ export function listenIceCandidates(
     collection(db, "calls", callId, "candidates"),
     orderBy("createdAt", "asc"),
   );
-  return onSnapshot(q, (snap) => {
-    snap.docChanges().forEach((change) => {
-      if (change.type === "added") {
-        const data = change.doc.data() as RTCIceCandidateInit & { from?: string };
-        onCandidate(data);
-      }
-    });
-  });
+  return onSnapshot(
+    q,
+    (snap) => {
+      snap.docChanges().forEach((change) => {
+        if (change.type === "added") {
+          const data = change.doc.data() as RTCIceCandidateInit & { from?: string };
+          onCandidate(data);
+        }
+      });
+    },
+    (err) => {
+      console.warn("WebRTC ICE candidate listener error:", err?.message || err);
+    },
+  );
 }
 
 // Listen for a call doc's status/offer/answer changes. Returns unsubscribe.
 export function listenCallDoc(callId: string, onChange: (call: CallDoc | null) => void) {
-  return onSnapshot(doc(db, "calls", callId), (snap) => {
-    if (!snap.exists()) return onChange(null);
-    onChange({ id: snap.id, ...(snap.data() as CallDoc) });
-  });
+  return onSnapshot(
+    doc(db, "calls", callId),
+    (snap) => {
+      if (!snap.exists()) return onChange(null);
+      onChange({ id: snap.id, ...(snap.data() as CallDoc) });
+    },
+    (err) => {
+      console.warn("WebRTC call doc listener error:", err?.message || err);
+    },
+  );
 }
 
 // Listen for incoming calls addressed to a user (status "ringing").
@@ -156,14 +186,20 @@ export function listenIncomingCalls(
     where("status", "==", "ringing"),
   );
   const seen = new Set<string>();
-  return onSnapshot(q, (snap) => {
-    snap.docChanges().forEach((change) => {
-      if (change.type === "added" && !seen.has(change.doc.id)) {
-        seen.add(change.doc.id);
-        onIncoming({ id: change.doc.id, ...(change.doc.data() as CallDoc) });
-      }
-    });
-  });
+  return onSnapshot(
+    q,
+    (snap) => {
+      snap.docChanges().forEach((change) => {
+        if (change.type === "added" && !seen.has(change.doc.id)) {
+          seen.add(change.doc.id);
+          onIncoming({ id: change.doc.id, ...(change.doc.data() as CallDoc) });
+        }
+      });
+    },
+    (err) => {
+      console.warn("Incoming call listener error:", err?.message || err);
+    },
+  );
 }
 
 // Clean up a finished call doc + its candidates (best effort).

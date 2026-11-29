@@ -87,7 +87,7 @@ const NO_VOICE_INPUT = "Aap ka phone voice input support nahi karta. Chrome iste
 const NETWORK_PROBLEM = "Internet ka masla lagta hai — dobara koshish karein.";
 const LINE_BUSY = "Maaf kijiye, line abhi masroof hai — thodi der baad dobara koshish karein.";
 const MAX_RECORD_MS = 15000;
-const SILENCE_MS = 500;
+const SILENCE_MS = 380;
 const SILENCE_RMS = 0.02;
 
 function pickVoice(): SpeechSynthesisVoice | null {
@@ -183,6 +183,7 @@ export default function VoiceOrderModal({
   const ttsSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
   const ttsAnalyserRef = useRef<AnalyserNode | null>(null);
   const ttsRafRef = useRef<number | null>(null);
+  const ttsBlobCacheRef = useRef<Map<string, Blob>>(new Map());
   const maxRecTimerRef = useRef<number | null>(null);
   const startListeningRef = useRef<() => void>(() => {});
   const transcribeAndChatRef = useRef<(blob: Blob, turn: number) => void>(() => {});
@@ -570,30 +571,41 @@ export default function VoiceOrderModal({
         if (!done) finish();
       }, 30000);
       try {
-        // Retry once if TTS fails (a single blip must not silence Munchi).
-        let res: Response | null = null;
-        let ttsErr: unknown = null;
-        for (let attempt = 0; attempt < 2; attempt++) {
+        const cacheKey = text.trim();
+        let blob: Blob | undefined = ttsBlobCacheRef.current.get(cacheKey);
+        if (!blob) {
+          // Retry once quickly if TTS blips (must not silence Munchi).
+          let res: Response | null = null;
+          let ttsErr: unknown = null;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            if (!openRef.current || turnRef.current !== turnAtStart) return;
+            if (attempt > 0) await new Promise((r) => setTimeout(r, 250));
+            try {
+              res = await fetch(apiUrl("/api/voice-speak"), {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ text }),
+                signal: AbortSignal.timeout(10000),
+              });
+              if (!res.ok) throw new Error(`voice-speak failed: ${res.status}`);
+              break;
+            } catch (e) {
+              ttsErr = e;
+              res = null;
+            }
+          }
+          if (!res) throw ttsErr ?? new Error("voice-speak failed");
           if (!openRef.current || turnRef.current !== turnAtStart) return;
-          if (attempt > 0) await new Promise((r) => setTimeout(r, 1200));
-          try {
-            res = await fetch(apiUrl("/api/voice-speak"), {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ text }),
-              signal: AbortSignal.timeout(30000),
-            });
-            if (!res.ok) throw new Error(`voice-speak failed: ${res.status}`);
-            break;
-          } catch (e) {
-            ttsErr = e;
-            res = null;
+          blob = await res.blob();
+          if (!blob || blob.size < 100) throw new Error("empty speech audio");
+          if (cacheKey.length <= 220) {
+            if (ttsBlobCacheRef.current.size >= 25) {
+              const oldest = ttsBlobCacheRef.current.keys().next().value;
+              if (oldest) ttsBlobCacheRef.current.delete(oldest);
+            }
+            ttsBlobCacheRef.current.set(cacheKey, blob);
           }
         }
-        if (!res) throw ttsErr ?? new Error("voice-speak failed");
-        if (!openRef.current || turnRef.current !== turnAtStart) return;
-        const blob = await res.blob();
-        if (!blob || blob.size < 100) throw new Error("empty speech audio");
         if (!openRef.current || turnRef.current !== turnAtStart) return;
         const url = URL.createObjectURL(blob);
         const audio = new Audio(url);
@@ -903,7 +915,7 @@ export default function VoiceOrderModal({
               if (openRef.current && statusRef.current !== "done") startListeningRef.current();
             });
           }
-        }, voicePauseMs);
+        }, Math.min(voicePauseMs ?? 80, 100));
       } catch {
         if (!openRef.current || turn !== turnRef.current) return;
         speak(NETWORK_PROBLEM, () => {
@@ -931,14 +943,14 @@ export default function VoiceOrderModal({
         let lastErr: unknown = null;
         for (let attempt = 0; attempt < 3; attempt++) {
           if (!openRef.current || turn !== turnRef.current) return;
-          if (attempt > 0) await new Promise((r) => setTimeout(r, 1500));
+          if (attempt > 0) await new Promise((r) => setTimeout(r, 400));
           try {
             const fd = new FormData();
             fd.append("audio", blob, ext);
             tRes = await fetch(apiUrl("/api/voice-transcribe"), {
               method: "POST",
               body: fd,
-              signal: AbortSignal.timeout(45000),
+              signal: AbortSignal.timeout(15000),
             });
             break;
           } catch (e) {
@@ -1179,10 +1191,24 @@ export default function VoiceOrderModal({
     } catch {
       /* noop */
     }
-    // Fixed greeting in the chosen language (no API call) — then listen
-    // hands-free. Ring for 2 seconds first, then the agent picks up and
-    // speaks first.
+    // Pre-warm greeting TTS while the phone rings so Munchi answers
+    // instantaneously with 0ms wait once the ring finishes.
     const greeting = callLanguageRef.current === "sd" ? GREETING_SD : GREETING_UR;
+    if (!ttsBlobCacheRef.current.has(greeting)) {
+      fetch(apiUrl("/api/voice-speak"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: greeting }),
+        signal: AbortSignal.timeout(9000),
+      })
+        .then((r) => (r.ok ? r.blob() : null))
+        .then((b) => {
+          if (b && b.size >= 100) ttsBlobCacheRef.current.set(greeting, b);
+        })
+        .catch(() => {
+          /* best-effort pre-warm */
+        });
+    }
     const t = setTimeout(() => {
       messagesRef.current = [{ role: "assistant" as const, text: greeting }];
       // The agent answered — he walks in with a big smile and greets the user.
@@ -1191,7 +1217,7 @@ export default function VoiceOrderModal({
       speak(greeting, () => {
         if (openRef.current) startListening();
       });
-    }, 2000);
+    }, 1100);
     return () => {
       clearTimeout(t);
       openRef.current = false;

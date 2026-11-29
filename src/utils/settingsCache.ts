@@ -13,7 +13,7 @@
 // "Refresh All Users" button busts the cache immediately (clearSettingsCache
 // is called from the refresh-signal handler), so an edit he pushes with
 // Refresh reaches everyone at once.
-const SETTINGS_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+const SETTINGS_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours (admin Refresh busts immediately)
 const PREFIX = "dadu_settings_cache:";
 
 export function readSettingsCache<T>(key: string): T | null {
@@ -47,6 +47,7 @@ const SETTINGS_CACHE_KEYS = [
   "ui_config",
   "seo_config",
   "voice_config",
+  "app_version",
 ] as const;
 
 /** Drop all settings cache entries (admin "Refresh All Users" signal). */

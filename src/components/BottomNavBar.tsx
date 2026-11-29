@@ -1,7 +1,8 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { springSnappy } from "../utils/motion";
+import { springBouncy, springSnappy } from "../utils/motion";
 import { Utensils, ShoppingBasket, Search, ShoppingBag, User, ChevronRight } from "lucide-react";
+import { RollingPrice } from "./CartMotionEffects";
 
 interface BottomNavBarProps {
   activeModule: "food" | "grocery";
@@ -38,6 +39,13 @@ export default function BottomNavBar({
 }: BottomNavBarProps) {
   const currentCartCount = activeModule === "grocery" ? groceryCartCount : cartCount;
   const currentCartTotal = activeModule === "grocery" ? groceryCartTotal : cartTotal;
+  const [cartPulse, setCartPulse] = useState(0);
+
+  useEffect(() => {
+    const onLanded = () => setCartPulse((p) => p + 1);
+    window.addEventListener("dadu-cart-landed", onLanded);
+    return () => window.removeEventListener("dadu-cart-landed", onLanded);
+  }, []);
 
   const handleTabClick = (tab: "food" | "grocery" | "search" | "account") => {
     if (tab === "food") {
@@ -85,7 +93,14 @@ export default function BottomNavBar({
     <>
       {/* Foodpanda Sticky Floating View-Cart Bar above Mobile Bottom Nav */}
       {!hideFloatingCart && currentCartCount > 0 && (
-        <div className="fixed bottom-[84px] left-3 right-3 z-40 lg:hidden animate-slide-up">
+        <motion.div
+          data-cart-target="mobile"
+          key={`floating-cart-wrap-${cartPulse}`}
+          initial={cartPulse > 0 ? { scale: 1.045, y: -2 } : { opacity: 0, y: 18 }}
+          animate={{ scale: 1, y: 0, opacity: 1 }}
+          transition={cartPulse > 0 ? springBouncy : springSnappy}
+          className="fixed bottom-[84px] left-3 right-3 z-40 lg:hidden will-change-transform"
+        >
           {activeModule === "grocery" ? (
             <div className="w-full min-h-[48px] btn-pink text-white px-3 py-2 rounded-2xl shadow-lg flex items-center justify-between gap-2">
               <button
@@ -93,14 +108,17 @@ export default function BottomNavBar({
                 onClick={onOpenGroceryCart}
                 className="flex items-center gap-2 min-w-0 cursor-pointer transition-[color,background-color,border-color,transform,opacity] duration-180 active:scale-[0.97] active:brightness-110"
               >
-                <span className="bg-white/20 px-2 py-0.5 rounded-lg text-xs font-black tabular-nums flex items-center gap-1 shrink-0">
+                <span
+                  key={currentCartCount}
+                  className="animate-cart-pop bg-white/20 px-2 py-0.5 rounded-lg text-xs font-black tabular-nums flex items-center gap-1 shrink-0"
+                >
                   <ShoppingBag className="w-3.5 h-3.5" />
                   {currentCartCount}
                 </span>
                 <span className="text-xs font-medium tracking-tight whitespace-nowrap">View Cart</span>
                 {currentCartTotal > 0 && (
                   <span className="font-mono text-xs font-black tabular-nums whitespace-nowrap">
-                    • Rs. {currentCartTotal}
+                    • <RollingPrice value={currentCartTotal} prefix="Rs. " />
                   </span>
                 )}
               </button>
@@ -119,19 +137,22 @@ export default function BottomNavBar({
               className="w-full min-h-[48px] btn-pink text-white px-4 py-2.5 rounded-2xl shadow-lg flex items-center justify-between gap-2 cursor-pointer transition-[color,background-color,border-color,transform,opacity] duration-180 active:scale-[0.97] active:brightness-110 relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-[opacity,transform] after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100"
             >
               <div className="flex items-center gap-2.5">
-                <span className="bg-white/20 px-2 py-0.5 rounded-lg text-xs font-black tabular-nums flex items-center gap-1">
+                <span
+                  key={currentCartCount}
+                  className="animate-cart-pop bg-white/20 px-2 py-0.5 rounded-lg text-xs font-black tabular-nums flex items-center gap-1"
+                >
                   <ShoppingBag className="w-3.5 h-3.5" />
                   {currentCartCount}
                 </span>
                 <span className="text-xs font-medium tracking-tight">View Your Cart</span>
               </div>
               <div className="flex items-center gap-1 font-mono text-xs font-black tabular-nums">
-                {currentCartTotal > 0 && <span>Rs. {currentCartTotal}</span>}
+                {currentCartTotal > 0 && <RollingPrice value={currentCartTotal} prefix="Rs. " />}
                 <ChevronRight className="w-4 h-4" />
               </div>
             </button>
           )}
-        </div>
+        </motion.div>
       )}
 
       {/* Floating pill-dock Bottom Navigation (matches the user's mockup
