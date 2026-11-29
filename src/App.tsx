@@ -118,7 +118,7 @@ const GroceryCartDrawer = React.lazy(() => import("./components/GroceryCartDrawe
 import FoodDetailModal from "./components/FoodDetailModal";
 import DealPopupModal from "./components/DealPopupModal";
 const GroceryModule = React.lazy(() => import("./components/GroceryModule"));
-import DirectoryView, { DIRECTORY_RESTAURANTS } from "./components/DirectoryView";
+import DirectoryView, { DIRECTORY_RESTAURANTS, getDirectoryImageUrl } from "./components/DirectoryView";
 import {
   CategoryIconRow,
   MealsUnder350,
@@ -654,6 +654,7 @@ export default function App() {
     const vendorImageUrl =
       deliverySettings?.restaurantStatuses?.[vendor]?.imageUrl ||
       deliverySettings?.restaurantStatuses?.[vendor]?.bgImageUrl ||
+      getDirectoryImageUrl(vendor) ||
       dishes.find(d => (d.restaurantName || "Dadu Fast Food & Kitchen") === vendor && d.imageUrl)?.imageUrl ||
       getDefaultRestaurantImage(vendor);
     
@@ -6145,6 +6146,7 @@ export default function App() {
           bgImageUrl={
             deliverySettings?.restaurantStatuses?.[selectedRestaurant]?.bgImageUrl ||
             deliverySettings?.restaurantStatuses?.[selectedRestaurant]?.imageUrl ||
+            getDirectoryImageUrl(selectedRestaurant) ||
             restaurantDishes.find(d => d.imageUrl)?.imageUrl ||
             selectedFoodCategory?.bgImageUrl ||
             getDefaultRestaurantImage(selectedRestaurant)
@@ -6788,6 +6790,10 @@ export default function App() {
                   dishCounts={directoryDishCounts}
                   onOpenRestaurant={handleRestaurantClick}
                   isRestaurantClosed={checkIsRestaurantClosed}
+                  openStatusDetail={(name) => {
+                    const s = getShopOpenStatus(name, deliverySettings, checkIsRestaurantClosed(name));
+                    return s.isOpen ? `Open · ${s.detail}` : `Closed · ${s.detail}`;
+                  }}
                   deliveryTimeText={deliveryTimeTextSetting || "20–35 min"}
                   foodDeliveryFee={foodDeliveryFee}
                   isRiderRangeExceeded={isRiderRangeExceeded}
@@ -6907,7 +6913,7 @@ export default function App() {
                         `${deliveryTimeTextSetting || "20–35 min"} delivery`,
                         "Cash on Delivery & Easypaisa",
                         "335 groceries in Dadu",
-                        "144 dishes • 3 restaurants",
+                        `${finalDishes.length} dishes • ${uniqueRestaurants.length} ${uniqueRestaurants.length === 1 ? "restaurant" : "restaurants"}`,
                         "Station Road • College Road • Shahani Paro",
                         "Fresh, hot & fast — Dadu Food",
                       ]}
@@ -6999,6 +7005,7 @@ export default function App() {
                             const vendorImageUrl =
                               deliverySettings?.restaurantStatuses?.[vendor]?.imageUrl ||
                               deliverySettings?.restaurantStatuses?.[vendor]?.bgImageUrl ||
+                              getDirectoryImageUrl(vendor) ||
                               dishes.find(d => (d.restaurantName || "Dadu Fast Food & Kitchen") === vendor && d.imageUrl)?.imageUrl ||
                               getDefaultRestaurantImage(vendor);
                             const vendorIsClosed = checkIsRestaurantClosed(vendor);
@@ -7490,6 +7497,7 @@ export default function App() {
                             const vendorImageUrl =
                               deliverySettings?.restaurantStatuses?.[vendor]?.imageUrl ||
                               deliverySettings?.restaurantStatuses?.[vendor]?.bgImageUrl ||
+                              getDirectoryImageUrl(vendor) ||
                               vendorDishes.find((d) => d.imageUrl)?.imageUrl ||
                               getDefaultRestaurantImage(vendor);
 
@@ -7746,8 +7754,7 @@ export default function App() {
                     </h2>
                     <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                       Dadu Food is Dadu city&apos;s own food delivery in Dadu Sindh. Order biryani, zinger burgers,
-                      pizza, shawarma and karahi from Dadu Fast Food &amp; Kitchen, S M Bilal Hotel and Tasty Bites
-                      Dadu, and get it delivered hot to your door in {deliveryTimeTextSetting || "20–35 minutes"}. When you place an online food order Dadu residents can trust, you pay a flat Rs {foodDeliveryFee} delivery fee and choose Cash on Delivery
+                      pizza, lava pizza, broast, BBQ and rolls from D Pizza Food, and get it delivered hot to your door in {deliveryTimeTextSetting || "20–35 minutes"}. When you place an online food order Dadu residents can trust, you pay a flat Rs {foodDeliveryFee} delivery fee and choose Cash on Delivery
                       or Easypaisa — no hidden charges.
                     </p>
                     <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
@@ -7756,7 +7763,7 @@ export default function App() {
                       morning, and our medicine delivery Dadu service delivers essential medicines with a lower Rs 30
                       medicine-only delivery fee. We deliver across Dadu city, including Shahani Paro, Moro Road,
                       Station Road and College Road, and you can track every order live until it arrives. Food is
-                      served from 12:00 PM to 11:00 PM every day.{" "}
+                      served from 4:00 PM to 2:00 AM every day.{" "}
                       <a
                         href="/grocery"
                         onClick={(e) => {
@@ -7797,8 +7804,8 @@ export default function App() {
                     </p>
                     <div className="grid grid-cols-4 gap-2 rounded-2xl bg-[#FFF0F5] dark:bg-[#2A101B] border border-[#E21B70]/15 px-2 py-3">
                       <AnimatedCounter to={335} label="Groceries" />
-                      <AnimatedCounter to={144} label="Dishes" />
-                      <AnimatedCounter to={3} label="Restaurants" />
+                      <AnimatedCounter to={finalDishes.length} label="Dishes" />
+                      <AnimatedCounter to={uniqueRestaurants.length} label="Restaurants" />
                       <AnimatedCounter to={35} suffix=" min" label="Max delivery" />
                     </div>
                     <div className="flex flex-wrap gap-1.5">
@@ -8039,14 +8046,8 @@ export default function App() {
           <a href="/pharmacy" onClick={(e) => { e.preventDefault(); handleGoToPharmacyHome(); }} className="hover:text-[#D70F64] dark:hover:text-[#FF4D94] cursor-pointer min-h-[24px] inline-flex items-center">
             Medicine Delivery in Dadu
           </a>
-          <a href="/shop/dadu-fast-food-kitchen" onClick={(e) => { e.preventDefault(); handleRestaurantClick("Dadu Fast Food & Kitchen"); }} className="hover:text-[#D70F64] dark:hover:text-[#FF4D94] cursor-pointer min-h-[24px] inline-flex items-center">
-            Dadu Fast Food &amp; Kitchen
-          </a>
-          <a href="/shop/s-m-bilal-hotel" onClick={(e) => { e.preventDefault(); handleRestaurantClick("S M Bilal Hotel"); }} className="hover:text-[#D70F64] dark:hover:text-[#FF4D94] cursor-pointer min-h-[24px] inline-flex items-center">
-            S M Bilal Hotel
-          </a>
-          <a href="/shop/tasty-bites-dadu" onClick={(e) => { e.preventDefault(); handleRestaurantClick("Tasty Bites Dadu"); }} className="hover:text-[#D70F64] dark:hover:text-[#FF4D94] cursor-pointer min-h-[24px] inline-flex items-center">
-            Tasty Bites Dadu
+          <a href="/shop/d-pizza-food" onClick={(e) => { e.preventDefault(); handleRestaurantClick("D Pizza Food"); }} className="hover:text-[#D70F64] dark:hover:text-[#FF4D94] cursor-pointer min-h-[24px] inline-flex items-center">
+            D Pizza Food
           </a>
         </div>
         <div className="pt-4 border-t border-[#E6E6EE] dark:border-[#272733] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
