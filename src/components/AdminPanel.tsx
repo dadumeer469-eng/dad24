@@ -9888,7 +9888,7 @@ export default function AdminPanel({
                                     </span>
                                   </td>
                                   {/* Actions */}
-                                  <td className="py-4 px-5 text-right flex items-center justify-end gap-2">
+                                  <td className="py-4 px-5 text-right flex flex-wrap items-center justify-end gap-2">
                                     <button
                                       type="button"
                                       onClick={() => setInspectingVoucherUser(u)}
