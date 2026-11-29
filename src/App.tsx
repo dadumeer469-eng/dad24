@@ -116,8 +116,17 @@ const MapLocationPickerModal = React.lazy(() => import("./components/MapLocation
 const CartDrawer = React.lazy(() => import("./components/CartDrawer"));
 const GroceryCartDrawer = React.lazy(() => import("./components/GroceryCartDrawer"));
 import FoodDetailModal from "./components/FoodDetailModal";
+import DealPopupModal from "./components/DealPopupModal";
 const GroceryModule = React.lazy(() => import("./components/GroceryModule"));
 import DirectoryView, { DIRECTORY_RESTAURANTS } from "./components/DirectoryView";
+import {
+  CategoryIconRow,
+  MealsUnder350,
+  PromoBannerCarousel,
+  DiscountedDishes,
+  TrendingNow,
+  FilterChipsRow,
+} from "./components/CarrotoHome";
 import OrderSuccessAnimation from "./components/OrderSuccessAnimation";
 const OrderHistoryDrawer = React.lazy(() => import("./components/OrderHistoryDrawer"));
 import OrderChat from "./components/OrderChat";
@@ -167,12 +176,6 @@ import {
   Wrench,
   HeartHandshake,
   UtensilsCrossed,
-  Flame,
-  Zap,
-  Sandwich,
-  Pizza,
-  ChefHat,
-  Coffee,
   Compass,
   MapPin,
   Heart,
@@ -714,6 +717,8 @@ export default function App() {
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isVerificationModalOpen, setIsVerificationModalOpen] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  // Carroto deal popup — once per visit (sessionStorage `dadu_deal_seen`).
+  const [showDealPopup, setShowDealPopup] = useState(false);
   const [isAdminConsoleOpen, setIsAdminConsoleOpen] = useState(() =>
     // /admin opens the admin console directly (same state the in-app
     // Admin buttons set). The console itself still gates on isUserAdmin,
@@ -4847,6 +4852,64 @@ export default function App() {
     return picks.filter((d) => (seen.has(d.id) ? false : (seen.add(d.id), true))).slice(0, 6);
   }, [finalDishes]);
 
+  // --- Featured-deal popup dish (Carroto redesign) ---
+  // REAL Dadu Food dish only, never invented: first available
+  // discounted bestseller from finalDishes, fallback first available
+  // discounted dish, else null (popup never shows). finalDishes already
+  // folds in the admin deal-config discountPrice and marks dishes from
+  // closed restaurants isAvailable=false, so a closed dish can never be
+  // featured. Dishes with sizes/flavors are excluded so "Order Now" is
+  // always a valid one-tap handleAddToCart(dish, 1) (see APP_WIRING.md).
+  const featuredDealPopupDish = React.useMemo(() => {
+    const discounted = finalDishes.filter(
+      (d) =>
+        d.type === "food" &&
+        d.isAvailable !== false &&
+        typeof d.discountPrice === "number" &&
+        d.discountPrice > 0 &&
+        d.discountPrice < d.price &&
+        !(d.sizes?.length || d.flavors?.length),
+    );
+    if (discounted.length === 0) return null;
+    return discounted.find((d) => d.isBestseller) ?? discounted[0];
+  }, [finalDishes]);
+
+  // Dismiss + mark seen for this visit (sessionStorage, not localStorage
+  // — the popup returns on the next visit / new tab session). Mirrors the
+  // existing `dadu_splash_seen` pattern.
+  const handleCloseDealPopup = useCallback(() => {
+    try {
+      sessionStorage.setItem("dadu_deal_seen", "1");
+    } catch {
+      // ignore storage errors (private mode) — popup just shows again
+    }
+    setShowDealPopup(false);
+  }, []);
+
+  // Once per visit, on the food home, shortly after the catalogue loads.
+  // The 2200ms delay lets the ~1.7s opening splash finish first so the
+  // two overlays never stack. Guards: a featured dish must exist, the
+  // flag must be unset, the user must be on the food home (not a
+  // restaurant deep-link), and ordering must be enabled.
+  useEffect(() => {
+    if (
+      !featuredDealPopupDish ||
+      deliverySettings?.orderingEnabled === false ||
+      selectedRestaurant !== "All Restaurants"
+    ) {
+      return;
+    }
+    let seen = false;
+    try {
+      seen = sessionStorage.getItem("dadu_deal_seen") === "1";
+    } catch {
+      // ignore storage errors — treat as unseen
+    }
+    if (seen) return;
+    const timer = window.setTimeout(() => setShowDealPopup(true), 2200);
+    return () => window.clearTimeout(timer);
+  }, [featuredDealPopupDish, deliverySettings?.orderingEnabled, selectedRestaurant]);
+
   // --- Meal Deals (src/data/deals.ts) ---
   // Deals reference dishes by exact menu name; resolve them against the
   // live catalogue here. A deal renders only when EVERY one of its dishes
@@ -5520,12 +5583,12 @@ export default function App() {
           // writes NOTHING for custom OTP; it only saves the local session.
           // OTP verifies the phone, it does not approve anyone for admin.
           const isCustomOtp =
-              customOtpVerified === true ||
+            customOtpVerified === true ||
             (verifiedFirebaseUid || "").startsWith("custom-otp:");
-          
-// Customer Phone OTP verification required before creating any session
+
+          // Customer Phone OTP verification required before creating any session
           if (!verifiedFirebaseUid && !isCustomOtp) {
-          throw new Error("SMS OTP verification is required before signing in.");
+            throw new Error("SMS OTP verification is required before signing in.");
           }
 
           const cleanPhone = sanitizePhone(phone);
@@ -5553,9 +5616,9 @@ export default function App() {
               // does not touch it, no fake UID is stored, and no status is
               // forced. Only the admin unlock clears "locked".
               ...(isCustomOtp
-                    ? {}
-                  : {
-                        // Preserve a locked status (admin approval gate): a locked
+                ? {}
+                : {
+                    // Preserve a locked status (admin approval gate): a locked
                     // user must NOT become verified just by signing in with OTP.
                     // Only the admin unlock (Raza Khan, on the owner's word)
                     // clears "locked".
@@ -5572,21 +5635,21 @@ export default function App() {
               };
             }
             await setDoc(profileRef, patch, { merge: true }).catch(() => {});
-      } else if (isCustomOtp) {
-          // Custom OTP: the modal already created users/{phone} approved
-        // (status "verified", verified: true). This branch only runs if
-        // that doc vanished in between — recreate exactly that approved
-        // shape, never a role. (Name is "" here because onAuthSuccess
-        // carries no name parameter; the user can set it in profile
-        // settings.)
-        await setDoc(profileRef, {
-            uid: cleanPhone,
-          name: "",
-          phone: cleanPhone,
-          status: "verified",
-          verified: true,
-          createdAt: Date.now(),
-        }).catch(() => {});
+          } else if (isCustomOtp) {
+            // Custom OTP: the modal already created users/{phone} approved
+            // (status "verified", verified: true). This branch only runs if
+            // that doc vanished in between — recreate exactly that approved
+            // shape, never a role. (Name is "" here because onAuthSuccess
+            // carries no name parameter; the user can set it in profile
+            // settings.)
+            await setDoc(profileRef, {
+              uid: cleanPhone,
+              name: "",
+              phone: cleanPhone,
+              status: "verified",
+              verified: true,
+              createdAt: Date.now(),
+            }).catch(() => {});
           } else {
             const newProfile: any = {
               uid: cleanPhone,
@@ -5630,6 +5693,23 @@ export default function App() {
               )
             : false
         }
+      />
+
+      {/* Carroto-style featured-deal popup — once per visit (see the
+          featuredDealPopupDish memo). No AnimatePresence wrapper needed
+          here: DealPopupModal owns its own AnimatePresence + portal,
+          exactly like FoodDetailModal. */}
+      <DealPopupModal
+        open={showDealPopup && featuredDealPopupDish !== null}
+        imageUrl={featuredDealPopupDish?.imageUrl ?? ""}
+        title={featuredDealPopupDish?.name ?? ""}
+        description={featuredDealPopupDish?.description ?? ""}
+        onOrder={() => {
+          if (!featuredDealPopupDish) return;
+          handleCloseDealPopup();
+          handleAddToCart(featuredDealPopupDish, 1);
+        }}
+        onClose={handleCloseDealPopup}
       />
 
       {isTrackingModalOpen && activeTrackingOrder && (
@@ -6106,6 +6186,29 @@ export default function App() {
   // panel. OFF = customers browse the whole menu/site but cannot place any
   // order (cart checkout + voice/chat orders blocked); ON = normal.
   const orderingEnabled = deliverySettings?.orderingEnabled !== false;
+
+  // Carroto home rails (src/components/CarrotoHome.tsx) — shared dish props.
+  // Fee/time come from the same sources the catalog already uses:
+  // foodDeliveryFee = delivery_config.foodDeliveryFee (default 70);
+  // deliveryTimeTextSetting = delivery_config.deliveryTimeText (default
+  // "20–35 min" inside the components). The opening-time expression is the
+  // same one the catalog grid uses for each dish card.
+  const carrotoDishRailProps = {
+    dishes: finalDishes,
+    onAddToCart: handleAddToCart,
+    onSelectDetail: setActiveDetailDish,
+    onUpdateCartQuantity: handleUpdateCartQuantity,
+    getQuantityInCart: (dishId: string) =>
+      cartItemByDishId.get(dishId)?.quantity ?? 0,
+    isRestaurantClosed: checkIsRestaurantClosed,
+    openingTimeByRestaurant: (restaurantName?: string) =>
+      deliverySettings?.restaurantStatuses?.[
+        restaurantName || "Dadu Fast Food & Kitchen"
+      ]?.openingTime || deliverySettings?.restaurantStatus?.openingTime,
+    deliveryTimeText: deliveryTimeTextSetting || "20–35 min",
+    foodDeliveryFee,
+    isRiderRangeExceeded,
+  };
 
 
 
@@ -6638,6 +6741,50 @@ export default function App() {
                     </motion.a>
                     </motion.div>
                 </section>
+
+                {/* Carroto-style home rails (src/components/CarrotoHome.tsx):
+                    category icons, Meals Under Rs. 350, promo banner,
+                    discounted dishes, Trending Now — in Carroto screenshot
+                    order. Existing Order Again / marquee / partner strip /
+                    Today's Deals / Meal Deals / catalog below are untouched. */}
+                <CategoryIconRow
+                  foodCategories={normalizedFoodCategories}
+                  dishes={finalDishes}
+                  activeCategory={activeCategory}
+                  onSelectCategory={(cat) => {
+                    setActiveCategory(cat);
+                    document
+                      .getElementById("catalog-section")
+                      ?.scrollIntoView({ behavior: "smooth" });
+                  }}
+                />
+                <MealsUnder350
+                  {...carrotoDishRailProps}
+                  onSeeAll={() => {
+                    setSelectedRestaurant("All Restaurants");
+                    setActiveCategory("All");
+                    setQuickFilter("under_300");
+                    document
+                      .getElementById("catalog-section")
+                      ?.scrollIntoView({ behavior: "smooth" });
+                  }}
+                />
+                <PromoBannerCarousel
+                  dishes={finalDishes}
+                  foodDeliveryFee={foodDeliveryFee}
+                  deliveryTimeText={deliveryTimeTextSetting || "20–35 min"}
+                  onSelectDish={setActiveDetailDish}
+                />
+                <DiscountedDishes {...carrotoDishRailProps} />
+                <TrendingNow
+                  dishes={finalDishes}
+                  dishCounts={directoryDishCounts}
+                  onOpenRestaurant={handleRestaurantClick}
+                  isRestaurantClosed={checkIsRestaurantClosed}
+                  deliveryTimeText={deliveryTimeTextSetting || "20–35 min"}
+                  foodDeliveryFee={foodDeliveryFee}
+                  isRiderRangeExceeded={isRiderRangeExceeded}
+                />
 
                 {/* Thin pink route line — the delivery journey in one line */}
                 <div aria-hidden="true" className="max-w-7xl mx-auto px-3.5 sm:px-4 mt-3">
@@ -7233,46 +7380,21 @@ export default function App() {
                   {/* Left Column: Menu Cards Catalog grid */}
                   <div className="flex-1 space-y-4 min-w-0">
 
-                    {/* 1-Tap Quick Filter Chips Bar (gliding layoutId pill + 44px+ touch targets) */}
-                    <div className="flex items-center gap-2 overflow-x-auto pb-1.5 pt-0.5 scrollbar-none -mx-1 px-1 pr-4 touch-pan-both">
-                      {[
-                        { id: "all", label: "All Kitchens", icon: UtensilsCrossed },
-                        { id: "top_rated", label: "Featured", icon: Flame },
-                        { id: "under_300", label: "Under Rs. 300", icon: Zap },
-                        { id: "fast_food", label: "Burgers & Fast Food", icon: Sandwich },
-                        { id: "desi", label: "Biryani & Karahi", icon: ChefHat },
-                        { id: "pizza", label: "Pizzas & Pasta", icon: Pizza },
-                        { id: "chai_sweets", label: "Chai & Sweets", icon: Coffee },
-                      ].map((chip) => {
-                        const active = quickFilter === chip.id;
-                        return (
-                          <motion.button
-                            key={chip.id}
-                            type="button"
-                            whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
-                            onClick={() => setQuickFilter(chip.id as typeof quickFilter)}
-                            className={`relative inline-flex items-center justify-center gap-1.5 shrink-0 min-h-[44px] px-4 rounded-full text-xs font-semibold tracking-tight transition-colors duration-180 cursor-pointer border ${
-                              active
-                                ? "text-white border-transparent"
-                                : "bg-white dark:bg-[#14141A] text-[#111118] dark:text-[#F5F5F8] border-[#E6E6EE] dark:border-[#272733] hover:border-[#D70F64]/60 hover:text-[#D70F64] dark:hover:text-[#FF4D94]"
-                            }`}
-                          >
-                            {active && (
-                              <motion.span
-                                layoutId="quick-filter-active-pill"
-                                transition={springSnappy}
-                                aria-hidden="true"
-                                className="absolute inset-0 rounded-full bg-[#E21B70] shadow-[0_4px_14px_rgba(226,27,112,0.34)]"
-                              />
-                            )}
-                            <span className="relative z-10 inline-flex items-center gap-1.5">
-                              <chip.icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                              {chip.label}
-                            </span>
-                          </motion.button>
-                        );
-                      })}
-                    </div>
+                    {/* 1-Tap Quick Filter Chips Bar (gliding layoutId pill + 44px+ touch targets).
+                        CLIP FIX (29 Nov 2026): the old scroller used
+                        "-mx-1 px-1 pr-4" — the -mx-1 negative margin pulled
+                        the first chip ("All Kitchens") off-screen ("ll
+                        Kitchens"). FilterChipsRow (src/components/CarrotoHome.tsx)
+                        keeps the same 7 chips, icons, labels and gliding pill,
+                        but the scroller has NO negative margin: the parent
+                        <main> already supplies px-3.5, and an inner w-max flex
+                        with pr-4 supplies the end padding, so the first and
+                        last chips are fully visible at 390px. */}
+                    <FilterChipsRow
+                      quickFilter={quickFilter}
+                      setQuickFilter={setQuickFilter}
+                      prefersReducedMotion={prefersReducedMotion}
+                    />
 
                     <div className="flex items-center justify-between gap-2 flex-wrap border-b border-[#E6E6EE] dark:border-[#272733] pb-2.5">
                       <h2 className="text-base sm:text-lg font-semibold tracking-tight text-[#111118] dark:text-[#F5F5F8]">
