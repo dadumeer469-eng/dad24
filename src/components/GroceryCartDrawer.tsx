@@ -220,6 +220,8 @@ export default function GroceryCartDrawer({
       setAddressError(null);
 
       const updatedData: any = {
+        uid: currentUser.uid,
+        name: nameInput.trim() || currentUser.name || "Dadu Customer",
         address: trimmed,
         savedLocation: {
           area: trimmed.split(",")[0]?.trim() || trimmed,
@@ -232,6 +234,7 @@ export default function GroceryCartDrawer({
       await setDoc(doc(db, "users", currentUser.uid), updatedData, { merge: true });
       setSavedAddresses(saveRecentAddress(currentUser.uid, trimmed, addressLabel));
       setIsEditingAddress(false);
+      setCheckoutError(null);
       setAddressSaveSuccess(true);
       setTimeout(() => setAddressSaveSuccess(false), 3500);
     } catch (err: any) {

@@ -234,6 +234,8 @@ export default function CartDrawer({
       setAddressError(null);
 
       const updatedData: any = {
+        uid: currentUser.uid,
+        name: nameInput.trim() || currentUser.name || "Dadu Customer",
         address: trimmed,
         savedLocation: {
           area: trimmed.split(",")[0]?.trim() || trimmed,
@@ -246,6 +248,7 @@ export default function CartDrawer({
       await setDoc(doc(db, "users", currentUser.uid), updatedData, { merge: true });
       setSavedAddresses(saveRecentAddress(currentUser.uid, trimmed, addressLabel));
       setIsEditingAddress(false);
+      setCheckoutError(null);
       setAddressSaveSuccess(true);
       setTimeout(() => setAddressSaveSuccess(false), 3500);
     } catch (err: any) {
@@ -1101,6 +1104,7 @@ export default function CartDrawer({
                             onChange={(e) => {
                               setAddressInput(e.target.value);
                               if (addressError) setAddressError(null);
+                              if (checkoutError) setCheckoutError(null);
                             }}
                             placeholder="Enter full delivery address (House/Shop #, Street, Area, Dadu)..."
                             rows={3}

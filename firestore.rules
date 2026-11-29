@@ -16,9 +16,10 @@ service cloud.firestore {
       return id is string && id.matches('^[0-9]{10,15}$');
     }
 
-    // Helper: profile owner
+    // Helper: profile / resource owner (supports direct Firebase UID and Google-prefixed g_<uid>)
     function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+      return isAuthenticated() &&
+        (request.auth.uid == userId || ('g_' + request.auth.uid) == userId);
     }
 
     // Helper: check if the authenticated user is an admin
@@ -28,14 +29,18 @@ service cloud.firestore {
          ('email' in request.auth.token && request.auth.token.email == '03277004471@dadu247.com') ||
          ('email' in request.auth.token && request.auth.token.email == 'dadumeer469@gmail.com') ||
          (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'));
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') ||
+         (exists(/databases/$(database)/documents/users/$('g_' + request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$('g_' + request.auth.uid)).data.role == 'admin'));
     }
 
     // Helper: check if the authenticated user is a rider
     function isRider() {
       return isAuthenticated() &&
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'rider');
+        ((exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'rider') ||
+         (exists(/databases/$(database)/documents/users/$('g_' + request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$('g_' + request.auth.uid)).data.role == 'rider'));
     }
 
     // Helper: prevent non-admin privilege escalation or self-unblocking
@@ -52,17 +57,31 @@ service cloud.firestore {
               request.resource.data.isBlacklisted == resource.data.isBlacklisted);
     }
 
+    // Helper: existing user profile owned via UID, g_<uid>, firebaseUid, or verified email
+    function isOwnExistingUserDoc(userId) {
+      return isOwner(userId) ||
+        isPhoneId(userId) ||
+        (isAuthenticated() && (
+          ('firebaseUid' in resource.data && resource.data.firebaseUid == request.auth.uid) ||
+          ('email' in resource.data && 'email' in request.auth.token && resource.data.email == request.auth.token.email)
+        ));
+    }
+
     // Users Collection rules
     match /users/{userId} {
       allow get: if isOwner(userId) || isAdmin() || isPhoneId(userId) ||
-        (isAuthenticated() && resource.data.email == request.auth.token.email);
+        (isAuthenticated() && resource != null && (
+          ('email' in resource.data && 'email' in request.auth.token && resource.data.email == request.auth.token.email) ||
+          ('firebaseUid' in resource.data && resource.data.firebaseUid == request.auth.uid)
+        ));
       allow list: if isAdmin() ||
-        (isAuthenticated() && resource.data.email == request.auth.token.email) ||
+        (isAuthenticated() && 'email' in request.auth.token && resource.data.email == request.auth.token.email) ||
+        (isAuthenticated() && resource.data.firebaseUid == request.auth.uid) ||
         isPhoneId(resource.data.phone);
       allow create: if isAdmin() ||
         ((isOwner(userId) || isPhoneId(userId)) && isSafeCustomerCreate());
       allow update: if isAdmin() ||
-        ((isOwner(userId) || isPhoneId(userId)) && isSafeCustomerUpdate()) ||
+        (isOwnExistingUserDoc(userId) && isSafeCustomerUpdate()) ||
         (isValidId(userId) &&
          request.resource.data.diff(resource.data).affectedKeys()
            .hasOnly(['loyaltyCoins', 'coinsCollected', 'voucherSubsidyCollected', 'totalDiscountSubsidyCollected']));
@@ -95,12 +114,13 @@ service cloud.firestore {
 
       // Riders listen to confirmed/pending dispatch queue and their own assigned orders
       // (both Firebase-Auth riders and phone-ID staff-login riders).
+      // Customers read their own orders (direct UID, g_<uid>, guest, or phone ID).
       allow read: if isAdmin() ||
         resource.data.status == 'confirmed' ||
         (isRider() && resource.data.status == 'pending') ||
-        (isAuthenticated() && resource.data.riderId == request.auth.uid) ||
+        isOwner(resource.data.riderId) ||
         ('riderId' in resource.data && isPhoneId(resource.data.riderId)) ||
-        (isAuthenticated() && resource.data.userId == request.auth.uid) ||
+        isOwner(resource.data.userId) ||
         resource.data.userId == 'guest' ||
         isPhoneId(resource.data.userId);
 
@@ -108,19 +128,17 @@ service cloud.firestore {
         ((resource.data.status == 'confirmed' || resource.data.status == 'pending') &&
          request.resource.data.status == 'accepted' &&
          ('riderId' in request.resource.data) &&
-         (isPhoneId(request.resource.data.riderId) ||
-          (isAuthenticated() && request.resource.data.riderId == request.auth.uid))) ||
-        (isAuthenticated() && resource.data.riderId == request.auth.uid) ||
+         (isPhoneId(request.resource.data.riderId) || isOwner(request.resource.data.riderId))) ||
+        isOwner(resource.data.riderId) ||
         ('riderId' in resource.data && isPhoneId(resource.data.riderId)) ||
         ((resource.data.userId == 'guest' ||
           isPhoneId(resource.data.userId) ||
-          (isAuthenticated() && resource.data.userId == request.auth.uid)) &&
+          isOwner(resource.data.userId)) &&
          request.resource.data.status == resource.data.status);
 
       allow delete: if isAdmin();
 
       // Messages sub-collection for live rider-customer order chat
-      // Note: allow list checks parent orderId only (never wildcard messageId).
       match /messages/{messageId} {
         allow list: if isValidId(orderId);
         allow get, create: if isValidId(orderId) && isValidId(messageId);
@@ -158,10 +176,10 @@ service cloud.firestore {
       allow create: if isAdmin() || isAuthenticated() ||
         ('userId' in request.resource.data && isValidId(request.resource.data.userId));
       allow read: if isAdmin() ||
-        (isAuthenticated() && resource.data.userId == request.auth.uid) ||
+        isOwner(resource.data.userId) ||
         isPhoneId(resource.data.userId);
       allow update, delete: if isAdmin() ||
-        (isAuthenticated() && resource.data.userId == request.auth.uid) ||
+        isOwner(resource.data.userId) ||
         isPhoneId(resource.data.userId);
     }
 
@@ -194,9 +212,9 @@ service cloud.firestore {
       allow read: if isAdmin() ||
         resource.data.status == 'confirmed' ||
         (isRider() && resource.data.status == 'pending') ||
-        (isAuthenticated() && resource.data.riderId == request.auth.uid) ||
+        isOwner(resource.data.riderId) ||
         ('riderId' in resource.data && isPhoneId(resource.data.riderId)) ||
-        (isAuthenticated() && resource.data.userId == request.auth.uid) ||
+        isOwner(resource.data.userId) ||
         resource.data.userId == 'guest' ||
         isPhoneId(resource.data.userId);
 
@@ -204,23 +222,22 @@ service cloud.firestore {
         ((resource.data.status == 'confirmed' || resource.data.status == 'pending') &&
          request.resource.data.status == 'accepted' &&
          ('riderId' in request.resource.data) &&
-         (isPhoneId(request.resource.data.riderId) ||
-          (isAuthenticated() && request.resource.data.riderId == request.auth.uid))) ||
-        (isAuthenticated() && resource.data.riderId == request.auth.uid) ||
+         (isPhoneId(request.resource.data.riderId) || isOwner(request.resource.data.riderId))) ||
+        isOwner(resource.data.riderId) ||
         ('riderId' in resource.data && isPhoneId(resource.data.riderId)) ||
         ((resource.data.userId == 'guest' ||
           isPhoneId(resource.data.userId) ||
-          (isAuthenticated() && resource.data.userId == request.auth.uid)) &&
+          isOwner(resource.data.userId)) &&
          request.resource.data.status == resource.data.status);
 
       allow delete: if isAdmin();
     }
 
     // WebRTC In-App Voice Calls (rider <-> customer signaling)
-    // Note: allow list never references wildcard callId/candidateId so collection queries succeed.
     match /calls/{callId} {
       allow list: if resource.data.status == 'ringing' ||
-        (isAuthenticated() && (resource.data.calleeId == request.auth.uid || resource.data.callerId == request.auth.uid)) ||
+        isOwner(resource.data.calleeId) ||
+        isOwner(resource.data.callerId) ||
         isPhoneId(resource.data.calleeId) ||
         isPhoneId(resource.data.callerId);
       allow get, create, update, delete: if isValidId(callId);
