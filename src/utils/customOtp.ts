@@ -74,7 +74,6 @@ import {
   deleteField,
   doc,
   getDoc,
-  onSnapshot,
   setDoc,
   updateDoc,
 } from "firebase/firestore";
@@ -480,24 +479,28 @@ export async function requestOtpCode(
 }
 
 /**
- * Wait (live listener, not polling — cheaper on the Firestore quota) until
- * the admin panel / cron has written a live code for this phone in the QUEUE
- * doc users/03000000000: entry status "code_ready" or "sent", with a 6-digit
- * code and a future expiresAt. Rejects on timeout, on a locked entry, or on
- * an entry marked expired.
+ * Wait until the admin panel / cron has written a live code for this phone
+ * in the QUEUE doc users/03000000000: entry status "code_ready" or "sent",
+ * with a 6-digit code and a future expiresAt. Rejects on timeout, on a
+ * locked entry, or on an entry marked expired.
+ *
+ * POLLING (getDoc every 2s), NOT onSnapshot — the live listener never fires
+ * on this site (code arrives in Firestore but the modal keeps spinning),
+ * while one-time getDoc reads work fine. Polling picks the code up within
+ * 2 seconds of it being ready — the 2–5s behaviour the owner asked for
+ * (fixed 29 Nov 2026).
  */
 export function waitForCodeSent(
   phone: string,
   timeoutMs: number = OTP_WAIT_FOR_CODE_TIMEOUT_MS
 ): Promise<{ expiresAtMillis: number | null }> {
-  const key = otpRequestKey(phone);
+  const POLL_MS = 2000; // 2s — code is picked up within 2s of being ready
   return new Promise((resolve, reject) => {
     let done = false;
     const finish = (fn: () => void) => {
       if (done) return;
       done = true;
       window.clearTimeout(timer);
-      unsub();
       fn();
     };
     const timer = window.setTimeout(() => {
@@ -511,55 +514,60 @@ export function waitForCodeSent(
       );
     }, timeoutMs);
 
-    const unsub = onSnapshot(
-      queueRef(),
-      (snap) => {
-        if (!snap.exists()) return;
-        const data = snap.data() as {
-          pendingRequests?: Record<string, OtpRequestEntry>;
-        };
-        const entry = data.pendingRequests?.[key];
-        if (!entry || typeof entry !== "object") return;
-        if (entry.status === "locked") {
-          finish(() =>
-            reject(
-              new OtpError(
-                "locked",
-                "5 ghalat koshishain — code lock ho gaya hai. Naya code mangwayen."
+    const checkOnce = async () => {
+      if (done) return;
+      try {
+        const entry = await getOtpRequest(phone);
+        if (done) return;
+        if (entry) {
+          if (entry.status === "locked") {
+            finish(() =>
+              reject(
+                new OtpError(
+                  "locked",
+                  "5 ghalat koshishain — code lock ho gaya hai. Naya code mangwayen."
+                )
               )
-            )
-          );
-          return;
-        }
-        if (entry.status === "expired") {
-          finish(() =>
-            reject(
-              new OtpError(
-                "expired",
-                "Code ki muddat khatam ho gayi hai. Naya code mangwayen."
+            );
+            return;
+          }
+          if (entry.status === "expired") {
+            finish(() =>
+              reject(
+                new OtpError(
+                  "expired",
+                  "Code ki muddat khatam ho gayi hai. Naya code mangwayen."
+                )
               )
-            )
-          );
-          return;
+            );
+            return;
+          }
+          const code = typeof entry.code === "string" ? entry.code.trim() : "";
+          const expiresAtMillis = otpTimeToMillis(entry.expiresAt);
+          const codeLive =
+            isSixDigitCode(code) &&
+            expiresAtMillis != null &&
+            expiresAtMillis > Date.now();
+          if (
+            (entry.status === "code_ready" || entry.status === "sent") &&
+            codeLive
+          ) {
+            finish(() => resolve({ expiresAtMillis }));
+            return;
+          }
         }
-        const code = typeof entry.code === "string" ? entry.code.trim() : "";
-        const expiresAtMillis = otpTimeToMillis(entry.expiresAt);
-        const codeLive =
-          isSixDigitCode(code) &&
-          expiresAtMillis != null &&
-          expiresAtMillis > Date.now();
-        if (
-          (entry.status === "code_ready" || entry.status === "sent") &&
-          codeLive
-        ) {
-          finish(() => resolve({ expiresAtMillis }));
-        }
-      },
-      () => {
-        // Listener errors (offline etc.) are not fatal here — the timeout
-        // above still fires with the actionable message. Stay silent.
+        // No entry yet, or no live code yet — keep polling.
+      } catch {
+        // A single failed read (offline etc.) must not kill the wait —
+        // keep polling until the timeout. Stay silent.
       }
-    );
+      if (!done) {
+        window.setTimeout(() => {
+          void checkOnce();
+        }, POLL_MS);
+      }
+    };
+    void checkOnce();
   });
 }
 
