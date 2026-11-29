@@ -3299,6 +3299,46 @@ export default function AdminPanel({
       },
     });
   };
+  // 29 Nov 2026 — Delete user (combined deploy). The Admin Panel had NO
+  // delete-user button, so old/test accounts could not be removed.
+  // SAFETY: these two must NEVER be deletable from the panel — the admin
+  // account (owner) and the OTP queue doc (03000000000, which holds every
+  // pending login code in its pendingRequests map). Deleting a user
+  // removes ONLY their users/{uid} doc (and their blacklist entry, if
+  // any, so the number can register again) — it does NOT delete orders.
+  const isDeleteProtectedUser = (u: UserProfile): boolean =>
+    u.role === "admin" ||
+    u.phone === "03277004471" ||
+    u.phone === "03000000000" ||
+    u.uid === "03000000000" ||
+    u.uid === "Wf1NfRofZ9dhre1t4WIsas7b6fJ3";
+
+  const handleDeleteUser = (u: UserProfile) => {
+    // Defense in depth: the button is hidden for protected accounts,
+    // but refuse here too in case this is ever called another way.
+    if (isDeleteProtectedUser(u)) {
+      alert("Ye account delete nahi ho sakta — ye admin ya OTP queue hai.");
+      return;
+    }
+    const displayName = u.name || "Dadu User";
+    const displayPhone = u.phone || "no phone";
+    setConfirmDialog({
+      title: "User Delete Karein?",
+      message: `Kya aap ${displayName} (${displayPhone}) ka account hamesha ke liye delete karna chahte hain? Sirf user ka account delete hoga — unke orders delete NAHI honge. Ye kaam wapas nahi ho sakta.`,
+      confirmLabel: "Haan, Delete Karein",
+      onConfirm: async () => {
+        try {
+          await deleteDoc(doc(db, "users", u.uid));
+          // Clear any blacklist entry so the number is free to register
+          // again — a delete is a clean removal, not a block.
+          await deleteDoc(doc(db, "blacklist", u.uid)).catch(() => {});
+          alert(`✅ User ${displayPhone} delete kar diya gaya.`);
+        } catch (err) {
+          alert("User delete nahi hua: " + err);
+        }
+      },
+    });
+  };
 
   const handleDeleteRestaurant = (restaurantName: string) => {
     setConfirmDialog({
@@ -9511,6 +9551,14 @@ export default function AdminPanel({
                                 >
                                   ❌ Block
                                 </button>
+                              {!isDeleteProtectedUser(u) && (
+                              <button
+                                onClick={() => handleDeleteUser(u)}
+                                className="col-span-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 py-2.5 px-3 rounded-2xl font-bold text-[11px] uppercase tracking-wider transition active:scale-95 flex items-center justify-center gap-1"
+                              >
+                                🗑️ Delete User
+                              </button>
+                              )}
 
                               </div>
                             </div>
@@ -9709,6 +9757,16 @@ export default function AdminPanel({
                                 </button>
                               )}
                               
+                              {!isDeleteProtectedUser(u) && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteUser(u)}
+                                  className="flex-1 min-w-[70px] py-2.5 min-h-[44px] rounded-lg text-[10px] font-black uppercase transition-all bg-red-500/10 text-red-400 hover:bg-red-500/15 cursor-pointer text-center"
+                                >
+                                  🗑️ Delete
+                                </button>
+                              )}
+                              
                               {u.status === "blocked" && !isSpecialAdmin && (
                                 <button
                                   type="button"
@@ -9902,6 +9960,15 @@ export default function AdminPanel({
                                         className="px-2.5 py-2 min-h-[36px] rounded text-[10px] font-black uppercase transition-all bg-orange-500/10 text-orange-400 hover:bg-orange-500/15 cursor-pointer"
                                       >
                                         Block
+                                      </button>
+                                    )}
+                                    {!isDeleteProtectedUser(u) && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteUser(u)}
+                                        className="px-2.5 py-2 min-h-[36px] rounded text-[10px] font-black uppercase transition-all bg-red-500/10 text-red-400 hover:bg-red-500/15 cursor-pointer"
+                                      >
+                                        🗑️ Delete
                                       </button>
                                     )}
                                     {u.status === "blocked" && !isSpecialAdmin && (
