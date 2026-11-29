@@ -3,6 +3,7 @@ import OrderReceiptModal, { formatWhatsAppPhone } from "./OrderReceiptModal";
 import MapLocationPickerModal from "./MapLocationPickerModal";
 import AdminVoucherManager from "./AdminVoucherManager";
 import UserVoucherInspectorModal from "./UserVoucherInspectorModal";
+import AdminOtpHub from "./AdminOtpHub";
 import {
   UserProfile,
   Dish,
@@ -9278,9 +9279,12 @@ export default function AdminPanel({
 
           {activeSubTab === "users" && (
             <div className="space-y-6 animate-fade-in text-left">
+              {/* OTP hub — live phone-verification requests (admin-panel hub) */}
+              <AdminOtpHub />
               {/* Header Box */}
               <div className="glass-dark border border-white/10 rounded-3xl p-6 relative overflow-hidden animate-scale-up">
                 <div className="absolute right-0 top-0 w-80 h-80 bg-emerald-500/5 rounded-full blur-[100px] pointer-events-none" />
+                
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
                     <div className="flex items-center gap-2">
