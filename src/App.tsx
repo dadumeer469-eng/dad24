@@ -5432,7 +5432,7 @@ export default function App() {
       <AuthModal
         isOpen={isAuthOpen}
         onClose={() => setIsAuthOpen(false)}
-        onAuthSuccess={async (phone, isStaffMode, password, verifiedFirebaseUid) => {
+        onAuthSuccess={async (phone, isStaffMode, password, verifiedFirebaseUid, customOtpVerified) => {
           const sanitizePhone = (phoneStr: string) => {
             let cleaned = phoneStr.replace(/\D/g, "");
             if (cleaned.startsWith("92")) {
@@ -5511,9 +5511,21 @@ export default function App() {
             return;
           }
 
-          // Customer Phone OTP verification required before creating any session
-          if (!verifiedFirebaseUid) {
-            throw new Error("SMS OTP verification is required before signing in.");
+          // Custom OTP (Firestore-backed, no Firebase Phone Auth): the modal
+          // passes verifiedFirebaseUid = `custom-otp:<phone>` plus
+          // customOtpVerified=true. A `custom-otp:` value is a MARKER, not a
+          // Firebase UID — never store it as firebaseUid. The modal already
+          // created users/{phone} as {name, phone, status: "verified",
+          // verified: true, createdAt} (approved at verify time) — App.tsx
+          // writes NOTHING for custom OTP; it only saves the local session.
+          // OTP verifies the phone, it does not approve anyone for admin.
+          const isCustomOtp =
+              customOtpVerified === true ||
+            (verifiedFirebaseUid || "").startsWith("custom-otp:");
+          
+// Customer Phone OTP verification required before creating any session
+          if (!verifiedFirebaseUid) && !isCustomOtp) {
+          throw new Error("SMS OTP verification is required before signing in.");
           }
 
           const cleanPhone = sanitizePhone(phone);
@@ -5536,12 +5548,20 @@ export default function App() {
             }
 
             const patch: Record<string, any> = {
-              // Preserve a locked status (admin approval gate): a locked
-              // user must NOT become verified just by signing in with OTP.
-              // Only the admin unlock (Raza Khan, on the owner's word)
-              // clears "locked".
-              status: data.status === "locked" ? "locked" : "verified",
-              firebaseUid: verifiedFirebaseUid,
+              // Custom OTP: write NOTHING here — the doc the modal created
+              // is already {status: "verified", verified: true}; a merge
+              // does not touch it, no fake UID is stored, and no status is
+              // forced. Only the admin unlock clears "locked".
+              ...(isCustomOtp
+                    ? {}
+                  : {
+                        // Preserve a locked status (admin approval gate): a locked
+                    // user must NOT become verified just by signing in with OTP.
+                    // Only the admin unlock (Raza Khan, on the owner's word)
+                    // clears "locked".
+                    status: data.status === "locked" ? "locked" : "verified",
+                    firebaseUid: verifiedFirebaseUid,
+                  }),
             };
             if (globalCoords) {
               patch.savedLocation = {
@@ -5552,6 +5572,21 @@ export default function App() {
               };
             }
             await setDoc(profileRef, patch, { merge: true }).catch(() => {});
+      } else if (isCustomOtp) {
+          // Custom OTP: the modal already created users/{phone} approved
+        // (status "verified", verified: true). This branch only runs if
+        // that doc vanished in between — recreate exactly that approved
+        // shape, never a role. (Name is "" here because onAuthSuccess
+        // carries no name parameter; the user can set it in profile
+        // settings.)
+        await setDoc(profileRef, {
+            uid: cleanPhone,
+          name: "",
+          phone: cleanPhone,
+          status: "verified",
+          verified: true,
+          createdAt: Date.now(),
+        }).catch(() => {});
           } else {
             const newProfile: any = {
               uid: cleanPhone,
