@@ -310,6 +310,34 @@ function mergeOwnerFirst<T extends { id: string }>(owner: T[], live: T[]): T[] {
   return [...byId.values()];
 }
 
+// Is this dish closed for ordering right now? True when the dish is marked
+// unavailable (its restaurant is closed / admin-disabled / out of hours in
+// the catalogue) or when its own serving hours say it is outside opening
+// time, checked live against the current time. Used by handleAddToCart and
+// handlePlaceOrderSubmit so a closed restaurant can never be ordered from,
+// no matter which UI path adds the item. (29 Nov 2026 — closed-restaurant
+// ordering bug: cards disable their button, but nothing blocked the add or
+// the checkout, so closed items could still be ordered.)
+function isDishClosedNow(dish: {
+  isAvailable?: boolean;
+  openingTime?: string;
+  closingTime?: string;
+} | null | undefined): boolean {
+  if (!dish) return false;
+  if (dish.isAvailable === false) return true;
+  if (dish.openingTime && dish.closingTime) {
+    const now = new Date();
+    const current = now.getHours() * 60 + now.getMinutes();
+    const [openH, openM] = dish.openingTime.split(":").map(Number);
+    const [closeH, closeM] = dish.closingTime.split(":").map(Number);
+    const open = openH * 60 + openM;
+    const close = closeH * 60 + closeM;
+    if (close < open) return current < open && current > close;
+    return current < open || current >= close;
+  }
+  return false;
+}
+
 export default function App() {
   useMemoryMonitor("App");
   // Reduced motion: every hero / view / loading animation below collapses
@@ -3219,6 +3247,18 @@ export default function App() {
       return;
     }
 
+    // Closed-restaurant guard (29 Nov 2026): a dish from a closed
+    // restaurant must never reach the cart, no matter which UI path calls
+    // this (menu card, popular carousel, search, detail modal, deal). The
+    // cards disable their button, but this is the central safety net.
+    if (isDishClosedNow(dish)) {
+      setToastNotification({
+        title: "Restaurant Band Hai",
+        message: `${dish.restaurantName || "Ye restaurant"} abhi band hai — khulta hai ${dish.openingTime || "baad me"}. Aap menu dekh sakte hain, order khulne par karein.`,
+      });
+      return;
+    }
+
     // Check if mixed cart is allowed
     if (!skipMixedCartCheck && !groceryDeliveryConfig?.allowMixedCart && groceryCartItems.length > 0) {
       // Styled in-app confirm (audit 28 Nov #8) — the raw system popup
@@ -3935,6 +3975,28 @@ export default function App() {
       setToastNotification({ title: "Order Failed", message: "Cart khaali hai — pehle items add karein." });
       return;
     }
+
+    // Closed-restaurant guard (29 Nov 2026): items may have been added
+    // while the restaurant was open and the order placed after closing.
+    // Re-check every cart item live — a closed restaurant's items can
+    // never be ordered, even if they are already in the cart.
+    if (details.orderType === "food") {
+      const closedRestaurants = new Set<string>();
+      for (const item of cartItems) {
+        const dish = dishes.find((d) => d.id === item.baseDishId) || dishes.find((d) => d.id === item.dishId);
+        if (isDishClosedNow(dish) || checkIsRestaurantClosed(item.restaurantName)) {
+          closedRestaurants.add(item.restaurantName || "Restaurant");
+        }
+      }
+      if (closedRestaurants.size > 0) {
+        const names = [...closedRestaurants].join(", ");
+        setToastNotification({
+          title: "Order Failed",
+          message: `${names} abhi band hai — band restaurant ke items order nahi ho sakte. Unhe cart se hata ke dobara try karein.`,
+        });
+        return;
+      }
+    }
     if (details.orderType === "food") {
       if (!details.location?.street || details.location.street.trim().length < 4) {
         setToastNotification({ title: "Order Failed", message: "Sahi street address zaroori hai." });
@@ -4225,7 +4287,7 @@ export default function App() {
       console.error(err);
       alert(handleFirestoreError(err));
     }
-  }, [currentUser, cartItems, deliverySettings, deviceId]);
+  }, [currentUser, cartItems, deliverySettings, deviceId, dishes]);
 
   // ===== Voice Order Assistant (Urdu, local — no API key) =====
   const [isVoiceOrderOpen, setIsVoiceOrderOpen] = useState(false);
@@ -6043,28 +6105,9 @@ export default function App() {
       {/* Offline & Slow-Internet Smart Shield Banner */}
       <NetworkStatusBanner />
 
-      {/* Dynamic Floating Voice Assistant Button (Bottom corner) — opens the AI voice order assistant.
-          Hidden when the admin switches voice ordering off (delivery_config.voiceOrderEnabled).
-          Raised to bottom-40 / right-5 so it clears the grocery grid's 3rd column, the
-          counters, footer-link chevrons and the free-delivery banner corner. */}
-      {voiceOrderEnabled && (
-      <button
-        onClick={() => {
-          // Prime the phone's audio inside this tap (a real gesture) —
-          // otherwise the ring and the voice start silent on mobile.
-          primeAudio();
-          setIsVoiceOrderOpen(true);
-        }}
-        // Moved to the LEFT side (audit 28 Nov #1): on the right it sat on
-        // top of product cards' "+" buttons and ate the tap. The "+" buttons
-        // live on the right of every card, so the FAB belongs on the left.
-        className={`fixed bottom-40 left-5 z-40 bg-[#E21B70] hover:bg-[#C2145E] text-white p-2 rounded-full shadow-lg active:scale-[0.97] transition-[color,background-color,border-color,transform,opacity] duration-180 cursor-pointer flex items-center justify-center border border-white/20 min-h-[44px] min-w-[44px] ${isScrolling ? "opacity-0 pointer-events-none translate-y-3" : "opacity-100"}`}
-        title="Voice Assistant — Urdu mein order karein"
-        aria-label="Voice Assistant"
-      >
-        <Phone className="w-6 h-6 text-white" />
-      </button>
-      )}
+      {/* Floating voice-call button REMOVED 29 Nov 2026 (user: "ai wala chota
+          call wala button hatao"). The VoiceOrderModal below stays in the
+          code but is unreachable without the button. */}
 
       {/* Voice Order Assistant — lazy-loaded on first tap */}
       {isVoiceOrderOpen && (
