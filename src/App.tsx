@@ -5524,7 +5524,7 @@ export default function App() {
             (verifiedFirebaseUid || "").startsWith("custom-otp:");
           
 // Customer Phone OTP verification required before creating any session
-          if (!verifiedFirebaseUid) && !isCustomOtp) {
+          if (!verifiedFirebaseUid && !isCustomOtp) {
           throw new Error("SMS OTP verification is required before signing in.");
           }
 
