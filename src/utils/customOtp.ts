@@ -679,17 +679,34 @@ export async function verifyOtpCode(
   }
 
   // Match — approve + save: create the user doc already approved.
-  const name =
-    (typeof entry.name === "string" && entry.name.trim()) || "Dadu Customer";
-  const approvedFields = {
-    name,
-    phone,
-    status: "verified",
-    verified: true,
-    createdAt: Date.now(),
-  };
+  // 29 Nov 2026 (login data-preserve fix): a REPEAT login must NOT
+  // overwrite the account's original data — keep the original createdAt,
+  // and keep the saved name when the entry carries no new name (never
+  // overwrite a real name with "Dadu Customer"). Other fields (orders,
+  // coins, address) are already preserved by updateDoc. The read stays
+  // inside the try on purpose: if it throws, the login fails safely
+  // instead of falling through to setDoc, which would overwrite a
+  // whole existing doc.
+  const entryName =
+    (typeof entry.name === "string" && entry.name.trim()) || null;
+  let resolvedName = "Dadu Customer";
   try {
     const existing = await getVerifiedUserDoc(phone);
+    const existingName =
+      (existing && typeof existing.name === "string" && existing.name.trim()) ||
+      null;
+    resolvedName = entryName || existingName || "Dadu Customer";
+    const baseFields = {
+      name: resolvedName,
+      phone,
+      status: "verified",
+      verified: true,
+    };
+    // createdAt only on FIRST creation — a repeat login leaves the
+    // original account date untouched.
+    const approvedFields = existing
+      ? baseFields
+      : { ...baseFields, createdAt: Date.now() };
     if (existing) {
       await updateDoc(userRef(phone), approvedFields);
     } else {
@@ -697,10 +714,17 @@ export async function verifyOtpCode(
         await setDoc(userRef(phone), approvedFields);
       } catch (err) {
         // Race: the doc appeared between the read and the create — PATCH
-        // the same fields instead of failing the login.
+        // the same fields instead of failing the login (and still keep
+        // the raced doc's name/createdAt, same as a repeat login).
         const raced = await getVerifiedUserDoc(phone).catch(() => null);
         if (raced) {
-          await updateDoc(userRef(phone), approvedFields);
+          const racedName =
+            (typeof raced.name === "string" && raced.name.trim()) || null;
+          resolvedName = entryName || racedName || "Dadu Customer";
+          await updateDoc(userRef(phone), {
+            ...baseFields,
+            name: resolvedName,
+          });
         } else {
           throw err;
         }
@@ -720,5 +744,5 @@ export async function verifyOtpCode(
     )
     .catch(() => {});
 
-  return { name, phone };
+  return { name: resolvedName, phone };
 }
