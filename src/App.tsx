@@ -326,6 +326,13 @@ const RESTAURANT_DEFAULT_HOURS: Record<string, { open: string; close: string }> 
   "Dadu Fast Food & Kitchen": { open: "09:00", close: "23:59" },
   "S M Bilal Hotel": { open: "18:00", close: "23:00" },
   "S M Bilal hotel": { open: "18:00", close: "23:00" },
+  // 29 Nov 2026 (combined deploy): D Pizza Food is the first new
+  // self-delivery restaurant (4pm–2am, overnight — isWithinHours handles
+  // close < open). The 3 old demo restaurants' entries above are KEPT as a
+  // safety net: their dishes were removed from the bundle, but if any old
+  // dish ever surfaces from a Firestore fallback it must still be blocked
+  // out of hours.
+  "D Pizza Food": { open: "16:00", close: "02:00" },
 };
 const DEFAULT_FOOD_HOURS = { open: "09:00", close: "23:00" };
 
