@@ -130,10 +130,9 @@ function restaurantKey(name?: string): string {
   return (name || "Dadu Fast Food & Kitchen").trim().toLowerCase();
 }
 
-/** Case-insensitive dish-count lookup. Needed because the bundled catalogue
- *  spells the third kitchen "S M Bilal hotel" (lowercase h) while
- *  DIRECTORY_RESTAURANTS spells it "S M Bilal Hotel" — a plain
- *  counts[name] lookup would miss it and show no count. */
+/** Case-insensitive dish-count lookup. Restaurant names are matched
+ *  case-insensitively so a spelling/case difference between the bundled
+ *  catalogue and DIRECTORY_RESTAURANTS never hides a dish count. */
 function dishCountFor(
   counts: Record<string, number> | undefined,
   restaurantName: string,
@@ -845,6 +844,8 @@ export interface TrendingNowProps {
   dishCounts?: Record<string, number>;
   onOpenRestaurant: (restaurantName: string) => void;
   isRestaurantClosed?: (restaurantName?: string) => boolean;
+  /** Live open-status line for a restaurant, e.g. "Closed · Opens 4:00 PM" or "Open · Until 2:00 AM". */
+  openStatusDetail?: (restaurantName: string) => string | undefined;
   deliveryTimeText?: string;
   foodDeliveryFee?: number;
   isRiderRangeExceeded?: boolean;
@@ -855,6 +856,7 @@ export function TrendingNow({
   dishCounts,
   onOpenRestaurant,
   isRestaurantClosed,
+  openStatusDetail,
   deliveryTimeText = DEFAULT_DELIVERY_TIME_TEXT,
   foodDeliveryFee = DEFAULT_FOOD_DELIVERY_FEE,
   isRiderRangeExceeded = false,
@@ -875,7 +877,8 @@ export function TrendingNow({
         {DIRECTORY_RESTAURANTS.map((restaurant) => {
           const closed = isRestaurantClosed?.(restaurant.name) ?? false;
           const count = dishCountFor(dishCounts, restaurant.name);
-          const imageUrl = vendorImages.get(restaurantKey(restaurant.name));
+          const imageUrl =
+            restaurant.imageUrl || vendorImages.get(restaurantKey(restaurant.name));
           return (
             <article
               key={restaurant.slug}
@@ -917,6 +920,12 @@ export function TrendingNow({
                   {restaurant.cuisines.join(", ")}
                   {typeof count === "number" && count > 0 ? ` · ${count} dishes` : ""}
                 </p>
+                {openStatusDetail?.(restaurant.name) && (
+                  <p className="text-xs font-semibold text-[#14141A] dark:text-[#F5F5F8] flex items-center gap-1.5 mt-1">
+                    <Clock className="w-3.5 h-3.5 shrink-0 text-[#E21B70] dark:text-[#FF4D94]" aria-hidden="true" />
+                    {openStatusDetail(restaurant.name)}
+                  </p>
+                )}
                 <p className="text-xs font-semibold text-[#14141A] dark:text-[#F5F5F8] flex items-center gap-1.5 flex-wrap mt-1">
                   <Clock className="w-3.5 h-3.5 shrink-0 text-[#5A5A6B] dark:text-[#A1A1B2]" aria-hidden="true" />
                   {deliveryTimeText}

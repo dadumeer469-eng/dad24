@@ -12,46 +12,28 @@ export interface DirectoryRestaurant {
   cuisines: string[];
   description: string;
   dishKeywords: string[];
+  imageUrl?: string;
 }
 
 export const DIRECTORY_RESTAURANTS: DirectoryRestaurant[] = [
   {
-    name: "Dadu Fast Food & Kitchen",
-    slug: "dadu-fast-food-kitchen",
-    cuisines: ["Fast Food", "Pizza", "Burgers", "Broast"],
+    name: "D Pizza Food",
+    slug: "d-pizza-food",
+    cuisines: ["Pizza", "Broast", "BBQ", "Rolls"],
     description:
-      "Freshly baked pizzas, zinger burgers, crispy broast, and deals across Dadu.",
-    dishKeywords: ["Zinger Burger", "Chicken Biryani", "Pizza", "Crispy Broast"],
-  },
-  {
-    name: "S M Bilal Hotel",
-    slug: "s-m-bilal-hotel",
-    cuisines: ["Desi Food", "BBQ", "Karahi"],
-    description:
-      "Dadu BBQ, mutton karahi, seekh kababs, and fresh tandoori naan.",
-    dishKeywords: [
-      "Mutton Karahi",
-      "Chicken Karahi",
-      "Seekh Kabab",
-      "Tandoori Naan",
-      "BBQ",
-    ],
-  },
-  {
-    name: "Tasty Bites Dadu",
-    slug: "tasty-bites-dadu",
-    cuisines: ["Pizza", "Pasta", "Lasagna", "Sandwich"],
-    description:
-      "Creamy pastas, loaded lasagna, grilled sandwiches, and pizzas in Dadu.",
-    dishKeywords: [
-      "Pizza",
-      "Creamy Pasta",
-      "Loaded Lasagna",
-      "Grilled Sandwich",
-      "Chicken Shawarma",
-    ],
+      "Pizza, lava pizza, broast, BBQ and rolls — Dadu's late-night fast food, open 4 PM to 2 AM.",
+    dishKeywords: ["Lava Pizza", "Pizza", "Broast", "BBQ", "Zinger Burger"],
+    imageUrl: "/images/d-pizza-food-hero.webp",
   },
 ];
+
+/** Professional hero image for a listed restaurant, looked up by name (case-insensitive).
+ *  Used by the restaurant cards in App.tsx so the Trending card and the restaurant-list
+ *  card show the same picture. Returns undefined when the restaurant has no directory image. */
+export function getDirectoryImageUrl(restaurantName: string): string | undefined {
+  const key = restaurantName.trim().toLowerCase();
+  return DIRECTORY_RESTAURANTS.find((r) => r.name.trim().toLowerCase() === key)?.imageUrl;
+}
 
 export interface DirectoryViewProps {
   kind: "restaurants" | "hotels";
@@ -84,28 +66,28 @@ const DirectoryView: React.FC<DirectoryViewProps> = ({
         </h1>
         {isHotels ? (
           <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
-            Looking for hotels in Dadu? S M Bilal Hotel is listed on Dadu Food
-            for BBQ, mutton karahi, seekh kababs and tandoori naan, delivered
-            hot to your door in Dadu city in 20–35 minutes for a flat Rs 50
-            delivery fee. Pay by Cash on Delivery or Easypaisa. Food is served
-            from 12:00 PM to 11:00 PM every day from Station Road, Dadu.
+            Looking for hotels in Dadu? No hotels are listed on Dadu Food yet —
+            more Dadu hotels are joining soon. In the meantime, order food,
+            groceries and medicines for home delivery across Dadu city in
+            20–35 minutes for a flat Rs 70 delivery fee. Pay by Cash on
+            Delivery or Easypaisa. Food is served from 4:00 PM to 2:00 AM
+            every day in Dadu city.
           </p>
         ) : (
           <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
             The best restaurants in Dadu, in one place. Order food online from
-            Dadu Fast Food &amp; Kitchen, S M Bilal Hotel and Tasty Bites Dadu —
-            biryani, zinger burgers, pizza, karahi and BBQ delivered across
-            Dadu city in 20–35 minutes for a flat Rs 50 delivery fee. Dadu mein
-            khana order karein — pay by Cash on Delivery or Easypaisa, and
-            track your order live until it arrives. Food delivery Dadu families
-            trust, served from 12:00 PM to 11:00 PM every day from Station
-            Road, Dadu.
+            D Pizza Food — pizza, lava pizza, broast, BBQ, zinger burgers and
+            rolls delivered across Dadu city in 20–35 minutes for a flat Rs 70
+            delivery fee. Dadu mein khana order karein — pay by Cash on
+            Delivery or Easypaisa, and track your order live until it arrives.
+            Food delivery Dadu families trust, served from 4:00 PM to 2:00 AM
+            every day in Dadu city.
           </p>
         )}
         {isHotels && (
           <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
-            S M Bilal Hotel is the only hotel listed on Dadu Food so far. More
-            hotels in Dadu joining soon —{" "}
+            No hotels are listed on Dadu Food yet. More hotels in Dadu
+            joining soon —{" "}
             <a
               href="/partner-with-us"
               onClick={(e) => {

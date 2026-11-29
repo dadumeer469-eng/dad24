@@ -99,7 +99,7 @@ export const DADU_FOOD_FAQS: FaqItem[] = [
   },
   {
     question: "Which restaurants are on Dadu Food?",
-    answer: "Dadu Food lists local Dadu restaurants including Dadu Fast Food & Kitchen, S M Bilal Hotel, and Tasty Bites Dadu, with more restaurants being added before the grand opening. Each restaurant's full menu, prices, and delivery time are shown on dadufood.store.",
+    answer: "Dadu Food lists local Dadu restaurants including D Pizza Food, with more restaurants being added before the grand opening. Each restaurant's full menu, prices, and delivery time are shown on dadufood.store.",
   },
   {
     question: "Can I order groceries on Dadu Food?",
@@ -135,11 +135,11 @@ export const DADU_FOOD_FAQS: FaqItem[] = [
   },
   {
     question: "Can I order pizza in Dadu on Dadu Food?",
-    answer: "Yes. Dadu Food delivers pizza in Dadu from Dadu Fast Food & Kitchen and Tasty Bites Dadu — freshly baked pizzas, along with zinger burgers, crispy broast, creamy pasta and loaded lasagna. Order pizza online in Dadu on dadufood.store and get it delivered hot in 20 to 35 minutes for Rs 70. Pay by Cash on Delivery or Easypaisa.",
+    answer: "Yes. Dadu Food delivers pizza in Dadu from D Pizza Food — freshly baked pizzas and lava pizza, along with zinger burgers, crispy broast and BBQ tikka. Order pizza online in Dadu on dadufood.store and get it delivered hot in 20 to 35 minutes for Rs 70. Pay by Cash on Delivery or Easypaisa.",
   },
   {
     question: "What food can I order in Dadu on Dadu Food?",
-    answer: "On Dadu Food you can order chicken biryani, zinger burgers, chicken shawarma, chicken karahi, BBQ, seekh kababs, pizza, creamy pasta, lasagna, grilled sandwiches and crispy broast from Dadu Fast Food & Kitchen, S M Bilal Hotel and Tasty Bites Dadu. All food is delivered hot across Dadu city in 20 to 35 minutes for Rs 70.",
+    answer: "On Dadu Food you can order pizza, lava pizza, crispy broast, BBQ tikka, zinger burgers, rolls, pasta and sandwiches from D Pizza Food. All food is delivered hot across Dadu city in 20 to 35 minutes for Rs 70.",
   },
   {
     question: "Does Dadu Food deliver outside Dadu city?",
@@ -440,12 +440,12 @@ export function syncPageSeo(params: {
   } else if (params.pageType === "restaurants") {
     title = "Restaurants in Dadu — Order Food Online | Dadu Food";
     description =
-      "Restaurants in Dadu — order food online from Dadu Fast Food & Kitchen, S M Bilal Hotel & Tasty Bites Dadu. Biryani, pizza, karahi & BBQ in 20–35 min, Rs 70.";
+      "Restaurants in Dadu — order food online from D Pizza Food. Pizza, lava pizza, broast & BBQ in 20–35 min, Rs 70.";
     canonicalPath = "/restaurants";
   } else if (params.pageType === "hotels") {
     title = "Hotels in Dadu — Order Food Online | Dadu Food";
     description =
-      "Hotels in Dadu — S M Bilal Hotel: BBQ, mutton karahi, seekh kababs & tandoori naan delivered in 20–35 min for Rs 70. More Dadu hotels joining soon.";
+      "Hotels in Dadu — no hotels are listed on Dadu Food yet. More Dadu hotels are joining soon. Order food, groceries and medicines for home delivery across Dadu city.";
     canonicalPath = "/hotels";
   } else {
     // Homepage: apply admin override only if it's meaningful Dadu content (not generic placeholder)

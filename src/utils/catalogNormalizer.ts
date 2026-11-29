@@ -719,17 +719,9 @@ export function getShopOpenStatus(
 }
 
 const SHOP_DESCRIPTIONS: Record<string, { oneLineDescription: string; servesCuisine: string[] }> = {
-  "dadu fast food": {
-    oneLineDescription: "Freshly baked pizzas, zinger burgers, crispy broast, and deals across Dadu.",
-    servesCuisine: ["Fast Food", "Pizza", "Burgers", "Broast"],
-  },
-  "s m bilal": {
-    oneLineDescription: "Dadu BBQ, mutton karahi, seekh kababs, and fresh tandoori naan.",
-    servesCuisine: ["Desi Food", "BBQ", "Karahi"],
-  },
-  "tasty bites": {
-    oneLineDescription: "Creamy pastas, loaded lasagna, grilled sandwiches, and pizzas in Dadu.",
-    servesCuisine: ["Pizza", "Pasta", "Lasagna", "Sandwich"],
+  "d pizza food": {
+    oneLineDescription: "Lava pizza, crispy broast, BBQ tikka and zinger burgers in Dadu. Open 4 PM to 2 AM.",
+    servesCuisine: ["Pizza", "Broast", "BBQ", "Rolls"],
   },
 };
 
