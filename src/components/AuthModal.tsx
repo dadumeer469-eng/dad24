@@ -15,6 +15,7 @@ import { useFocusTrap } from "../hooks/useFocusTrap";
 import {
   OTP_MAX_ATTEMPTS,
   OTP_MAX_RESENDS,
+  OTP_TTL_MS,
   formatCountdown,
   getVerifiedUserDoc,
   normalizePhone,
@@ -203,11 +204,56 @@ export default function AuthModal({
     }
 
     const flowId = ++flowIdRef.current;
+    const typedName = userName.trim();
+    const knownName = typedName || storedName;
+
+    // FAST PATH (owner 29 Nov 2026: "click sidha OTP pe jaye, ye loading
+    // na ho"): when the name is already known, jump STRAIGHT to the OTP
+    // code screen on tap — no spinner wait. The code request runs in the
+    // background; the SMS arrives in seconds and the 10-minute countdown
+    // runs from the tap. If the name is blank we keep the old awaited path
+    // below so the name-required error still shows on the details step.
+    if (knownName) {
+      setStoredName(knownName);
+      setCodeExpiresAtMs(Date.now() + OTP_TTL_MS);
+      setAttemptsLeft(OTP_MAX_ATTEMPTS);
+      setResendsUsed(0);
+      setIsLocked(false);
+      setOtpStep("verify");
+      setResendCooldown(60);
+      setInfoMsg("6-digit code SMS par aa raha hai — aate hi yahan likhein.");
+      setLoading(false);
+      setIsWaitingForSms(false);
+      requestOtpCode(cleanPhone, knownName, { isResend: false })
+        .then((result) => {
+          if (flowIdRef.current !== flowId) return;
+          setStoredName(result.storedName);
+          setCodeExpiresAtMs(result.expiresAtMillis);
+          setResendsUsed(result.resendsUsed);
+          setInfoMsg(
+            `6-digit code Dadu Food ke number se SMS par ${cleanPhone} ko bhej diya gaya hai. Code 10 minute ke liye valid hai.`
+          );
+        })
+        .catch((err: any) => {
+          if (flowIdRef.current !== flowId) return;
+          if (err instanceof OtpError && err.code === "send-timeout") {
+            setSendTimedOut(true);
+            setError(err.message);
+          } else if (err instanceof OtpError) {
+            setError(err.message);
+          } else {
+            setError("Server busy hai, thodi der baad dobara try karein.");
+          }
+        });
+      return;
+    }
+
+    // Name blank → old awaited path (validates fast).
     setLoading(true);
     setIsWaitingForSms(true);
     setInfoMsg("Code bheja ja raha hai — Dadu Food ke number se SMS aayega, 1 minute tak lag sakta hai.");
     try {
-      const result = await requestOtpCode(cleanPhone, userName.trim(), {
+      const result = await requestOtpCode(cleanPhone, typedName, {
         isResend: false,
       });
       if (flowIdRef.current !== flowId) return;
@@ -845,6 +891,18 @@ export default function AuthModal({
               >
                 {loading ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <>Verify Karein &amp; Login <ArrowRight className="w-4 h-4" /></>}
               </button>
+
+              {sendTimedOut && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={handleRecheckStatus}
+                  className="w-full min-h-[48px] bg-white dark:bg-[#1D1D26] text-[#E21B70] border border-[#E21B70]/40 font-extrabold text-sm rounded-2xl py-3 px-4 flex items-center justify-center gap-2 shadow-2xs transition-all duration-180 active:scale-[0.97] cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  <span>Status Dobara Check Karein</span>
+                </button>
+              )}
 
               <div className="flex items-center justify-between pt-1 text-xs">
                 <button
