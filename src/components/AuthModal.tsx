@@ -1,11 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { springSmooth } from "../utils/motion";
-import { X, Phone, ArrowRight, UserCog, Key, ShieldCheck, RefreshCw, ArrowLeft, Loader2 } from "lucide-react";
+import { X, Phone, ArrowRight, UserCog, Key, ShieldCheck, RefreshCw, ArrowLeft, Loader2, User, Lock, Timer } from "lucide-react";
 import {
-  RecaptchaVerifier,
-  signInWithPhoneNumber,
-  ConfirmationResult,
   GoogleAuthProvider,
   signInWithPopup,
   signInWithRedirect,
@@ -15,6 +12,17 @@ import { auth } from "../firebase";
 import daduLogo from "../assets/images/dadu_food_logo_new_1782333467889.jpg";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { useFocusTrap } from "../hooks/useFocusTrap";
+import {
+  OTP_MAX_ATTEMPTS,
+  OTP_MAX_RESENDS,
+  formatCountdown,
+  getVerifiedUserDoc,
+  normalizePhone,
+  requestOtpCode,
+  verifyOtpCode,
+  waitForCodeSent,
+  OtpError,
+} from "../utils/customOtp";
 
 export interface GoogleAuthPayload {
   uid: string;
@@ -30,14 +38,19 @@ interface AuthModalProps {
     phoneNumber: string,
     isStaffMode?: boolean,
     password?: string,
-    verifiedFirebaseUid?: string
+    verifiedFirebaseUid?: string,
+    // Custom-OTP path: true when the phone was verified by the Firestore
+    // OTP flow (customOtp.ts) instead of Firebase Phone Auth. App.tsx uses
+    // this (plus the `custom-otp:<phone>` marker in verifiedFirebaseUid) to
+    // skip the Firebase-UID requirement and to NOT store a fake UID or
+    // force a role/status on the new user doc — see INTEGRATION.md.
+    customOtpVerified?: boolean
   ) => Promise<void> | void;
   onGoogleAuthSuccess?: (googleUser: GoogleAuthPayload) => Promise<void> | void;
 }
 
 declare global {
   interface Window {
-    daduRecaptchaVerifier?: RecaptchaVerifier | null;
     google?: any;
   }
 }
@@ -47,25 +60,52 @@ declare global {
 const FIREBASE_GOOGLE_OAUTH_CLIENT_ID =
   "1050097353065-k9ng1neh7le8thf2k6g3lf2jjteu3mcf.apps.googleusercontent.com";
 
+// ── Custom OTP ─────────────────────────────────────────────────────────────
+// Firebase Phone Auth is BROKEN for this project (Identity Platform API
+// cannot be enabled), so phone sign-in now runs on the custom Firestore OTP
+// flow (src/utils/customOtp.ts) — the ADMIN-PANEL HUB model: the site writes
+// the request into the pendingRequests map of the reserved queue doc
+// users/03000000000 (key "p" + phone), the admin panel generates the 6-digit
+// code and the cron sends the SMS from the Dadu Food number, and this modal
+// verifies the typed code by reading the queue entry back. NO users/{phone}
+// doc is written before verification — only after a correct code does the
+// modal create it, already approved (status "verified", no role).
+// Google sign-in below is UNCHANGED — OTP is an additional phone path, not
+// a replacement. OTP verifies the PHONE only: it never assigns a role and
+// never bypasses the admin approval gate.
+
 export default function AuthModal({
   isOpen,
   onClose,
   onAuthSuccess,
   onGoogleAuthSuccess,
 }: AuthModalProps) {
+  const [userName, setUserName] = useState("");
+  const [nameTouched, setNameTouched] = useState(false);
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
   const [otpCode, setOtpCode] = useState("");
-  const [otpStep, setOtpStep] = useState<"phone" | "verify">("phone");
-  const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
+  const [otpStep, setOtpStep] = useState<"details" | "verify">("details");
   const [resendCooldown, setResendCooldown] = useState(0);
   const [error, setError] = useState("");
   const [infoMsg, setInfoMsg] = useState("");
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [isStaffMode, setIsStaffMode] = useState(false);
-  const recaptchaContainerRef = useRef<HTMLDivElement | null>(null);
+  // Custom-OTP state
+  const [isWaitingForSms, setIsWaitingForSms] = useState(false);
+  const [sendTimedOut, setSendTimedOut] = useState(false);
+  const [codeExpiresAtMs, setCodeExpiresAtMs] = useState<number | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [attemptsLeft, setAttemptsLeft] = useState(OTP_MAX_ATTEMPTS);
+  const [resendsUsed, setResendsUsed] = useState(0);
+  const [isLocked, setIsLocked] = useState(false);
+  const [storedName, setStoredName] = useState("");
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  // Guards async OTP continuations so a closed modal (or a newer request)
+  // never writes state or fires onAuthSuccess afterwards.
+  const flowIdRef = useRef(0);
+  const lastPrefillPhoneRef = useRef("");
 
   // Focus trap + ESC to close (a11y fix 27 Nov 2026). Must sit above the
   // `if (!isOpen) return null` below so the hook order never changes.
@@ -77,115 +117,198 @@ export default function AuthModal({
     return () => clearTimeout(t);
   }, [resendCooldown]);
 
+  // Live expiry countdown while a code is active.
+  useEffect(() => {
+    if (!codeExpiresAtMs) {
+      setSecondsLeft(0);
+      return;
+    }
+    const tick = () =>
+      setSecondsLeft(Math.max(0, Math.ceil((codeExpiresAtMs - Date.now()) / 1000)));
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [codeExpiresAtMs]);
+
   useEffect(() => {
     if (!isOpen) {
-      setOtpStep("phone");
+      flowIdRef.current += 1;
+      lastPrefillPhoneRef.current = "";
+      setOtpStep("details");
       setOtpCode("");
-      setConfirmationResult(null);
       setError("");
       setInfoMsg("");
       setGoogleLoading(false);
-      if (window.daduRecaptchaVerifier) {
-        try {
-          window.daduRecaptchaVerifier.clear();
-        } catch {
-          // ignore
-        }
-        window.daduRecaptchaVerifier = null;
-      }
+      setIsWaitingForSms(false);
+      setSendTimedOut(false);
+      setCodeExpiresAtMs(null);
+      setSecondsLeft(0);
+      setAttemptsLeft(OTP_MAX_ATTEMPTS);
+      setResendsUsed(0);
+      setIsLocked(false);
+      setStoredName("");
+      setNameTouched(false);
     }
   }, [isOpen]);
 
   if (!isOpen) return null;
 
-  const formatPakistanE164 = (localPhone: string): string => {
-    const digits = localPhone.replace(/\D/g, "");
-    if (digits.startsWith("92") && digits.length === 12) return `+${digits}`;
-    if (digits.startsWith("0") && digits.length === 11) return `+92${digits.slice(1)}`;
-    return `+92${digits}`;
+  const resetOtpStateForStaffToggle = () => {
+    flowIdRef.current += 1;
+    setOtpStep("details");
+    setOtpCode("");
+    setUserName("");
+    setNameTouched(false);
+    setPhoneNumber("");
+    setPassword("");
+    setError("");
+    setInfoMsg("");
+    setIsWaitingForSms(false);
+    setSendTimedOut(false);
+    setCodeExpiresAtMs(null);
+    setSecondsLeft(0);
+    setAttemptsLeft(OTP_MAX_ATTEMPTS);
+    setResendsUsed(0);
+    setIsLocked(false);
+    setStoredName("");
   };
 
-  const initRecaptcha = (): RecaptchaVerifier => {
-    if (window.daduRecaptchaVerifier) {
-      try {
-        window.daduRecaptchaVerifier.clear();
-      } catch {
-        // ignore
-      }
-      window.daduRecaptchaVerifier = null;
-    }
-    if (recaptchaContainerRef.current) {
-      recaptchaContainerRef.current.innerHTML = "";
-    }
-    const verifier = new RecaptchaVerifier(auth, "dadu-recaptcha-container", {
-      size: "invisible",
-    });
-    window.daduRecaptchaVerifier = verifier;
-    return verifier;
+  /** Returning user? Prefill the stored name once the phone is complete
+   *  (one silent read of users/{phone}, best-effort — a failure just leaves
+   *  the field blank). No doc is created by this read. */
+  const maybePrefillName = (digits: string) => {
+    if (digits.length !== 11 || nameTouched) return;
+    if (lastPrefillPhoneRef.current === digits) return;
+    lastPrefillPhoneRef.current = digits;
+    getVerifiedUserDoc(digits)
+      .then((d) => {
+        if (d && typeof d.name === "string" && d.name.trim()) {
+          setUserName(d.name.trim());
+          setStoredName(d.name.trim());
+        }
+      })
+      .catch(() => {});
   };
 
   const handleSendOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setError("");
     setInfoMsg("");
+    setSendTimedOut(false);
 
-    const cleanPhone = phoneNumber.trim();
-    if (!/^03\d{9}$/.test(cleanPhone)) {
-      setError("Please enter a valid 11-digit Pakistani mobile number starting with 03.");
+    const cleanPhone = normalizePhone(phoneNumber);
+    if (!cleanPhone) {
+      setError("Sahi 11-digit Pakistani mobile number likhein jo 03 se shuru ho (masalan 03XX-XXXXXXX).");
       return;
     }
 
+    const flowId = ++flowIdRef.current;
     setLoading(true);
+    setIsWaitingForSms(true);
+    setInfoMsg("Code bheja ja raha hai — Dadu Food ke number se SMS aayega, 1 minute tak lag sakta hai.");
     try {
-      const verifier = initRecaptcha();
-      const e164 = formatPakistanE164(cleanPhone);
-      const confirmation = await signInWithPhoneNumber(auth, e164, verifier);
-      setConfirmationResult(confirmation);
+      const result = await requestOtpCode(cleanPhone, userName.trim(), {
+        isResend: false,
+      });
+      if (flowIdRef.current !== flowId) return;
+      setStoredName(result.storedName);
+      setCodeExpiresAtMs(result.expiresAtMillis);
+      setAttemptsLeft(OTP_MAX_ATTEMPTS);
+      setResendsUsed(result.resendsUsed);
+      setIsLocked(false);
       setOtpStep("verify");
       setResendCooldown(60);
-      setInfoMsg(`6-digit SMS verification code sent to ${cleanPhone}.`);
+      setInfoMsg(
+        `6-digit code Dadu Food ke number se SMS par ${cleanPhone} ko bhej diya gaya hai. Code 10 minute ke liye valid hai.`
+      );
     } catch (err: any) {
-      if (window.daduRecaptchaVerifier) {
-        try {
-          window.daduRecaptchaVerifier.clear();
-        } catch {
-          // ignore
-        }
-        window.daduRecaptchaVerifier = null;
-      }
-      const code = err?.code || "";
-      // Show the real Firebase error code in the message so the exact cause
-      // is visible on the phone (no laptop/DevTools needed to diagnose).
-      const codeSuffix = code ? ` (Code: ${code})` : "";
-      if (code === "auth/operation-not-allowed") {
-        setError(
-          `Phone sign-in is not enabled on the server.${codeSuffix}`
-        );
-      } else if (code === "auth/unauthorized-domain") {
-        setError(
-          `This website is not allowed for sign-in.${codeSuffix}`
-        );
-      } else if (code === "auth/too-many-requests") {
-        setError("Too many OTP attempts. Please wait a few minutes and try again.");
-      } else if (code === "auth/invalid-phone-number") {
-        setError("Invalid phone number format. Use 03XXXXXXXXX.");
-      } else if (code === "auth/captcha-check-failed") {
-        setError("reCAPTCHA verification failed. Please tap Send OTP again.");
-      } else if (code === "auth/billing-not-enabled" || code === "auth/quota-exceeded") {
-        setError(
-          "Daily SMS limit reached. Please try again tomorrow."
-        );
-      } else if (code === "resource-exhausted" || /quota/i.test(err?.message || "")) {
-        setError(
-          "Dadu Food's daily limit is reached. Please try again after 1:00 PM tomorrow."
-        );
-      } else if (code === "auth/network-request-failed") {
-        setError("Network error while sending SMS OTP. Please check your connection and try again.");
+      if (flowIdRef.current !== flowId) return;
+      if (err instanceof OtpError && err.code === "send-timeout") {
+        // Request is queued and the admin panel / cron may still send — let the user
+        // re-check status without spending a resend.
+        setSendTimedOut(true);
+        setError(err.message);
+      } else if (err instanceof OtpError) {
+        setError(err.message);
       } else {
-        setError(`Server is busy right now, please try again later.${codeSuffix}`);
+        setError("Server busy hai, thodi der baad dobara try karein.");
       }
     } finally {
+      if (flowIdRef.current === flowId) {
+        setLoading(false);
+        setIsWaitingForSms(false);
+      }
+    }
+  };
+
+  /** After a send timeout, re-check whether the admin panel / cron has
+   *  written the code yet — costs no resend and no new request. */
+  const handleRecheckStatus = async () => {
+    const cleanPhone = normalizePhone(phoneNumber);
+    if (!cleanPhone) return;
+    setError("");
+    setInfoMsg("Code ka status check ho raha hai...");
+    setLoading(true);
+    try {
+      const { expiresAtMillis } = await waitForCodeSent(cleanPhone);
+      setSendTimedOut(false);
+      setCodeExpiresAtMs(expiresAtMillis);
+      setAttemptsLeft(OTP_MAX_ATTEMPTS);
+      setIsLocked(false);
+      setOtpStep("verify");
+      setResendCooldown(60);
+      setInfoMsg(
+        `6-digit code Dadu Food ke number se SMS par ${cleanPhone} ko bhej diya gaya hai. Code 10 minute ke liye valid hai.`
+      );
+    } catch (err: any) {
+      setError(
+        err instanceof OtpError
+          ? err.message
+          : "Code abhi tak nahi aaya. Thoda wait karke dobara check karein."
+      );
+    } finally {
       setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (resendCooldown > 0 || loading) return;
+    if (resendsUsed >= OTP_MAX_RESENDS) {
+      setError("Code 3 dafa bhej diya gaya hai. Number check karke dobara try karein ya thodi der baad dobara koshish karein.");
+      return;
+    }
+    const cleanPhone = normalizePhone(phoneNumber);
+    if (!cleanPhone) return;
+    setError("");
+    setInfoMsg("Naya code bheja ja raha hai...");
+    const flowId = ++flowIdRef.current;
+    setLoading(true);
+    try {
+      const result = await requestOtpCode(cleanPhone, storedName || userName.trim(), {
+        isResend: true,
+      });
+      if (flowIdRef.current !== flowId) return;
+      setCodeExpiresAtMs(result.expiresAtMillis);
+      setAttemptsLeft(OTP_MAX_ATTEMPTS);
+      setResendsUsed(result.resendsUsed);
+      setIsLocked(false);
+      setOtpCode("");
+      setResendCooldown(60);
+      setInfoMsg(
+        `Naya 6-digit code Dadu Food ke number se SMS par ${cleanPhone} ko bhej diya gaya hai.`
+      );
+    } catch (err: any) {
+      if (flowIdRef.current !== flowId) return;
+      if (err instanceof OtpError && err.code === "send-timeout") {
+        setSendTimedOut(true);
+        setError(err.message);
+      } else if (err instanceof OtpError) {
+        setError(err.message);
+      } else {
+        setError("Server busy hai, thodi der baad dobara try karein.");
+      }
+    } finally {
+      if (flowIdRef.current === flowId) setLoading(false);
     }
   };
 
@@ -195,30 +318,41 @@ export default function AuthModal({
 
     const cleanCode = otpCode.replace(/\D/g, "").trim();
     if (cleanCode.length !== 6) {
-      setError("Please enter the 6-digit OTP sent via SMS.");
+      setError("6-digit code poora likhein jo SMS par aaya hai.");
       return;
     }
-    if (!confirmationResult) {
-      setError("OTP session expired. Please request a new code.");
-      setOtpStep("phone");
+    const cleanPhone = normalizePhone(phoneNumber);
+    if (!cleanPhone) {
+      setError("Number ghalat hai. Dobara check karein.");
+      setOtpStep("details");
       return;
     }
 
     setLoading(true);
     try {
-      const credential = await confirmationResult.confirm(cleanCode);
-      const cleanPhone = phoneNumber.trim();
-      await onAuthSuccess(cleanPhone, false, undefined, credential.user.uid);
+      const verified = await verifyOtpCode(cleanPhone, cleanCode);
+      // Hand the verified phone to App.tsx, which saves the local session
+      // EXACTLY like the Google flow does (dadu_user_phone + cached
+      // profile + storage event — see handleGoogleUser / initializeUser).
+      // `custom-otp:<phone>` is a marker, not a Firebase UID: App.tsx must
+      // NOT store it as firebaseUid (see the recommended patch in
+      // INTEGRATION.md). It is passed so the flow ALSO works end-to-end if
+      // that patch has not landed yet (the old handler only checks that a
+      // UID-ish value is present).
+      await onAuthSuccess(cleanPhone, false, undefined, `custom-otp:${cleanPhone}`, true);
+      setInfoMsg(`Number verify ho gaya! Khush amdeed, ${verified.name}.`);
     } catch (err: any) {
-      const code = err?.code || "";
-      if (code === "auth/invalid-verification-code") {
-        setError("Incorrect 6-digit OTP code. Please check your SMS and try again.");
-      } else if (code === "auth/code-expired") {
-        setError("This OTP code has expired. Tap Resend OTP to receive a new one.");
-      } else if (code === "resource-exhausted" || /quota/i.test(err?.message || "")) {
-        setError("Dadu Food's daily limit is reached. Please try again after 1:00 PM tomorrow.");
+      if (err instanceof OtpError) {
+        if (err.code === "wrong-code" && typeof err.attemptsLeft === "number") {
+          setAttemptsLeft(err.attemptsLeft);
+        }
+        if (err.code === "locked") {
+          setIsLocked(true);
+          setAttemptsLeft(0);
+        }
+        setError(err.message);
       } else {
-        setError("Server is busy right now, please try again later.");
+        setError("Server busy hai, thodi der baad dobara try karein.");
       }
     } finally {
       setLoading(false);
@@ -446,12 +580,7 @@ export default function AuthModal({
           type="button"
           onClick={() => {
             setIsStaffMode(!isStaffMode);
-            setOtpStep("phone");
-            setOtpCode("");
-            setPhoneNumber("");
-            setPassword("");
-            setError("");
-            setInfoMsg("");
+            resetOtpStateForStaffToggle();
           }}
           className="absolute top-4 left-4 min-h-[48px] min-w-[48px] flex items-center justify-center bg-black/20 hover:bg-black/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 text-white rounded-full z-10 transition-all duration-180 active:scale-[0.97] active:brightness-110 cursor-pointer"
           title={isStaffMode ? "Back to Customer Sign-In" : "Staff / Admin Login"}
@@ -485,8 +614,8 @@ export default function AuthModal({
             {isStaffMode
               ? "Authorized Dadu Food staff & riders only"
               : otpStep === "verify"
-              ? "Enter the 6-digit code sent via SMS"
-              : "Sign in with Phone OTP or Continue with Google"}
+              ? "Dadu Food ke number se SMS par 6-digit code bheja gaya hai"
+              : "Phone OTP ya Google se sign in karein"}
           </p>
         </div>
 
@@ -543,9 +672,24 @@ export default function AuthModal({
                 {loading ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <>Verify &amp; Login <ArrowRight className="w-4 h-4" /></>}
               </button>
             </form>
-          ) : otpStep === "phone" ? (
+          ) : otpStep === "details" ? (
             <div className="space-y-4">
               <form onSubmit={handleSendOtp} className="space-y-3.5">
+                <div className="relative">
+                  <User className="absolute left-4 top-3.5 w-5 h-5 text-zinc-400" />
+                  <input
+                    type="text"
+                    placeholder="Apna naam likhein"
+                    aria-label="Your name"
+                    autoComplete="name"
+                    value={userName}
+                    onChange={(e) => {
+                      setNameTouched(true);
+                      setUserName(e.target.value);
+                    }}
+                    className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-zinc-300 dark:border-zinc-700 outline-none focus:border-[#E21B70] focus:ring-2 focus:ring-[#E21B70]/20 transition-all duration-300 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-bold text-sm"
+                  />
+                </div>
                 <div className="relative">
                   <Phone className="absolute left-4 top-3.5 w-5 h-5 text-zinc-400" />
                   <input
@@ -564,27 +708,41 @@ export default function AuthModal({
                       if (val.startsWith("92") && val.length >= 12) {
                         val = "0" + val.slice(2);
                       }
-                      setPhoneNumber(val.slice(0, 11));
+                      const next = val.slice(0, 11);
+                      setPhoneNumber(next);
+                      maybePrefillName(next);
                     }}
                     className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-zinc-300 dark:border-zinc-700 outline-none focus:border-[#E21B70] focus:ring-2 focus:ring-[#E21B70]/20 transition-all duration-300 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-bold text-lg tracking-wide"
                   />
                 </div>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400 text-center">
-                  We&apos;ll send a 6-digit SMS code via Firebase Phone Auth to verify your number.
+                  Dadu Food ke number se aap ko SMS par 6-digit code aayega. Code 10 minute ke liye valid hoga.
                 </p>
                 <button
                   type="submit"
                   disabled={loading || googleLoading || phoneNumber.length < 11}
                   className="w-full min-h-[48px] bg-[#E21B70] hover:bg-[#C2145E] text-white font-black tracking-wide shadow-md transition-all duration-180 active:scale-[0.97] active:brightness-110 flex items-center justify-center gap-2 py-3.5 rounded-2xl text-sm uppercase disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100"
                 >
-                  {loading ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <>Send SMS OTP <ArrowRight className="w-4 h-4" /></>}
+                  {loading ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <>SMS Code Bhejein <ArrowRight className="w-4 h-4" /></>}
                 </button>
               </form>
+
+              {sendTimedOut && (
+                <button
+                  type="button"
+                  disabled={loading || googleLoading}
+                  onClick={handleRecheckStatus}
+                  className="w-full min-h-[48px] bg-white dark:bg-[#1D1D26] text-[#E21B70] border border-[#E21B70]/40 font-extrabold text-sm rounded-2xl py-3 px-4 flex items-center justify-center gap-2 shadow-2xs transition-all duration-180 active:scale-[0.97] cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  <span>Status Dobara Check Karein</span>
+                </button>
+              )}
 
               <div className="relative flex items-center justify-center py-0.5">
                 <div className="w-full border-t border-zinc-200 dark:border-zinc-800" />
                 <span className="px-3 bg-white dark:bg-[#14141A] text-[11px] font-bold text-zinc-400 uppercase tracking-wider shrink-0">
-                  or
+                  ya
                 </span>
                 <div className="w-full border-t border-zinc-200 dark:border-zinc-800" />
               </div>
@@ -627,7 +785,7 @@ export default function AuthModal({
               <div className="flex flex-col items-center gap-2.5">
                 <span className="inline-flex items-center gap-2 text-sm font-bold text-zinc-700 dark:text-zinc-200">
                   <ShieldCheck className="w-5 h-5 text-[#E21B70]" />
-                  Enter 6-digit OTP
+                  6-digit code likhein
                 </span>
                 <InputOTP
                   maxLength={6}
@@ -648,44 +806,80 @@ export default function AuthModal({
                     ))}
                   </InputOTPGroup>
                 </InputOTP>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Sent via SMS to your phone</p>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 text-center">
+                  Dadu Food ke number se SMS par {phoneNumber} ko code bheja gaya hai
+                  {storedName ? ` (${storedName})` : ""}
+                </p>
+                {codeExpiresAtMs != null && secondsLeft > 0 && !isLocked && (
+                  <p className={`inline-flex items-center gap-1 text-[11px] font-bold ${secondsLeft <= 60 ? "text-red-600 dark:text-red-400" : "text-zinc-500 dark:text-zinc-400"}`}>
+                    <Timer className="w-3.5 h-3.5" />
+                    Code {formatCountdown(secondsLeft * 1000)} mein khatam hoga
+                  </p>
+                )}
+                {codeExpiresAtMs != null && secondsLeft <= 0 && !isLocked && (
+                  <p className="text-[11px] font-bold text-red-600 dark:text-red-400">
+                    Code ki muddat khatam ho gayi — naya code mangwayen.
+                  </p>
+                )}
+                {attemptsLeft < OTP_MAX_ATTEMPTS && !isLocked && (
+                  <p className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                    Ghalat code — {attemptsLeft} koshish baqi hain
+                  </p>
+                )}
               </div>
+
+              {isLocked && (
+                <div role="alert" className="bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-xs p-3 rounded-xl font-semibold text-center leading-relaxed flex flex-col items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Lock className="w-4 h-4 shrink-0" />
+                    5 ghalat koshishain — code lock ho gaya hai.
+                  </span>
+                  <span>Naya code mangwayen (ye aap ki resend limit mein se aik istemal hoga).</span>
+                </div>
+              )}
 
               <button
                 type="submit"
-                disabled={loading || otpCode.length < 6}
+                disabled={loading || otpCode.length < 6 || isLocked}
                 className="w-full min-h-[48px] bg-[#E21B70] hover:bg-[#C2145E] text-white font-black tracking-wide shadow-md transition-all duration-180 active:scale-[0.97] active:brightness-110 flex items-center justify-center gap-2 py-3.5 rounded-2xl text-sm uppercase disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100"
               >
-                {loading ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <>Verify OTP &amp; Continue <ArrowRight className="w-4 h-4" /></>}
+                {loading ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <>Verify Karein &amp; Login <ArrowRight className="w-4 h-4" /></>}
               </button>
 
               <div className="flex items-center justify-between pt-1 text-xs">
                 <button
                   type="button"
                   onClick={() => {
-                    setOtpStep("phone");
+                    flowIdRef.current += 1;
+                    setOtpStep("details");
                     setOtpCode("");
                     setError("");
+                    setInfoMsg("");
+                    setIsLocked(false);
+                    setCodeExpiresAtMs(null);
                   }}
                   className="inline-flex items-center gap-1 min-h-[44px] px-2 py-1 font-bold text-zinc-600 dark:text-zinc-300 hover:text-[#E21B70] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E21B70]/50 rounded-lg transition-transform duration-180 active:scale-[0.97] cursor-pointer"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" /> Change Number
+                  <ArrowLeft className="w-3.5 h-3.5" /> Number Badlein
                 </button>
                 <button
                   type="button"
-                  disabled={resendCooldown > 0 || loading}
-                  onClick={() => handleSendOtp()}
+                  disabled={resendCooldown > 0 || loading || resendsUsed >= OTP_MAX_RESENDS}
+                  onClick={handleResendOtp}
                   className="inline-flex items-center gap-1 min-h-[44px] px-2 py-1 font-bold text-[#E21B70] disabled:text-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E21B70]/50 rounded-lg transition-transform duration-180 active:scale-[0.97] cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend OTP"}
+                  {resendCooldown > 0
+                    ? `Dobara ${resendCooldown}s mein`
+                    : resendsUsed >= OTP_MAX_RESENDS
+                    ? "Resend Limit Khatam"
+                    : isLocked
+                    ? "Naya Code Mangwayen"
+                    : "Dobara Code Bhejein"}
                 </button>
               </div>
             </form>
           )}
-
-          {/* Invisible Firebase reCAPTCHA container */}
-          <div id="dadu-recaptcha-container" ref={recaptchaContainerRef} />
         </div>
       </motion.div>
     </div>
