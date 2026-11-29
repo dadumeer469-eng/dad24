@@ -180,20 +180,14 @@ export default function FoodpandaRestaurantPage({
   // (see SHOP_DESCRIPTIONS in catalogNormalizer.ts).
   const shopIntro = (() => {
     const n = restaurantName.toLowerCase();
-    if (n.includes("bilal"))
-      return "S M Bilal Hotel is the place for chicken karahi Dadu and BBQ Dadu — mutton karahi, seekh kababs and fresh tandoori naan, delivered hot across Dadu city in 20–35 minutes. Delivery is Rs 50 and you can pay by Cash on Delivery or Easypaisa.";
-    if (n.includes("tasty"))
-      return "Tasty Bites Dadu serves pizza in Dadu — creamy pastas, loaded lasagna, grilled sandwiches and fresh pizzas — along with chicken shawarma Dadu orders. Everything is delivered hot in 20–35 minutes for Rs 50, with Cash on Delivery or Easypaisa.";
-    if (n.includes("dadu fast food"))
-      return "Looking for chicken biryani Dadu or a crispy zinger burger Dadu? Dadu Fast Food & Kitchen serves freshly baked pizzas, zinger burgers and crispy broast across Dadu city, delivered hot in 20–35 minutes for Rs 50. Pay by Cash on Delivery or Easypaisa.";
-    return `Order fresh food from ${restaurantName} in Dadu — delivered hot across Dadu city in 20–35 minutes for Rs 50. Pay by Cash on Delivery or Easypaisa.`;
+    if (n.includes("d pizza"))
+      return "D Pizza Food serves pizza in Dadu — lava pizza, crispy broast, BBQ tikka and zinger burgers — delivered hot across Dadu city in 20–35 minutes for Rs 70. Pay by Cash on Delivery or Easypaisa.";
+    return `Order fresh food from ${restaurantName} in Dadu — delivered hot across Dadu city in 20–35 minutes for Rs 70. Pay by Cash on Delivery or Easypaisa.`;
   })();
 
   // The other Dadu Food partner restaurants, for crawlable cross-links.
   const otherShops = [
-    { name: "Dadu Fast Food & Kitchen", label: "Dadu Fast Food & Kitchen — zinger burgers & biryani in Dadu" },
-    { name: "S M Bilal Hotel", label: "S M Bilal Hotel — BBQ & karahi in Dadu" },
-    { name: "Tasty Bites Dadu", label: "Tasty Bites Dadu — fast food in Dadu" },
+    { name: "D Pizza Food", label: "D Pizza Food — pizza, lava pizza, broast & BBQ in Dadu" },
   ].filter((s) => s.name !== restaurantName);
 
   // Memoized so the scroll-spy / centering effects below don't re-subscribe
