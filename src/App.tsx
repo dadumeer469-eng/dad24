@@ -310,32 +310,60 @@ function mergeOwnerFirst<T extends { id: string }>(owner: T[], live: T[]): T[] {
   return [...byId.values()];
 }
 
+// Default opening hours per food restaurant, from the bundled catalogue
+// (src/data/localDishes.ts). Used when a dish AND the admin settings both
+// carry no hours — which is the case for most live dishes: the Firestore
+// menu docs have no openingTime/closingTime and delivery_config has no
+// restaurant hours, so without this fallback every closed check returns
+// false and closed restaurants stay orderable. (29 Nov 2026 — the
+// closed-restaurant bug was NOT fixed by the first guard alone, because
+// Tasty Bites Dadu's 104 dishes carry no hours anywhere.)
+const RESTAURANT_DEFAULT_HOURS: Record<string, { open: string; close: string }> = {
+  "Tasty Bites Dadu": { open: "09:00", close: "23:00" },
+  "Dadu Fast Food & Kitchen": { open: "09:00", close: "23:59" },
+  "S M Bilal Hotel": { open: "18:00", close: "23:00" },
+  "S M Bilal hotel": { open: "18:00", close: "23:00" },
+};
+const DEFAULT_FOOD_HOURS = { open: "09:00", close: "23:00" };
+
+function isWithinHours(openStr: string, closeStr: string, now = new Date()): boolean {
+  const current = now.getHours() * 60 + now.getMinutes();
+  const [openH, openM] = openStr.split(":").map(Number);
+  const [closeH, closeM] = closeStr.split(":").map(Number);
+  const open = openH * 60 + openM;
+  const close = closeH * 60 + closeM;
+  if (close < open) return current >= open || current <= close;
+  return current >= open && current < close;
+}
+
 // Is this dish closed for ordering right now? True when the dish is marked
 // unavailable (its restaurant is closed / admin-disabled / out of hours in
 // the catalogue) or when its own serving hours say it is outside opening
-// time, checked live against the current time. Used by handleAddToCart and
-// handlePlaceOrderSubmit so a closed restaurant can never be ordered from,
-// no matter which UI path adds the item. (29 Nov 2026 — closed-restaurant
-// ordering bug: cards disable their button, but nothing blocked the add or
-// the checkout, so closed items could still be ordered.)
+// time, checked live against the current time. When the dish carries no
+// hours (most live dishes), the restaurant's default hours above are used,
+// so a closed restaurant can never be ordered from, no matter which UI
+// path adds the item. Used by handleAddToCart and handlePlaceOrderSubmit.
+// (29 Nov 2026 — closed-restaurant ordering bug: cards disable their
+// button, but nothing blocked the add or the checkout, so closed items
+// could still be ordered.)
 function isDishClosedNow(dish: {
   isAvailable?: boolean;
   openingTime?: string;
   closingTime?: string;
+  restaurantName?: string;
 } | null | undefined): boolean {
   if (!dish) return false;
   if (dish.isAvailable === false) return true;
   if (dish.openingTime && dish.closingTime) {
-    const now = new Date();
-    const current = now.getHours() * 60 + now.getMinutes();
-    const [openH, openM] = dish.openingTime.split(":").map(Number);
-    const [closeH, closeM] = dish.closingTime.split(":").map(Number);
-    const open = openH * 60 + openM;
-    const close = closeH * 60 + closeM;
-    if (close < open) return current < open && current > close;
-    return current < open || current >= close;
+    return !isWithinHours(dish.openingTime, dish.closingTime);
   }
-  return false;
+  // No hours on the dish itself — fall back to the restaurant's default
+  // hours (Tasty Bites 09:00–23:00, Dadu Fast Food 09:00–23:59, S M Bilal
+  // 18:00–23:00; any other food restaurant 09:00–23:00).
+  const hours =
+    (dish.restaurantName && RESTAURANT_DEFAULT_HOURS[dish.restaurantName]) ||
+    DEFAULT_FOOD_HOURS;
+  return !isWithinHours(hours.open, hours.close);
 }
 
 export default function App() {
@@ -4741,6 +4769,16 @@ export default function App() {
           return true;
       }
     }
+
+    // FINAL FALLBACK (29 Nov 2026): neither the admin settings nor the
+    // global store hours carry opening times, so without this the function
+    // returns false and closed restaurants stay orderable. Use the
+    // restaurant's default hours from the bundled catalogue (Tasty Bites
+    // 09:00–23:00, Dadu Fast Food 09:00–23:59, S M Bilal 18:00–23:00).
+    // Admin-set hours above still win whenever they exist.
+    const defaultHours =
+      RESTAURANT_DEFAULT_HOURS[nameToUse] || DEFAULT_FOOD_HOURS;
+    if (!isWithinHours(defaultHours.open, defaultHours.close)) return true;
 
     return false;
   }, [deliverySettings]);
