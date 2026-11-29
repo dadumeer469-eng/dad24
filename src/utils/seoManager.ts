@@ -12,7 +12,7 @@ export const DADU_FOOD_BUSINESS = {
   phoneDisplay: "03277004471",
   phoneIntl: "+923277004471",
   email: "support@dadufood.pk",
-  openingHoursDisplay: "12:00 PM – 11:00 PM (Daily)",
+  openingHoursDisplay: "4:00 PM – 2:00 AM (Daily)",
   openingHoursSchema: "Mo-Su 12:00-23:00",
   medicineDeliveryFee: 30,
   smallOrderThreshold: 500,
