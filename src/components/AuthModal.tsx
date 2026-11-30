@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { springSmooth } from "../utils/motion";
-import { X, Phone, ArrowRight, UserCog, Key, ShieldCheck, RefreshCw, ArrowLeft, Loader2, User, Lock, Timer } from "lucide-react";
+import { X, Phone, ArrowRight, UserCog, Key, ShieldCheck, RefreshCw, ArrowLeft, Loader2, Lock, Timer } from "lucide-react";
 import {
   GoogleAuthProvider,
   signInWithPopup,
@@ -20,7 +20,6 @@ import {
   PIN_MAX_ATTEMPTS,
   formatCountdown,
   getUserPinState,
-  getVerifiedUserDoc,
   normalizePhone,
   requestOtpCode,
   savePinHash,
@@ -86,8 +85,6 @@ export default function AuthModal({
   onAuthSuccess,
   onGoogleAuthSuccess,
 }: AuthModalProps) {
-  const [userName, setUserName] = useState("");
-  const [nameTouched, setNameTouched] = useState(false);
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
   const [otpCode, setOtpCode] = useState("");
@@ -108,7 +105,6 @@ export default function AuthModal({
   const [attemptsLeft, setAttemptsLeft] = useState(OTP_MAX_ATTEMPTS);
   const [resendsUsed, setResendsUsed] = useState(0);
   const [isLocked, setIsLocked] = useState(false);
-  const [storedName, setStoredName] = useState("");
   // PIN-login state (30 Nov 2026, owner-approved): an account WITH a PIN
   // logs in with a 4-digit PIN — no OTP, no SMS. New / legacy users set
   // their PIN right after OTP verification (step "setpin").
@@ -124,7 +120,6 @@ export default function AuthModal({
   // Guards async OTP continuations so a closed modal (or a newer request)
   // never writes state or fires onAuthSuccess afterwards.
   const flowIdRef = useRef(0);
-  const lastPrefillPhoneRef = useRef("");
 
   // Focus trap + ESC to close (a11y fix 27 Nov 2026). Must sit above the
   // `if (!isOpen) return null` below so the hook order never changes.
@@ -152,7 +147,6 @@ export default function AuthModal({
   useEffect(() => {
     if (!isOpen) {
       flowIdRef.current += 1;
-      lastPrefillPhoneRef.current = "";
       googleInFlightRef.current = false;
       setOtpStep("details");
       setOtpCode("");
@@ -167,8 +161,6 @@ export default function AuthModal({
       setAttemptsLeft(OTP_MAX_ATTEMPTS);
       setResendsUsed(0);
       setIsLocked(false);
-      setStoredName("");
-      setNameTouched(false);
       setPinCode("");
       setPinCodeConfirm("");
       setPinAttemptsLeft(PIN_MAX_ATTEMPTS);
@@ -280,8 +272,6 @@ export default function AuthModal({
     flowIdRef.current += 1;
     setOtpStep("details");
     setOtpCode("");
-    setUserName("");
-    setNameTouched(false);
     setPhoneNumber("");
     setPassword("");
     setError("");
@@ -293,7 +283,6 @@ export default function AuthModal({
     setAttemptsLeft(OTP_MAX_ATTEMPTS);
     setResendsUsed(0);
     setIsLocked(false);
-    setStoredName("");
     setPinCode("");
     setPinCodeConfirm("");
     setPinAttemptsLeft(PIN_MAX_ATTEMPTS);
@@ -302,110 +291,49 @@ export default function AuthModal({
     setPinSaveFailed(false);
   };
 
-  /** Returning user? Prefill the stored name once the phone is complete
-   *  (one silent read of users/{phone}, best-effort — a failure just leaves
-   *  the field blank). No doc is created by this read. */
-  const maybePrefillName = (digits: string) => {
-    if (digits.length !== 11 || nameTouched) return;
-    if (lastPrefillPhoneRef.current === digits) return;
-    lastPrefillPhoneRef.current = digits;
-    getVerifiedUserDoc(digits)
-      .then((d) => {
-        if (d && typeof d.name === "string" && d.name.trim()) {
-          setUserName(d.name.trim());
-          setStoredName(d.name.trim());
-        }
-      })
-      .catch(() => {});
-  };
-
-  /** Shared OTP-send body (fast path + awaited path) — used by the
-   *  details-form submit (after the PIN check) and by the forgot-PIN /
-   *  PIN-locked path. OTP behaviour itself is UNCHANGED; only the caller
-   *  decides whether a code is sent at all. */
+  /** Shared OTP-send body — used by the details-form submit (after the
+   *  PIN check) and by the forgot-PIN / PIN-locked path. Login is
+   *  phone-only now (owner 30 Nov 2026 — no name at login; the name is
+   *  asked once at the first order, at checkout). The OTP request passes
+   *  an empty name; customOtp falls back to the saved name when one
+   *  exists, otherwise "Dadu Customer". OTP behaviour itself is
+   *  UNCHANGED; only the caller decides whether a code is sent at all.
+   *
+   *  FAST PATH (owner 29 Nov 2026: "click sidha OTP pe jaye, ye loading
+   *  na ho"): jump STRAIGHT to the OTP code screen on tap — no spinner
+   *  wait. The code request runs in the background; the SMS arrives in
+   *  seconds and the 10-minute countdown runs from the tap. */
   const sendOtpFlow = async (cleanPhone: string) => {
     const flowId = ++flowIdRef.current;
-    const typedName = userName.trim();
-    const knownName = typedName || storedName;
-
-    // FAST PATH (owner 29 Nov 2026: "click sidha OTP pe jaye, ye loading
-    // na ho"): when the name is already known, jump STRAIGHT to the OTP
-    // code screen on tap — no spinner wait. The code request runs in the
-    // background; the SMS arrives in seconds and the 10-minute countdown
-    // runs from the tap. If the name is blank we keep the old awaited path
-    // below so the name-required error still shows on the details step.
-    if (knownName) {
-      setStoredName(knownName);
-      setCodeExpiresAtMs(Date.now() + OTP_TTL_MS);
-      setAttemptsLeft(OTP_MAX_ATTEMPTS);
-      setResendsUsed(0);
-      setIsLocked(false);
-      setOtpStep("verify");
-      setResendCooldown(60);
-      setInfoMsg("6-digit code SMS par aa raha hai — aate hi yahan likhein.");
-      setLoading(false);
-      setIsWaitingForSms(false);
-      requestOtpCode(cleanPhone, knownName, { isResend: false })
-        .then((result) => {
-          if (flowIdRef.current !== flowId) return;
-          setStoredName(result.storedName);
-          setCodeExpiresAtMs(result.expiresAtMillis);
-          setResendsUsed(result.resendsUsed);
-          setInfoMsg(
-            `6-digit code Dadu Food ke number se SMS par ${cleanPhone} ko bhej diya gaya hai. Code 10 minute ke liye valid hai.`
-          );
-        })
-        .catch((err: any) => {
-          if (flowIdRef.current !== flowId) return;
-          if (err instanceof OtpError && err.code === "send-timeout") {
-            setSendTimedOut(true);
-            setError(err.message);
-          } else if (err instanceof OtpError) {
-            setError(err.message);
-          } else {
-            setError("Server busy hai, thodi der baad dobara try karein.");
-          }
-        });
-      return;
-    }
-
-    // Name blank → old awaited path (validates fast).
-    setLoading(true);
-    setIsWaitingForSms(true);
-    setInfoMsg("Code bheja ja raha hai — Dadu Food ke number se SMS aayega, 1 minute tak lag sakta hai.");
-    try {
-      const result = await requestOtpCode(cleanPhone, typedName, {
-        isResend: false,
+    setCodeExpiresAtMs(Date.now() + OTP_TTL_MS);
+    setAttemptsLeft(OTP_MAX_ATTEMPTS);
+    setResendsUsed(0);
+    setIsLocked(false);
+    setOtpStep("verify");
+    setResendCooldown(60);
+    setInfoMsg("6-digit code SMS par aa raha hai — aate hi yahan likhein.");
+    setLoading(false);
+    setIsWaitingForSms(false);
+    requestOtpCode(cleanPhone, "", { isResend: false })
+      .then((result) => {
+        if (flowIdRef.current !== flowId) return;
+        setCodeExpiresAtMs(result.expiresAtMillis);
+        setResendsUsed(result.resendsUsed);
+        setInfoMsg(
+          `6-digit code Dadu Food ke number se SMS par ${cleanPhone} ko bhej diya gaya hai. Code 10 minute ke liye valid hai.`
+        );
+      })
+      .catch((err: any) => {
+        if (flowIdRef.current !== flowId) return;
+        if (err instanceof OtpError && err.code === "send-timeout") {
+          setSendTimedOut(true);
+          setError(err.message);
+        } else if (err instanceof OtpError) {
+          setError(err.message);
+        } else {
+          setError("Server busy hai, thodi der baad dobara try karein.");
+        }
       });
-      if (flowIdRef.current !== flowId) return;
-      setStoredName(result.storedName);
-      setCodeExpiresAtMs(result.expiresAtMillis);
-      setAttemptsLeft(OTP_MAX_ATTEMPTS);
-      setResendsUsed(result.resendsUsed);
-      setIsLocked(false);
-      setOtpStep("verify");
-      setResendCooldown(60);
-      setInfoMsg(
-        `6-digit code Dadu Food ke number se SMS par ${cleanPhone} ko bhej diya gaya hai. Code 10 minute ke liye valid hai.`
-      );
-    } catch (err: any) {
-      if (flowIdRef.current !== flowId) return;
-      if (err instanceof OtpError && err.code === "send-timeout") {
-        // Request is queued and the admin panel / cron may still send — let the user
-        // re-check status without spending a resend.
-        setSendTimedOut(true);
-        setError(err.message);
-      } else if (err instanceof OtpError) {
-        setError(err.message);
-      } else {
-        setError("Server busy hai, thodi der baad dobara try karein.");
-      }
-    } finally {
-      if (flowIdRef.current === flowId) {
-        setLoading(false);
-        setIsWaitingForSms(false);
-      }
-    }
   };
 
   const handleSendOtp = async (e?: React.FormEvent) => {
@@ -487,7 +415,7 @@ export default function AuthModal({
     const flowId = ++flowIdRef.current;
     setLoading(true);
     try {
-      const result = await requestOtpCode(cleanPhone, storedName || userName.trim(), {
+      const result = await requestOtpCode(cleanPhone, "", {
         isResend: true,
       });
       if (flowIdRef.current !== flowId) return;
@@ -533,7 +461,7 @@ export default function AuthModal({
 
     setLoading(true);
     try {
-      const verified = await verifyOtpCode(cleanPhone, cleanCode);
+      await verifyOtpCode(cleanPhone, cleanCode);
       // OTP verified — now the PIN step (owner 30 Nov 2026): a new user
       // creates their 4-digit PIN, a legacy / forgot-PIN user creates a
       // NEW one. Login completes from the set-PIN step (handleSavePin);
@@ -544,7 +472,7 @@ export default function AuthModal({
       setPinCodeConfirm("");
       setPinSaveFailed(false);
       setOtpStep("setpin");
-      setInfoMsg(`Number verify ho gaya! Khush amdeed, ${verified.name}. Ab apna 4-digit PIN banayein.`);
+      setInfoMsg("Number verify ho gaya! Ab apna 4-digit PIN banayein.");
     } catch (err: any) {
       if (err instanceof OtpError) {
         if (err.code === "wrong-code" && typeof err.attemptsLeft === "number") {
@@ -584,11 +512,11 @@ export default function AuthModal({
 
     setLoading(true);
     try {
-      const result = await verifyPin(cleanPhone, cleanPin);
+      await verifyPin(cleanPhone, cleanPin);
       // Same handoff to App.tsx as the OTP path: the `custom-otp:<phone>`
       // marker + customOtpVerified=true (see handleVerifyOtp comment).
       await onAuthSuccess(cleanPhone, false, undefined, `custom-otp:${cleanPhone}`, true);
-      setInfoMsg(`PIN se login ho gaya! Khush amdeed, ${result.name}.`);
+      setInfoMsg("PIN se login ho gaya!");
     } catch (err: any) {
       if (err instanceof OtpError) {
         if (err.code === "wrong-pin") {
@@ -658,9 +586,7 @@ export default function AuthModal({
 
     setLoading(true);
     try {
-      await savePinHash(cleanPhone, cleanPin, {
-        name: storedName || userName.trim(),
-      });
+      await savePinHash(cleanPhone, cleanPin);
       await onAuthSuccess(cleanPhone, false, undefined, `custom-otp:${cleanPhone}`, true);
       setInfoMsg("PIN save ho gaya! Khush amdeed.");
     } catch (err: any) {
@@ -1078,21 +1004,6 @@ export default function AuthModal({
             <div className="space-y-4">
               <form onSubmit={handleSendOtp} className="space-y-3.5">
                 <div className="relative">
-                  <User className="absolute left-4 top-3.5 w-5 h-5 text-zinc-400" />
-                  <input
-                    type="text"
-                    placeholder="Apna naam likhein"
-                    aria-label="Your name"
-                    autoComplete="name"
-                    value={userName}
-                    onChange={(e) => {
-                      setNameTouched(true);
-                      setUserName(e.target.value);
-                    }}
-                    className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-zinc-300 dark:border-zinc-700 outline-none focus:border-[#E21B70] focus:ring-2 focus:ring-[#E21B70]/20 transition-all duration-300 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-bold text-sm"
-                  />
-                </div>
-                <div className="relative">
                   <Phone className="absolute left-4 top-3.5 w-5 h-5 text-zinc-400" />
                   <input
                     type="tel"
@@ -1112,7 +1023,6 @@ export default function AuthModal({
                       }
                       const next = val.slice(0, 11);
                       setPhoneNumber(next);
-                      maybePrefillName(next);
                     }}
                     className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-zinc-300 dark:border-zinc-700 outline-none focus:border-[#E21B70] focus:ring-2 focus:ring-[#E21B70]/20 transition-all duration-300 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-bold text-lg tracking-wide"
                   />
@@ -1245,7 +1155,6 @@ export default function AuthModal({
                 </InputOTP>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400 text-center">
                   Dadu Food ke number se SMS par {phoneNumber} ko code bheja gaya hai
-                  {storedName ? ` (${storedName})` : ""}
                 </p>
                 {codeExpiresAtMs != null && secondsLeft > 0 && !isLocked && (
                   <p className={`inline-flex items-center gap-1 text-[11px] font-bold ${secondsLeft <= 60 ? "text-red-600 dark:text-red-400" : "text-zinc-500 dark:text-zinc-400"}`}>
@@ -1349,8 +1258,7 @@ export default function AuthModal({
                   />
                 </div>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400 text-center">
-                  {phoneNumber} par PIN se login ho raha hai
-                  {storedName ? ` (${storedName})` : ""} — koi SMS nahi aayega
+                  {phoneNumber} par PIN se login ho raha hai — koi SMS nahi aayega
                 </p>
                 {pinAttemptsLeft < PIN_MAX_ATTEMPTS && !pinLocked && (
                   <p className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
