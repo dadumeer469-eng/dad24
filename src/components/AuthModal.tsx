@@ -302,7 +302,7 @@ export default function AuthModal({
    *  FAST PATH (owner 29 Nov 2026: "click sidha OTP pe jaye, ye loading
    *  na ho"): jump STRAIGHT to the OTP code screen on tap — no spinner
    *  wait. The code request runs in the background; the SMS arrives in
-   *  seconds and the 10-minute countdown runs from the tap. */
+   *  seconds and the 12-hour countdown runs from the tap. */
   const sendOtpFlow = async (cleanPhone: string) => {
     const flowId = ++flowIdRef.current;
     setCodeExpiresAtMs(Date.now() + OTP_TTL_MS);
@@ -320,7 +320,7 @@ export default function AuthModal({
         setCodeExpiresAtMs(result.expiresAtMillis);
         setResendsUsed(result.resendsUsed);
         setInfoMsg(
-          `6-digit code Dadu Food ke number se SMS par ${cleanPhone} ko bhej diya gaya hai. Code 10 minute ke liye valid hai.`
+          `6-digit code Dadu Food ke number se SMS par ${cleanPhone} ko bhej diya gaya hai. Code 12 ghante ke liye valid hai.`
         );
       })
       .catch((err: any) => {
@@ -389,7 +389,7 @@ export default function AuthModal({
       setOtpStep("verify");
       setResendCooldown(60);
       setInfoMsg(
-        `6-digit code Dadu Food ke number se SMS par ${cleanPhone} ko bhej diya gaya hai. Code 10 minute ke liye valid hai.`
+        `6-digit code Dadu Food ke number se SMS par ${cleanPhone} ko bhej diya gaya hai. Code 12 ghante ke liye valid hai.`
       );
     } catch (err: any) {
       setError(
@@ -405,7 +405,7 @@ export default function AuthModal({
   const handleResendOtp = async () => {
     if (resendCooldown > 0 || loading) return;
     if (resendsUsed >= OTP_MAX_RESENDS) {
-      setError("Code 3 dafa bhej diya gaya hai. Number check karke dobara try karein ya thodi der baad dobara koshish karein.");
+      setError("Code 2 dafa bhej diya gaya hai. Number check karke dobara try karein ya thodi der baad dobara koshish karein.");
       return;
     }
     const cleanPhone = normalizePhone(phoneNumber);
@@ -1028,7 +1028,7 @@ export default function AuthModal({
                   />
                 </div>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400 text-center">
-                  PIN set hai to seedha PIN se login hoga, warna SMS par 6-digit code aayega. Code 10 minute ke liye valid hoga.
+                  PIN set hai to seedha PIN se login hoga, warna SMS par 6-digit code aayega. Code 12 ghante ke liye valid hoga.
                 </p>
                 <button
                   type="submit"
