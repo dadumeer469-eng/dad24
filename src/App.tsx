@@ -70,6 +70,7 @@ import { checkForAppUpdate, type AppVersionInfo } from "./utils/appVersion";
 import { Capacitor } from "@capacitor/core";
 import { App as CapacitorApp } from "@capacitor/app";
 import { saveUserOrders, saveUserProfile } from "./utils/localUserData";
+import { hasRealName } from "./utils/customOtp";
 import FoodpandaHero from "./components/FoodpandaHero";
 import {
   OffersMarquee,
@@ -3975,7 +3976,10 @@ export default function App() {
           updatedProfile = {
             ...currentUser,
             ...data,
-            name: details.name,
+            // Name is asked once at the first order (owner 30 Nov 2026):
+            // only a REAL name from the order may overwrite the saved
+            // name — a blank / "Dadu Customer" details.name never wipes it.
+            ...(hasRealName(details.name) ? { name: details.name } : {}),
             totalOrders: (data.totalOrders || 0) + 1,
             lastOrder: { seconds: Date.now() / 1000 },
             savedLocation: details.location,
@@ -4372,7 +4376,10 @@ export default function App() {
         const data = prevProfile.data();
         await setDoc(profileRef, {
            ...data,
-           name: details.name,
+           // Name is asked once at the first order (owner 30 Nov 2026):
+           // only a REAL name from the order may overwrite the saved
+           // name — a blank / "Dadu Customer" details.name never wipes it.
+           ...(hasRealName(details.name) ? { name: details.name } : {}),
            totalOrders: (data.totalOrders || 0) + 1,
            lastOrder: { seconds: Date.now() / 1000 },
            savedLocation: details.location,
@@ -4392,7 +4399,9 @@ export default function App() {
       // 3. Update ordersCount loyalty parameters
       const updatedProfile = {
         ...currentUser,
-        name: details.name,
+        // Name is asked once at the first order (owner 30 Nov 2026):
+        // only a REAL name from the order may overwrite the saved name.
+        ...(hasRealName(details.name) ? { name: details.name } : {}),
         phone: details.phone,
         address: `${details.location.area}, ${details.location.street}`,
         ordersCount: (currentUser.ordersCount || 0) + 1,
