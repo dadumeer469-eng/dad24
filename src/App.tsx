@@ -4839,6 +4839,11 @@ export default function App() {
           )
             return true;
         }
+          // 30 Nov 2026: admin-set hours exist and now is inside them, so the
+          // restaurant is OPEN — return here instead of falling through to the
+          // bundled default hours below (that fall-through kept D Pizza Food
+          // closed during the 12:00-14:00 test although admin hours said open).
+          return false;
       }
     }
 
