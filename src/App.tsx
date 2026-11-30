@@ -4915,14 +4915,20 @@ export default function App() {
       if (isAvailable !== false && checkIsRestaurantClosed(rName)) {
         isAvailable = false;
       }
-
-      if (isAvailable !== false && dish.openingTime && dish.closingTime) {
+      // 30 Nov 2026: dish docs carry the restaurant's old 16:00-02:00 hours;
+          // when the restaurant has ADMIN-SET hours, those win (same fix as
+          // checkIsRestaurantClosed / isDishClosedNow — otherwise dishes stay
+          // unorderable during the 12:00-14:00 test although the restaurant is open).
+          const adminHours = deliverySettings?.restaurantStatuses?.[rName];
+          const effOpen = adminHours?.openingTime || dish.openingTime;
+          const effClose = adminHours?.closingTime || dish.closingTime;
+      if (isAvailable !== false && effOpen && effClose) {
         const now = new Date();
         const currentHour = now.getHours();
         const currentMinute = now.getMinutes();
         
-        const [openH, openM] = dish.openingTime.split(":").map(Number);
-        const [closeH, closeM] = dish.closingTime.split(":").map(Number);
+        const [openH, openM] = effOpen.split(":").map(Number);
+        const [closeH, closeM] = effClose.split(":").map(Number);
         
         const currentAbsolute = currentHour * 60 + currentMinute;
         const openAbsolute = openH * 60 + openM;
@@ -4949,7 +4955,7 @@ export default function App() {
       }
       return { ...dish, ...overrides };
     });
-  }, [catalogDishes, isDealActive, dealConfig, checkIsRestaurantClosed]);
+  }, [catalogDishes, isDealActive, dealConfig, checkIsRestaurantClosed, deliverySettings]);
 
   // Popular dishes for the cart "Popular with your order" upsell: real
   // bestsellers first, then any available food dish (max 6, never services).
