@@ -92,6 +92,8 @@ export default function AuthModal({
   const [infoMsg, setInfoMsg] = useState("");
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [showAltGoogleOption, setShowAltGoogleOption] = useState(false);
+  const [gisReady, setGisReady] = useState(false);
   const [isStaffMode, setIsStaffMode] = useState(false);
   // Custom-OTP state
   const [isWaitingForSms, setIsWaitingForSms] = useState(false);
@@ -103,6 +105,8 @@ export default function AuthModal({
   const [isLocked, setIsLocked] = useState(false);
   const [storedName, setStoredName] = useState("");
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const gisButtonRef = useRef<HTMLDivElement | null>(null);
+  const googleInFlightRef = useRef(false);
   // Guards async OTP continuations so a closed modal (or a newer request)
   // never writes state or fires onAuthSuccess afterwards.
   const flowIdRef = useRef(0);
@@ -135,11 +139,13 @@ export default function AuthModal({
     if (!isOpen) {
       flowIdRef.current += 1;
       lastPrefillPhoneRef.current = "";
+      googleInFlightRef.current = false;
       setOtpStep("details");
       setOtpCode("");
       setError("");
       setInfoMsg("");
       setGoogleLoading(false);
+      setShowAltGoogleOption(false);
       setIsWaitingForSms(false);
       setSendTimedOut(false);
       setCodeExpiresAtMs(null);
@@ -151,6 +157,102 @@ export default function AuthModal({
       setNameTouched(false);
     }
   }, [isOpen]);
+
+  // Ensure Google Identity Services script is ready for seamless ID-token fallback
+  useEffect(() => {
+    if (!isOpen || isStaffMode) return;
+    if ((window as any).google?.accounts) {
+      setGisReady(true);
+      return;
+    }
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://accounts.google.com/gsi/client"]'
+    );
+    const onLoad = () => {
+      if ((window as any).google?.accounts) setGisReady(true);
+    };
+    if (existing) {
+      existing.addEventListener("load", onLoad);
+      const poll = window.setInterval(() => {
+        if ((window as any).google?.accounts) {
+          setGisReady(true);
+          window.clearInterval(poll);
+        }
+      }, 350);
+      const stop = window.setTimeout(() => window.clearInterval(poll), 5000);
+      return () => {
+        existing.removeEventListener("load", onLoad);
+        window.clearInterval(poll);
+        window.clearTimeout(stop);
+      };
+    }
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.onload = onLoad;
+    document.head.appendChild(script);
+    return () => {
+      script.onload = null;
+    };
+  }, [isOpen, isStaffMode]);
+
+  // Render Google's native ID-token button inside the fallback panel when popup fails
+  useEffect(() => {
+    if (!isOpen || isStaffMode || !showAltGoogleOption || !gisReady) return;
+    const container = gisButtonRef.current;
+    const g = (window as any).google;
+    if (!container || !g?.accounts?.id) return;
+
+    try {
+      container.innerHTML = "";
+      g.accounts.id.initialize({
+        client_id: FIREBASE_GOOGLE_OAUTH_CLIENT_ID,
+        ux_mode: "popup",
+        callback: async (resp: { credential?: string }) => {
+          if (!resp?.credential) {
+            setError("Google sign-in mukammal nahi hua. Dobara try karein.");
+            return;
+          }
+          setError("");
+          setGoogleLoading(true);
+          googleInFlightRef.current = true;
+          try {
+            const cred = GoogleAuthProvider.credential(resp.credential);
+            const result = await signInWithCredential(auth, cred);
+            const u = result.user;
+            if (onGoogleAuthSuccess) {
+              await onGoogleAuthSuccess({
+                uid: u.uid,
+                displayName: u.displayName,
+                email: u.email,
+                photoURL: u.photoURL,
+              });
+            }
+          } catch (e: any) {
+            console.warn("[google-login] GIS ID-token signInWithCredential failed:", e?.code || e);
+            setError(
+              e?.message && /restricted/i.test(e.message)
+                ? e.message
+                : "Google sign-in verify nahi ho saka. Dobara try karein."
+            );
+          } finally {
+            googleInFlightRef.current = false;
+            setGoogleLoading(false);
+          }
+        },
+      });
+      g.accounts.id.renderButton(container, {
+        theme: "outline",
+        size: "large",
+        shape: "pill",
+        width: Math.min(320, Math.max(240, container.clientWidth || 280)),
+        text: "continue_with",
+      });
+    } catch (e) {
+      console.warn("[google-login] GIS button render skipped:", e);
+    }
+  }, [isOpen, isStaffMode, showAltGoogleOption, gisReady, onGoogleAuthSuccess]);
 
   if (!isOpen) return null;
 
@@ -417,6 +519,11 @@ export default function AuthModal({
     const g = (window as any).google;
     if (!g?.accounts?.oauth2?.initTokenClient) return false;
 
+    setError("");
+    setInfoMsg("");
+    setGoogleLoading(true);
+    googleInFlightRef.current = true;
+
     const tokenClient = g.accounts.oauth2.initTokenClient({
       client_id: FIREBASE_GOOGLE_OAUTH_CLIENT_ID,
       scope: "openid email profile",
@@ -429,6 +536,7 @@ export default function AuthModal({
         } else {
           setError("Google sign-in mukammal nahi hua. Dobara try karein.");
         }
+        googleInFlightRef.current = false;
         setGoogleLoading(false);
       },
       callback: async (resp: any) => {
@@ -438,8 +546,8 @@ export default function AuthModal({
             return;
           }
 
-          // Try signing into Firebase Auth with the Google access token first
-          // so Firestore auth rules receive a valid request.auth session.
+          // Sign into Firebase Auth with the Google access token first so
+          // Firestore security rules receive a valid request.auth session.
           try {
             const cred = GoogleAuthProvider.credential(null, resp.access_token);
             const result = await signInWithCredential(auth, cred);
@@ -453,8 +561,12 @@ export default function AuthModal({
               });
             }
             return;
-          } catch {
-            // Fall through to Google userinfo profile if Firebase credential exchange fails
+          } catch (credErr: any) {
+            if (credErr?.message && /restricted/i.test(credErr.message)) {
+              setError(credErr.message);
+              return;
+            }
+            console.warn("[google-login] GIS access-token Firebase exchange failed:", credErr?.code || credErr);
           }
 
           const me = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
@@ -472,9 +584,14 @@ export default function AuthModal({
               photoURL: me.picture || null,
             });
           }
-        } catch {
-          setError("Google sign-in ke baad profile nahi mili. Dobara try karein.");
+        } catch (err: any) {
+          setError(
+            err?.message && /restricted/i.test(err.message)
+              ? err.message
+              : "Google sign-in ke baad profile nahi mili. Dobara try karein."
+          );
         } finally {
+          googleInFlightRef.current = false;
           setGoogleLoading(false);
         }
       },
@@ -484,7 +601,39 @@ export default function AuthModal({
     return true;
   };
 
+  const handleGoogleRedirectLogin = async () => {
+    if (googleInFlightRef.current) return;
+    setError("");
+    setInfoMsg("Google login page khul raha hai...");
+    setGoogleLoading(true);
+    googleInFlightRef.current = true;
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.addScope("email");
+      provider.addScope("profile");
+      provider.setCustomParameters({ prompt: "select_account" });
+      try {
+        sessionStorage.setItem("dadu_google_redirect_pending", String(Date.now()));
+      } catch {
+        // ignore storage errors
+      }
+      await signInWithRedirect(auth, provider);
+    } catch (err: any) {
+      console.warn("[google-login] signInWithRedirect failed:", err?.code || err);
+      try {
+        sessionStorage.removeItem("dadu_google_redirect_pending");
+      } catch {
+        // ignore
+      }
+      setError("Redirect login shuru nahi ho saka. Upar wala Google button try karein.");
+      googleInFlightRef.current = false;
+      setGoogleLoading(false);
+    }
+  };
+
   const handleGoogleSignIn = async () => {
+    if (googleInFlightRef.current) return;
+    googleInFlightRef.current = true;
     setError("");
     setInfoMsg("");
     setGoogleLoading(true);
@@ -495,8 +644,8 @@ export default function AuthModal({
     provider.setCustomParameters({ prompt: "select_account" });
 
     try {
-      // Primary path: Firebase Auth signInWithPopup (works in AI Studio,
-      // desktop/mobile browsers, and creates a real Firebase Auth session).
+      // Primary path: Firebase Auth signInWithPopup (invoked synchronously
+      // inside click handler to preserve browser user activation).
       const result = await signInWithPopup(auth, provider);
       const u = result.user;
       if (onGoogleAuthSuccess) {
@@ -507,72 +656,86 @@ export default function AuthModal({
           photoURL: u.photoURL,
         });
       }
+      setShowAltGoogleOption(false);
+      googleInFlightRef.current = false;
       setGoogleLoading(false);
       return;
     } catch (err: any) {
       const code = err?.code || "";
       console.warn("[google-login] signInWithPopup failed:", code, err?.message);
 
+      // Surface custom domain errors thrown by onGoogleAuthSuccess (e.g. restricted account)
+      if (!code && err?.message && /restricted|blocked/i.test(err.message)) {
+        setError(err.message);
+        googleInFlightRef.current = false;
+        setGoogleLoading(false);
+        return;
+      }
+
       if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
-        setError("Google sign-in cancel ho gaya. Dobara try karein.");
+        setShowAltGoogleOption(true);
+        setError("Google popup band ho gaya. Dobara try karein ya neeche Alternate Google Login use karein.");
+        googleInFlightRef.current = false;
         setGoogleLoading(false);
         return;
       }
 
       if (code === "auth/popup-blocked") {
-        if (isTopLevelWindow()) {
-          try {
-            await signInWithRedirect(auth, provider);
-            return;
-          } catch (redirErr: any) {
-            console.warn("[google-login] signInWithRedirect fallback failed:", redirErr?.code);
-          }
-        }
-        setError("Popup block ho gaya hai. Browser mein popup allow karke dobara try karein.");
+        setShowAltGoogleOption(true);
+        setError("Browser ne popup block kar diya hai. Neeche Alternate Google Login ya Redirect button tap karein.");
+        googleInFlightRef.current = false;
         setGoogleLoading(false);
         return;
       }
 
       if (code === "auth/unauthorized-domain") {
+        setShowAltGoogleOption(true);
         const host = typeof window !== "undefined" ? window.location.hostname : "";
         setError(
-          `Is domain (${host}) par Google sign-in authorize nahi hai. Firebase Console > Authentication > Authorized domains mein add karein.`
+          `Is domain (${host}) par popup authorize nahi hai. Neeche Alternate Google Login try karein ya Firebase Authorized Domains check karein.`
         );
+        googleInFlightRef.current = false;
         setGoogleLoading(false);
         return;
       }
 
       if (code === "auth/operation-not-allowed") {
         setError("Firebase Console mein Google Sign-In provider enable nahi hai.");
+        googleInFlightRef.current = false;
         setGoogleLoading(false);
         return;
       }
 
       if (code === "auth/network-request-failed") {
         setError("Internet connection ka masla hai. Connection check karke dobara try karein.");
+        googleInFlightRef.current = false;
         setGoogleLoading(false);
         return;
       }
 
-      // Fallback for embedded browsers / WebViews that return auth/internal-error
-      if (code === "auth/internal-error") {
-        if (isTopLevelWindow()) {
-          try {
-            await signInWithRedirect(auth, provider);
-            return;
-          } catch (redirErr: any) {
-            console.warn("[google-login] redirect fallback after internal-error failed:", redirErr?.code);
-          }
-        }
-        try {
-          if (tryGisFallback()) return;
-        } catch (gisErr: any) {
-          console.warn("[google-login] GIS fallback failed:", gisErr);
-        }
+      if (code === "auth/account-exists-with-different-credential") {
+        setError("Yeh Gmail pehle kisi aur tareeqe se register hai. Phone OTP ya Staff Login try karein.");
+        googleInFlightRef.current = false;
+        setGoogleLoading(false);
+        return;
       }
 
+      if (
+        code === "auth/internal-error" ||
+        code === "auth/operation-not-supported-in-this-environment" ||
+        code === "auth/web-storage-unsupported"
+      ) {
+        setShowAltGoogleOption(true);
+        setError("Standard Google popup is browser mein nahi khul saka. Neeche Alternate Google Login tap karein.");
+        googleInFlightRef.current = false;
+        setGoogleLoading(false);
+        return;
+      }
+
+      setShowAltGoogleOption(true);
       const codeSuffix = code ? ` (${code})` : "";
-      setError(`Google sign-in fail ho gaya. Dobara try karein.${codeSuffix}`);
+      setError(`Google sign-in fail ho gaya. Dobara try karein ya neeche Alternate Login use karein.${codeSuffix}`);
+      googleInFlightRef.current = false;
       setGoogleLoading(false);
     }
   };
@@ -825,6 +988,41 @@ export default function AuthModal({
                   </>
                 )}
               </button>
+
+              {showAltGoogleOption && (
+                <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 p-3 space-y-2.5 animate-fade-in">
+                  <p className="text-[11px] font-bold text-zinc-600 dark:text-zinc-300 text-center">
+                    Alternate Gmail Login Options
+                  </p>
+                  <div ref={gisButtonRef} className="flex justify-center min-h-[40px]" />
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    {gisReady && (
+                      <button
+                        type="button"
+                        disabled={loading || googleLoading}
+                        onClick={() => {
+                          if (!tryGisFallback()) {
+                            setError("Google service abhi load ho rahi hai, 2 second baad dobara tap karein.");
+                          }
+                        }}
+                        className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#1D1D26] border border-zinc-300 dark:border-zinc-700 text-xs font-extrabold text-zinc-800 dark:text-zinc-100 hover:border-[#E21B70] transition cursor-pointer disabled:opacity-50"
+                      >
+                        Direct Gmail Popup
+                      </button>
+                    )}
+                    {isTopLevelWindow() && (
+                      <button
+                        type="button"
+                        disabled={loading || googleLoading}
+                        onClick={handleGoogleRedirectLogin}
+                        className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#E21B70]/10 border border-[#E21B70]/30 text-xs font-extrabold text-[#E21B70] hover:bg-[#E21B70]/15 transition cursor-pointer disabled:opacity-50"
+                      >
+                        Full-Page Google Redirect
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <form onSubmit={handleVerifyOtp} className="space-y-4">

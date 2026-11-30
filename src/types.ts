@@ -1,266 +1,203 @@
-export interface Dish {
-  id: string;
-  name: string;
-  description: string;
-  price: number;
-  discountPrice?: number;
-  costPrice?: number; // admin-entered cost/market price — margin = selling price − cost
-  category: "Burgers" | "Pizzas" | "Chicken & Rice" | "Only Tea" | "Home Services" | "Specials" | "Drinks" | "Pizza" | "Burger" | "Broast" | "Rolls" | "Pasta" | "Lazania" | "Fries" | "Paratha" | "Sandwich" | "Ice Cream" | "Dessert" | "Milkshake" | "Limca" | "Beverages" | string;
-  imageUrl: string;
-  isAvailable: boolean; // ON/OFF toggle switch from admin
-  openingTime?: string;
-  closingTime?: string;
-  isFeatured?: boolean; position?: number; // Highlighted / favorite item shown in top spots
-  isBestseller?: boolean;
-  isVeg?: boolean;
-  type: "food" | "service";
-  serviceDuration?: string;
-  restaurantName?: string;
-  commission?: number;
-  sizes?: { name: string; price: number; imageUrl?: string }[];
-  flavors?: { name: string; price: number; imageUrl?: string; isPopular?: boolean; originalPrice?: number }[];
-  addOns?: { name: string; price: number; imageUrl?: string; originalPrice?: number }[];
+export type UserRole = "buyer" | "customer" | "rider" | "admin" | "staff";
+
+export interface SavedAddressEntry {
+  label: string;
+  address: string;
+  area?: string;
+  street?: string;
+  lat?: number;
+  lng?: number;
+  coords?: { lat: number; lng: number } | { latitude: number; longitude: number };
 }
 
 export interface UserProfile {
   uid: string;
-  name: string;
-  phone: string;
+  firebaseUid?: string;
+  name?: string;
+  phone?: string;
   email?: string;
-  address: string;
-  role: "admin" | "staff" | "buyer" | "rider" | "customer";
-  preferredPayment?: string;
-  language?: "en" | "ur";
-  notificationPrefs?: {
-    orderChimes: boolean;
-    smsUpdates: boolean;
-    promoAlerts: boolean;
-  };
-  status?: "locked" | "verified" | "blocked";
+  address?: string;
+  area?: string;
+  street?: string;
+  role: UserRole;
+  status?: "verified" | "locked" | "blocked" | "pending" | string;
+  verified?: boolean;
   isBlacklisted?: boolean;
-  unlockedAt?: any;
-  unlockedBy?: string;
-  registeredAt?: any;
-  ordersCount: number;
-  createdAt?: any;
-  lastOrder?: any;
+  needsUnblockAlert?: boolean;
+  ordersCount?: number;
   totalOrders?: number;
+  loyaltyCoins?: number;
+  coinsCollected?: number;
+  voucherSubsidyCollected?: number;
+  totalDiscountSubsidyCollected?: number;
+  password?: string;
+  photoURL?: string;
+  savedAddresses?: SavedAddressEntry[];
   savedLocation?: {
-    area: string;
-    street: string;
     lat: number;
     lng: number;
+    area?: string;
+    street?: string;
   };
-  vehicleNumber?: string;
-  riderCoords?: { latitude: number; longitude: number; lastUpdated?: number };
-  loyaltyCoins?: number; // User's custom loyalty coin wallet balance
-  coinsCollected?: number; // Total customer coins collected by rider
-  voucherSubsidyCollected?: number; // Total voucher discount subsidy absorbed by rider
-  totalDiscountSubsidyCollected?: number; // Total combined voucher + coin discount subsidy
-  password?: string; // Stored plaintext passcode or password for easy admin control
-  lastSettledAt?: any; // Timestamp when admin cleared/settled the rider's commission and deliveries
-  blockReason?: string;
-  blockContact?: string;
-  needsUnblockAlert?: boolean;
-  unblockAlertMessage?: string;
+  riderCoords?: { latitude: number; longitude: number; updatedAt?: any };
+  riderOnline?: boolean;
+  isOnline?: boolean;
+  vehicleType?: string;
+  lastSettledAt?: any;
+  createdAt?: any;
+  updatedAt?: any;
+  [key: string]: any;
+}
+
+export interface DishSize {
+  name: string;
+  price: number;
+  imageUrl?: string;
+}
+
+export interface DishFlavor {
+  name: string;
+  price?: number;
+  originalPrice?: number;
+  extraPrice?: number;
+  imageUrl?: string;
+  isPopular?: boolean;
+}
+
+export interface DishAddOn {
+  name: string;
+  price: number;
+  originalPrice?: number;
+  imageUrl?: string;
+}
+
+export interface Dish {
+  id: string;
+  name: string;
+  description?: string;
+  price: number;
+  discountPrice?: number;
+  category: string;
+  restaurantName?: string;
+  imageUrl: string;
+  isAvailable?: boolean;
+  isVeg?: boolean;
+  isBestseller?: boolean;
+  isFeatured?: boolean;
+  type?: "food" | "grocery" | "service" | string;
+  position?: number;
+  rating?: number;
+  reviewCount?: number;
+  prepTime?: string;
+  openingTime?: string;
+  closingTime?: string;
+  sizes?: DishSize[];
+  flavors?: DishFlavor[];
+  addOns?: DishAddOn[];
+  [key: string]: any;
 }
 
 export interface OrderItem {
   dishId: string;
-  // Plain dish id (without the "-size-flavour-…" variant suffix baked into
-  // dishId). Lets cards find a dish that is in the cart only as a variant
-  // (e.g. a Large pizza) so the stepper shows instead of "+ Add" (audit
-  // 28 Nov #4).
   baseDishId?: string;
   name: string;
   price: number;
-  discountPrice?: number;
   quantity: number;
-  type: "food" | "service";
-  imageUrl?: string; // dish photo — shown as a thumbnail in the cart (Foodpanda-style, like the grocery basket)
-  serviceDuration?: string;
+  imageUrl?: string;
   restaurantName?: string;
-  commission?: number;
+  category?: string;
+  type?: string;
   selectedSize?: string;
   selectedFlavor?: string;
-  selectedAddOns?: { name: string; price: number }[];
-  specialInstructions?: string;
+  selectedAddOns?: Array<{ name: string; price: number }>;
+  notes?: string;
+  unit?: string;
+  [key: string]: any;
 }
 
 export interface Order {
   id: string;
+  orderNumber?: string;
   userId: string;
-  userName: string;
-  name?: string;
-  userPhone: string;
+  userName?: string;
+  userPhone?: string;
   phone?: string;
-  userAddress: string;
+  userAddress?: string;
   address?: string;
+  deliveryAddress?: string;
+  area?: string;
+  street?: string;
   items: OrderItem[];
+  subtotal?: number;
   totalPrice: number;
-  deliveryFee: number;
-  grandTotal: number;
-  status: 
-    | "payment_verification_pending"
-    | "placed" | "pending" | "accepted" | "confirmed" | "preparing" | "out_for_delivery" | "delivered" | "cancelled" // Food statuses
-    | "booked" | "diagnostic_on_way" | "diagnostic_underway" | "completed"; // Service statuses
-  riderName?: string; // or technician name
-  riderId?: string;
-  riderPhone?: string;
-  restaurantName?: string;
-  deliveryCompletedAt?: any; // Timestamp when delivered
-  eta?: string; // e.g. "1 Hour", "25 mins"
-  serviceTiming?: string;
-  createdAt: any; // Firestore Timestamp
-  paymentMethod: "COD" | "Easypaisa" | "Pay on Appointment" | "cod";
+  grandTotal?: number;
+  deliveryFee?: number;
+  siteTax?: number;
+  discount?: number;
+  voucherCode?: string;
+  voucherDiscount?: number;
+  voucherSubsidy?: number;
+  coinsRedeemed?: number;
+  coinsDiscount?: number;
+  tipAmount?: number;
+  status:
+    | "pending"
+    | "payment_pending"
+    | "confirmed"
+    | "accepted"
+    | "preparing"
+    | "picked_up"
+    | "on_the_way"
+    | "delivered"
+    | "completed"
+    | "cancelled"
+    | string;
+  paymentMethod?: "COD" | "Easypaisa" | string;
   paymentReceiptUrl?: string;
   paymentVerified?: boolean;
-  paymentRejected?: boolean;
-  paymentRejectionReason?: string;
-  paymentVerifiedAt?: any;
-  paymentAccountTitle?: string;
-  paymentAccountNumber?: string;
-  riderTip?: number;
-  isScheduled?: boolean;
-  scheduledTime?: string;
-  deliverySpeed?: "standard" | "priority";
-  leaveAtDoor?: boolean;
-  messageUponArrival?: boolean;
-  cutlery?: boolean;
-  cancelledBy?: string;
-  cancelledAt?: any;
-  orderType: "food" | "service" | "grocery";
-  deviceId?: string;
-  userCoords?: { latitude: number; longitude: number };
-  location?: {
-    area: string;
-    street: string;
-    lat?: number;
-    lng?: number;
-    googleMapsLink?: string;
-  };
-  riderCoords?: { latitude: number; longitude: number; lastUpdated?: number };
-  totalCommission?: number;
-  voucher?: {
-    code: string;
-    discountAmount: number;
-  };
-  rating?: number;
-  ratingComment?: string;
-  ratedAt?: any;
-  coinsUsed?: number; // How many coins were redeemed/deducted for this order
-  coinsEarned?: number; // How many coins were rewarded for this order
-  coinsCreditedToRider?: boolean; // Whether redeemed coins have been credited to rider wallet
-  discountCreditedToRider?: boolean; // Whether discount reimbursement has been credited to rider
-  discountSubsidyAmount?: number; // Total discount subsidy (Voucher + Coins)
+  speed?: "standard" | "express" | string;
+  orderType?: "food" | "grocery" | "medicine" | "service" | string;
+  isGrocery?: boolean;
+  riderId?: string;
+  riderName?: string;
+  riderPhone?: string;
+  riderCoords?: { latitude: number; longitude: number };
+  riderEtaMinutes?: number;
   riderSettled?: boolean;
-  riderSettledAt?: any;
-}
-
-export interface SystemSettings {
-  deliveryFee: number;
-  // New fee structure (27 Nov 2026) — stored in settings/delivery_config.
-  foodDeliveryFee?: number; // default 70 (deliveryFee is kept in sync as the legacy alias)
-  groceryDeliveryFee?: number; // default 100
-  medicineDeliveryFee?: number; // default 30
-  siteTax?: number; // flat Rs per order, default 12 — applies even when delivery is free
-  nightSurchargeAmount?: number; // added to the final delivery fee from nightSurchargeStartHour, default 30
-  nightSurchargeStartHour?: number; // 0–23, default 21 (9 PM)
-  // Homepage / voice controls (read by App.tsx with fallbacks)
-  voiceOrderEnabled?: boolean; // default true — floating voice-call button
-  chatAgentEnabled?: boolean; // default true — Munchi chat agent button
-  orderingEnabled?: boolean; // default true — admin toggle: OFF = customers can browse the full menu/site but CANNOT place any order (food/grocery/medicine/service, cart checkout + voice/chat orders all blocked); ON = ordering works normally. Stored in settings/delivery_config.
-  deliveryAreas?: string[]; // the "We Deliver Across Dadu City" areas
-  deliveryTimeText?: string; // e.g. "25–35 min"
-  minOrderAmount?: number; // LEGACY — nothing reads this; no admin control (dead field, kept so old docs still parse)
-  riderRangeKm?: number; // distance (km) from base beyond which the delivery fee doubles — LIVE, read by App.tsx
-  userRangeKm?: number;
-  baseLocationCoords?: { lat: number; lng: number };
-  bannerVersion?: number;
-  heroBgUrl?: string;
-  partnerShopsBgUrl?: string;
-  isMaintenanceMode?: boolean;
-  maintenanceMessage?: string;
-  liveTrackingEnabled?: boolean;
-  restaurantStatus?: {
-    isTemporarilyUnavailable: boolean; // manual toggle
-    openingTime: string; // e.g. "09:00"
-    closingTime: string; // e.g. "23:00"
-  };
-  restaurantStatuses?: Record<string, {
-    isTemporarilyUnavailable: boolean;
-    openingTime: string;
-    closingTime: string;
-    imageUrl?: string;
-    bgImageUrl?: string;
-    phone?: string;
-    minOrder?: string;
-    deliveryCharge?: string;
-    deliveryTime?: string;
-    tagline?: string;
-    coords?: { lat: number; lng: number };
-    lastSettledAt?: any;
-    commissionEnabled?: boolean;
-    commissionType?: "percentage" | "fixed";
-    commissionValue?: number;
-  }>;
-  // Loyalty Wallet Settings controlled by admin
-  loyaltyEnabled?: boolean;
-  loyaltyMinOrderForEarn?: number;
-  loyaltyEarnCoins?: number; // coin earn value (e.g. 15 flat or 5 percent)
-  loyaltyEarnType?: "fixed" | "percentage";
-  loyaltyMaxSpendCoins?: number; // max coins spendable per order
-  loyaltyAllowOnFood?: boolean;
-  loyaltyAllowOnGrocery?: boolean;
-  firstOrderFreeDelivery?: boolean; // New user's FIRST order = FREE delivery on food/grocery/medicine (default ON; admin can switch off in Store Controls)
-  // Store Controls — every user-panel option mirrored in the Admin Panel
-  easypaisaTitle?: string; // Easypaisa account title shown at checkout (default "Ghulam Murtaza")
-  easypaisaNumber?: string; // Easypaisa account number shown at checkout (default "03277004471")
-  whatsappNumber?: string; // Support/WhatsApp number, international format without "+" (default "923277004471")
-  tipOptions?: number[]; // Rider tip chips shown in cart (default [0, 50, 100, 200, 300])
-  priorityFee?: number; // Rs extra over the standard fee for Priority delivery (default 30)
-  priorityEnabled?: boolean; // show Priority speed option (default true)
-  freeDeliveryAboveAmount?: number; // food orders at/above this subtotal get FREE delivery (default 1000)
-  doubleFeeBelowAmount?: number; // delivery fee doubles below this food subtotal; 0 = disabled (default 500)
-  cutleryEnabled?: boolean; // show Cutlery toggle in cart (default true)
-  leaveAtDoorEnabled?: boolean; // show Leave at door toggle in cart (default true)
-  messageOnArrivalEnabled?: boolean; // show Message upon arrival toggle in cart (default true)
-  // Global image announcement or popup offer triggered by admin
-  announcement?: {
-    id: string;
-    imageUrl: string;
-    title?: string;
-    description?: string;
-    active: boolean;
-  };
-}
-
-export interface AppNotification {
-  id: string;
-  userId: string;
-  title: string;
-  message: string;
-  createdAt: any;
-  read: boolean;
+  userCoords?: { latitude: number; longitude: number };
+  location?: { area?: string; street?: string; lat?: number; lng?: number; googleMapsLink?: string };
+  deliveryInstructions?: string;
+  instructions?: string;
+  rating?: number;
+  riderRating?: number;
+  reviewComment?: string;
+  createdAt?: any;
+  updatedAt?: any;
+  deliveryCompletedAt?: any;
+  [key: string]: any;
 }
 
 export interface FoodCategory {
   id: string;
   name: string;
+  emoji?: string;
   subtitle?: string;
+  color?: string;
   imageUrl?: string;
   bgImageUrl?: string;
-  emoji?: string;
-  color?: string;
+  isAvailable?: boolean;
   position?: number;
-  isAvailable: boolean;
+  count?: number;
 }
 
 export interface GroceryCategory {
   id: string;
   name: string;
+  emoji?: string;
+  subtitle?: string;
   imageUrl?: string;
-  isAvailable: boolean;
+  color?: string;
+  isAvailable?: boolean;
   position?: number;
 }
 
@@ -268,232 +205,243 @@ export interface GroceryProduct {
   id: string;
   name: string;
   description?: string;
-  imageUrl: string;
   price: number;
   discountPrice?: number;
-  costPrice?: number; // admin-entered cost/market price — margin = selling price − cost
-  unit: string;
-  packSize?: string;
-  stock: number; // custom number or boolean representation
   categoryId: string;
-  isAvailable: boolean;
-  commission?: number;
+  unit?: string;
+  stock: number;
+  imageUrl: string;
+  extraImages?: string[];
+  isAvailable?: boolean;
+  isFeatured?: boolean;
+  position?: number;
+  brand?: string;
+  [key: string]: any;
 }
 
 export interface GroceryOrderItem {
   productId: string;
   name: string;
   price: number;
-  discountPrice?: number;
   quantity: number;
-  unit: string;
   imageUrl: string;
-  commission?: number;
-  // Attached by the cart builder so the drawer can tell a medicine's
-  // category without a catalogue lookup (M24).
+  unit?: string;
   categoryId?: string;
-}
-
-export interface GroceryOrder {
-  id: string;
-  userId: string;
-  userName: string;
-  userPhone: string;
-  userAddress: string;
-  items: GroceryOrderItem[];
-  totalPrice: number;
-  deliveryFee: number;
-  grandTotal: number;
-  status: "payment_verification_pending" | "placed" | "accepted" | "out_for_delivery" | "delivered" | "cancelled";
-  createdAt: any;
-  paymentMethod: "COD" | "Easypaisa";
-  paymentReceiptUrl?: string;
-  paymentVerified?: boolean;
-  paymentRejected?: boolean;
-  paymentRejectionReason?: string;
-  paymentVerifiedAt?: any;
-  paymentAccountTitle?: string;
-  paymentAccountNumber?: string;
-  riderTip?: number;
-  isScheduled?: boolean;
-  scheduledTime?: string;
-  cancelledBy?: string;
-  cancelledAt?: any;
-  orderType: "grocery";
-  deviceId?: string;
-  riderId?: string;
-  riderName?: string;
-  riderPhone?: string;
-  userCoords?: { latitude: number; longitude: number };
-  location?: {
-    area: string;
-    street: string;
-    lat?: number;
-    lng?: number;
-    googleMapsLink?: string;
-  };
-  totalCommission?: number;
-  eta?: string;
-  voucher?: {
-    code: string;
-    discountAmount: number;
-  };
-  coinsUsed?: number;
-  coinsEarned?: number;
-  coinsCreditedToRider?: boolean;
-  discountCreditedToRider?: boolean;
-  discountSubsidyAmount?: number;
-  riderSettled?: boolean;
-  riderSettledAt?: any;
+  [key: string]: any;
 }
 
 export interface GroceryDeliveryConfig {
   baseDeliveryFee: number;
   freeDeliveryAboveAmount: number;
-  allowMixedCart: boolean;
-  medicineDeliveryFee?: number; // separate delivery fee for medicine orders (default 30)
+  allowMixedCart?: boolean;
+  doubleFeeBelowAmount?: number;
+  medicineDeliveryFee?: number;
+  [key: string]: any;
 }
 
-export interface Device {
-  id: string;
-  banned: boolean;
-  lastActive: any;
-  lastUserName?: string;
-  lastUserPhone?: string;
+export interface GroceryOrder extends Order {
+  isGrocery?: boolean;
 }
 
 export interface Banner {
   id: string;
-  imageUrl: string;
-  restaurantName: string;
+  title?: string;
+  subtitle?: string;
   detail?: string;
-  isActive: boolean;
+  restaurantName?: string;
+  imageUrl: string;
+  link?: string;
+  isActive?: boolean;
   position?: number;
+  [key: string]: any;
+}
+
+export interface AppNotification {
+  id: string;
+  userId: string;
+  title: string;
+  message: string;
+  type?: string;
+  orderId?: string;
+  read?: boolean;
+  isRead?: boolean;
   createdAt?: any;
+  [key: string]: any;
+}
+
+export interface RestaurantStatusConfig {
+  isClosed?: boolean;
+  isTemporarilyUnavailable?: boolean;
+  openingTime?: string;
+  closingTime?: string;
+  imageUrl?: string;
+  bgImageUrl?: string;
+  deliveryFee?: number;
+  minOrder?: number;
+  deliveryTime?: string;
+  rating?: number;
+  reviewCount?: number;
+  coords?: { lat: number; lng: number };
+  address?: string;
+  phone?: string;
+  [key: string]: any;
+}
+
+export interface SystemSettings {
+  deliveryFee?: number;
+  foodDeliveryFee?: number;
+  groceryDeliveryFee?: number;
+  medicineDeliveryFee?: number;
+  freeDeliveryAboveAmount?: number;
+  doubleFeeBelowAmount?: number;
+  siteTax?: number;
+  nightSurchargeAmount?: number;
+  nightSurchargeStartHour?: number;
+  deliveryTimeText?: string;
+  firstOrderFreeDelivery?: boolean;
+  orderingEnabled?: boolean;
+  isMaintenanceMode?: boolean;
+  maintenanceMessage?: string;
+  voiceOrderEnabled?: boolean;
+  chatAgentEnabled?: boolean;
+  loyaltyEnabled?: boolean;
+  coinsPerOrder?: number;
+  coinValuePkr?: number;
+  minCoinsToRedeem?: number;
+  easypaisaTitle?: string;
+  easypaisaNumber?: string;
+  whatsappNumber?: string;
+  deliveryAreas?: string[];
+  baseLocationCoords?: { lat: number; lng: number };
+  maxDeliveryRadiusKm?: number;
+  restaurantStatus?: RestaurantStatusConfig;
+  restaurantStatuses?: Record<string, RestaurantStatusConfig>;
+  announcement?: {
+    id: string;
+    active: boolean;
+    title?: string;
+    message?: string;
+    description?: string;
+    imageUrl?: string;
+    [key: string]: any;
+  };
+  [key: string]: any;
 }
 
 export interface Voucher {
   id: string;
   code: string;
-  discountType: "percentage" | "fixed";
+  title?: string;
+  description?: string;
+  discountType: "percentage" | "fixed" | "free_delivery";
   discountValue: number;
-  minOrderAmount?: number;
   maxDiscountAmount?: number;
+  minOrderAmount?: number;
   applicableType?: "all" | "food_only" | "grocery_only" | "restaurant";
   applicableRestaurant?: string;
-  expiryDate?: string; // ISO format e.g. "2026-12-31T23:59" or date string
-  maxUses: number; // 0 = unlimited total claims across all users
-  currentUses: number; // total redemptions so far
-  perUserLimit?: number; // max uses allowed per user (default: 1)
-  usedUserIds?: string[]; // uids of users who have redeemed this voucher
-  userUsageCount?: { [uid: string]: number }; // count of redemptions by each uid
-  assignedUserIds?: string[];
-  assignedUserNames?: { [uid: string]: string };
-  successMessage?: string;
   isActive: boolean;
+  expiresAt?: any;
+  usageLimit?: number;
+  usedCount?: number;
+  perUserLimit?: number;
+  usedBy?: Record<string, number> | string[];
+  redeemedBy?: string[];
+  assignedToUsers?: string[];
+  assignedUserIds?: string[];
+  isPrivate?: boolean;
   createdAt?: any;
+  updatedAt?: any;
+  [key: string]: any;
 }
 
-/**
- * Checks if a voucher has expired based on its expiryDate field.
- */
 export function isVoucherExpired(voucher?: Voucher | null): boolean {
-  if (!voucher || !voucher.expiryDate) return false;
-  try {
-    const expTime = new Date(voucher.expiryDate).getTime();
-    if (isNaN(expTime)) return false;
-    return Date.now() > expTime;
-  } catch {
-    return false;
+  if (!voucher?.expiresAt) return false;
+  let expiryMs = 0;
+  const raw = voucher.expiresAt;
+  if (typeof raw === "number") {
+    expiryMs = raw;
+  } else if (typeof raw === "string") {
+    expiryMs = Date.parse(raw);
+  } else if (raw instanceof Date) {
+    expiryMs = raw.getTime();
+  } else if (typeof raw?.toMillis === "function") {
+    expiryMs = raw.toMillis();
+  } else if (typeof raw?.seconds === "number") {
+    expiryMs = raw.seconds * 1000;
   }
+  if (!expiryMs || Number.isNaN(expiryMs)) return false;
+  return Date.now() > expiryMs;
 }
 
-/**
- * Checks whether a specific user is eligible to use this voucher based on:
- * - Active state
- * - Expiry date
- * - Total system limit (maxUses)
- * - Assigned user restrictions
- * - Per-user redemption limit (perUserLimit, default 1)
- */
 export function canUserUseVoucher(
-  voucher?: Voucher | null,
-  userId?: string | null
+  voucher: Voucher | null | undefined,
+  userId?: string | null,
 ): { allowed: boolean; reason?: string } {
-  if (!voucher) return { allowed: false, reason: "Voucher not found." };
-  if (!voucher.isActive) return { allowed: false, reason: "Yeh voucher is waqt active nahi hai." };
-  if (isVoucherExpired(voucher)) return { allowed: false, reason: "Yeh voucher expire ho chuka hai." };
+  if (!voucher) return { allowed: false, reason: "Invalid voucher code." };
+  if (!voucher.isActive) return { allowed: false, reason: "This voucher is currently inactive." };
+  if (isVoucherExpired(voucher)) return { allowed: false, reason: "This voucher has expired." };
 
-  // Total system claims cap
-  if (voucher.maxUses && voucher.maxUses > 0 && (voucher.currentUses || 0) >= voucher.maxUses) {
-    return { allowed: false, reason: `Is voucher ki total limit (${voucher.maxUses} users) khatam ho chuki hai.` };
-  }
-
-  // Assigned user restriction
-  if (voucher.assignedUserIds && voucher.assignedUserIds.length > 0) {
-    if (!userId || !voucher.assignedUserIds.includes(userId)) {
-      return { allowed: false, reason: "Yeh exclusive voucher aapke account ke liye assign nahi kiya gaya." };
+  if (typeof voucher.usageLimit === "number" && voucher.usageLimit > 0) {
+    if ((voucher.usedCount || 0) >= voucher.usageLimit) {
+      return { allowed: false, reason: "This voucher has reached its redemption limit." };
     }
   }
 
-  // Per-user usage limit (default 1 use per user)
-  const limitPerUser = voucher.perUserLimit !== undefined && voucher.perUserLimit > 0 ? voucher.perUserLimit : 1;
+  const assignedList = [
+    ...(Array.isArray(voucher.assignedToUsers) ? voucher.assignedToUsers : []),
+    ...(Array.isArray(voucher.assignedUserIds) ? voucher.assignedUserIds : []),
+  ].filter(Boolean);
+
+  if (assignedList.length > 0 || voucher.isPrivate) {
+    if (!userId || !assignedList.includes(userId)) {
+      return { allowed: false, reason: "This exclusive voucher is assigned to specific accounts." };
+    }
+  }
+
   if (userId) {
-    const userUsedCount = voucher.userUsageCount?.[userId] ?? (voucher.usedUserIds?.includes(userId) ? 1 : 0);
-    if (userUsedCount >= limitPerUser) {
-      return {
-        allowed: false,
-        reason: `Aap yeh voucher pehle hi ${limitPerUser === 1 ? "ek bar" : `${limitPerUser} bar`} use kar chuke hain.`
-      };
+    const perUserLimit = typeof voucher.perUserLimit === "number" && voucher.perUserLimit > 0 ? voucher.perUserLimit : 1;
+    let userUses = 0;
+    if (Array.isArray(voucher.usedBy)) {
+      userUses = voucher.usedBy.filter((u) => u === userId).length;
+    } else if (voucher.usedBy && typeof voucher.usedBy === "object") {
+      userUses = Number(voucher.usedBy[userId] || 0);
+    }
+    if (Array.isArray(voucher.redeemedBy)) {
+      userUses = Math.max(userUses, voucher.redeemedBy.filter((u) => u === userId).length);
+    }
+    if (userUses >= perUserLimit) {
+      return { allowed: false, reason: "You have already used this voucher." };
     }
   }
 
   return { allowed: true };
 }
 
-/**
- * Checks if a voucher is exhausted for a user (should be hidden or marked used)
- */
-export function isVoucherExhaustedForUser(
-  voucher: Voucher,
-  userId?: string | null
-): boolean {
-  if (!voucher.isActive || isVoucherExpired(voucher)) return true;
-  if (voucher.maxUses && voucher.maxUses > 0 && (voucher.currentUses || 0) >= voucher.maxUses) return true;
-  if (userId) {
-    const limitPerUser = voucher.perUserLimit !== undefined && voucher.perUserLimit > 0 ? voucher.perUserLimit : 1;
-    const userUsedCount = voucher.userUsageCount?.[userId] ?? (voucher.usedUserIds?.includes(userId) ? 1 : 0);
-    if (userUsedCount >= limitPerUser) return true;
-  }
-  return false;
-}
+export function calculateVoucherDiscount(voucher: Voucher | null | undefined, subtotal: number): number {
+  if (!voucher || !voucher.isActive || isVoucherExpired(voucher)) return 0;
+  const safeSubtotal = Math.max(0, Number(subtotal) || 0);
+  if (voucher.minOrderAmount && safeSubtotal < voucher.minOrderAmount) return 0;
 
-/**
- * Calculates the exact rupee discount given a voucher and order subtotal.
- */
-export function calculateVoucherDiscount(voucher: Voucher, subtotal: number): number {
-  if (!voucher || subtotal <= 0) return 0;
-  if (voucher.minOrderAmount && subtotal < voucher.minOrderAmount) return 0;
-  
   if (voucher.discountType === "percentage") {
-    let discount = (subtotal * voucher.discountValue) / 100;
+    let disc = Math.round((safeSubtotal * (Number(voucher.discountValue) || 0)) / 100);
     if (voucher.maxDiscountAmount && voucher.maxDiscountAmount > 0) {
-      discount = Math.min(discount, voucher.maxDiscountAmount);
+      disc = Math.min(disc, voucher.maxDiscountAmount);
     }
-    return Math.round(discount);
-  } else {
-    return Math.min(subtotal, Math.round(voucher.discountValue));
+    return Math.min(safeSubtotal, Math.max(0, disc));
   }
+
+  if (voucher.discountType === "fixed") {
+    return Math.min(safeSubtotal, Math.max(0, Math.round(Number(voucher.discountValue) || 0)));
+  }
+
+  return 0;
 }
 
-/**
- * Standardized utility to fetch a user's loyalty coin balance.
- * NO free coins: only coins actually earned (and stored in loyaltyCoins)
- * count. The old ordersCount * earnRate fallback handed out phantom coins
- * for orders that never earned any — removed 27 Nov 2026 (user: no free coins).
- */
-export function getUserCoins(user: UserProfile | null, settings?: SystemSettings): number {
+export function getUserCoins(
+  user?: UserProfile | null,
+  _settings?: SystemSettings | null,
+): number {
   if (!user) return 0;
-  void settings;
-  return user.loyaltyCoins ?? 0;
+  const raw = user.loyaltyCoins ?? user.coinsCollected ?? 0;
+  return Math.max(0, Math.floor(Number(raw) || 0));
 }

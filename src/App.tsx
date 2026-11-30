@@ -313,6 +313,18 @@ function mergeOwnerFirst<T extends { id: string }>(owner: T[], live: T[]): T[] {
   return [...byId.values()];
 }
 
+function dedupeById<T extends { id?: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const item of items) {
+    const id = item?.id;
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(item);
+  }
+  return out;
+}
+
 // Default opening hours per food restaurant, from the bundled catalogue
 // (src/data/localDishes.ts). Used when a dish AND the admin settings both
 // carry no hours — which is the case for most live dishes: the Firestore
@@ -434,8 +446,12 @@ export default function App() {
     }
   };
 
-  const initialDishes = readCatalogForPaint<Dish[]>("menu", "dadu_cached_dishes", LOCAL_DISHES);
-  const [dishes, setDishes] = useState<Dish[]>(() => initialDishes && initialDishes.length > 0 ? initialDishes : LOCAL_DISHES);
+  const initialDishes = dedupeById(
+    readCatalogForPaint<Dish[]>("menu", "dadu_cached_dishes", LOCAL_DISHES),
+  );
+  const [dishes, setDishes] = useState<Dish[]>(() =>
+    initialDishes.length > 0 ? initialDishes : LOCAL_DISHES,
+  );
   const [isLoadingDishes, setIsLoadingDishes] = useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -596,7 +612,9 @@ export default function App() {
   const lastRefreshSignalRef = useRef<number>(0);
   const refreshSignalInitRef = useRef(false);
   const [foodCategories, setFoodCategories] = useState<FoodCategory[]>(() =>
-    readCatalogForPaint<FoodCategory[]>("foodCategories", "dadu_cached_food_categories", DEFAULT_FOOD_CATEGORIES as any),
+    dedupeById(
+      readCatalogForPaint<FoodCategory[]>("foodCategories", "dadu_cached_food_categories", DEFAULT_FOOD_CATEGORIES as any),
+    ),
   );
   const [groceryCategories, setGroceryCategories] = useState<GroceryCategory[]>(() =>
     // Owner categories are the built-in default (incl. gcat_medicine, available)
@@ -970,128 +988,186 @@ export default function App() {
       return null;
     }
   });
-  const googleSignInInFlightRef = useRef<string | null>(null);
+  const googleSignInPromiseRef = useRef<{ uid: string; promise: Promise<void> } | null>(null);
   const handleGoogleUser = async (gUser: { uid: string; displayName: string | null; email: string | null; photoURL: string | null }) => {
-        if (googleSignInInFlightRef.current === gUser.uid) return;
-        googleSignInInFlightRef.current = gUser.uid;
+    if (googleSignInPromiseRef.current?.uid === gUser.uid) {
+      return googleSignInPromiseRef.current.promise;
+    }
+    const run = (async () => {
+      try {
         try {
-          const googleEmail = (gUser.email || "").trim().toLowerCase();
-          let docId = `g_${gUser.uid}`;
-          let existingData: any = null;
+          sessionStorage.removeItem("dadu_google_redirect_pending");
+        } catch {
+          // ignore
+        }
 
-          // Sync the Firestore profile. A transient Firestore failure must NOT
-          // stop the login itself — the local login below always runs.
+        const rawEmail = (gUser.email || "").trim();
+        const googleEmail = rawEmail.toLowerCase();
+        const isOwnerAdminEmail = googleEmail === "dadumeer469@gmail.com";
+        let docId = `g_${gUser.uid}`;
+        let existingData: any = null;
+
+        // 1. Direct lookup on users/g_<uid> FIRST (always permitted by isOwner, 1 read).
+        try {
+          const directSnap = await getDoc(doc(db, "users", docId));
+          if (directSnap.exists()) {
+            existingData = directSnap.data();
+          }
+        } catch (e: any) {
+          console.warn("[google-login] direct profile lookup failed:", e?.code || e);
+        }
+
+        // 2. Fallback lookup by firebaseUid (in case user migrated from another docId).
+        if (!existingData && gUser.uid) {
           try {
-            if (googleEmail) {
-              const q = query(collection(db, "users"), where("email", "==", googleEmail));
+            const qUid = query(collection(db, "users"), where("firebaseUid", "==", gUser.uid));
+            const snapUid = await getDocs(qUid);
+            if (!snapUid.empty) {
+              docId = snapUid.docs[0].id;
+              existingData = snapUid.docs[0].data();
+            }
+          } catch {
+            // non-fatal
+          }
+        }
+
+        // 3. Fallback lookup by email (try exact token casing first, then lowercase).
+        if (!existingData && googleEmail) {
+          const emailsToTry = rawEmail && rawEmail !== googleEmail ? [rawEmail, googleEmail] : [googleEmail];
+          for (const candidateEmail of emailsToTry) {
+            try {
+              const q = query(collection(db, "users"), where("email", "==", candidateEmail));
               const snap = await getDocs(q);
               if (!snap.empty) {
                 docId = snap.docs[0].id;
                 existingData = snap.docs[0].data();
+                break;
               }
+            } catch {
+              // Ignore rule/casing query errors so profile creation still proceeds
             }
-
-            if (!existingData) {
-              const directSnap = await getDoc(doc(db, "users", docId));
-              if (directSnap.exists()) {
-                existingData = directSnap.data();
-              }
-            }
-
-            if (existingData && (existingData.status === "blocked" || existingData.isBlacklisted)) {
-              throw new Error("This account has been restricted. Contact support at 03277004471.");
-            }
-
-            const profileRef = doc(db, "users", docId);
-            if (existingData) {
-              await setDoc(
-                profileRef,
-                {
-                  firebaseUid: gUser.uid,
-                  email: googleEmail || existingData.email || "",
-                  name: existingData.name || gUser.displayName || "Dadu Customer",
-                  status: existingData.status === "locked" ? "locked" : "verified",
-                },
-                { merge: true }
-              ).catch(() => {});
-            } else {
-              const newProfile: any = {
-                uid: docId,
-                firebaseUid: gUser.uid,
-                name: gUser.displayName || "Dadu Customer",
-                email: googleEmail,
-                phone: "",
-                address: manualAddress ? `${manualAddress.area}, ${manualAddress.street}` : "",
-                role: "buyer",
-                status: "verified",
-                ordersCount: 0,
-                totalOrders: 0,
-                isBlacklisted: false,
-                createdAt: new Date(),
-              };
-              if (globalCoords) {
-                newProfile.savedLocation = {
-                  lat: globalCoords.latitude,
-                  lng: globalCoords.longitude,
-                  area: manualAddress?.area || "",
-                  street: manualAddress?.street || "",
-                };
-              }
-              await setDoc(profileRef, newProfile).catch(() => {});
-            }
-          } catch (e: any) {
-            if (e?.message && /restricted/.test(e.message)) throw e;
-            console.warn("[google-login] profile sync failed, continuing with local login:", e?.code || e);
           }
-
-          const directProfile: UserProfile = {
-            name: (existingData?.name as string) || gUser.displayName || "Dadu Customer",
-            phone: (existingData?.phone as string) || "",
-            email: googleEmail || (existingData?.email as string) || "",
-            address: (existingData?.address as string) || "",
-            role: (existingData?.role as UserProfile["role"]) || "buyer",
-            ordersCount: (existingData?.ordersCount as number) || (existingData?.totalOrders as number) || 0,
-            ...(existingData || {}),
-            uid: docId,
-          } as UserProfile;
-
-          // Persist cached profile BEFORE writing dadu_user_phone + dispatching
-          // storage event so initializeUser never overwrites Google name/email
-          // with a generic "Dadu Guest" fallback if Firestore is slow/offline.
-          try {
-            setCachedData("dadu_cached_user", directProfile);
-            localStorage.setItem("dadu_user_phone", docId);
-          } catch {
-            // ignore
-          }
-          setCurrentUser(directProfile);
-          window.dispatchEvent(new StorageEvent("storage", { key: "dadu_user_phone" }));
-          setIsAuthOpen(false);
-          setToastNotification({
-            title: "Signed in with Google",
-            message: `Welcome, ${directProfile.name || "Customer"}!`,
-          });
-        } finally {
-          googleSignInInFlightRef.current = null;
         }
+
+        if (existingData && (existingData.status === "blocked" || existingData.isBlacklisted)) {
+          throw new Error("This account has been restricted. Contact support at 03277004471.");
+        }
+
+        // 4. Persist/merge Firestore profile in its own try/catch so a query hiccup never aborts saving.
+        const resolvedRole: UserProfile["role"] =
+          (existingData?.role as UserProfile["role"]) || (isOwnerAdminEmail ? "admin" : "buyer");
+        try {
+          const profileRef = doc(db, "users", docId);
+          if (existingData) {
+            await setDoc(
+              profileRef,
+              {
+                firebaseUid: gUser.uid,
+                email: googleEmail || existingData.email || "",
+                name: existingData.name || gUser.displayName || "Dadu Customer",
+                status: existingData.status === "locked" ? "locked" : "verified",
+              },
+              { merge: true }
+            );
+          } else {
+            const newProfile: any = {
+              uid: docId,
+              firebaseUid: gUser.uid,
+              name: gUser.displayName || "Dadu Customer",
+              email: googleEmail,
+              phone: "",
+              address: manualAddress ? `${manualAddress.area}, ${manualAddress.street}` : "",
+              role: resolvedRole,
+              status: "verified",
+              ordersCount: 0,
+              totalOrders: 0,
+              isBlacklisted: false,
+              createdAt: new Date(),
+            };
+            if (globalCoords) {
+              newProfile.savedLocation = {
+                lat: globalCoords.latitude,
+                lng: globalCoords.longitude,
+                area: manualAddress?.area || "",
+                street: manualAddress?.street || "",
+              };
+            }
+            await setDoc(profileRef, newProfile, { merge: true });
+          }
+        } catch (e: any) {
+          console.warn("[google-login] profile sync write warning (continuing with local session):", e?.code || e);
+        }
+
+        const directProfile: UserProfile = {
+          name: (existingData?.name as string) || gUser.displayName || "Dadu Customer",
+          phone: (existingData?.phone as string) || "",
+          email: googleEmail || (existingData?.email as string) || "",
+          address: (existingData?.address as string) || (manualAddress ? `${manualAddress.area}, ${manualAddress.street}` : ""),
+          role: resolvedRole,
+          ordersCount: (existingData?.ordersCount as number) || (existingData?.totalOrders as number) || 0,
+          ...(existingData || {}),
+          uid: docId,
+        } as UserProfile;
+
+        // Persist cached profile BEFORE writing dadu_user_phone + dispatching
+        // storage event so initializeUser never overwrites Google name/email.
+        try {
+          setCachedData("dadu_cached_user", directProfile);
+          localStorage.setItem("dadu_user_phone", docId);
+        } catch {
+          // ignore
+        }
+        setCurrentUser(directProfile);
+        window.dispatchEvent(new StorageEvent("storage", { key: "dadu_user_phone" }));
+        setIsAuthOpen(false);
+        setToastNotification({
+          title: "Signed in with Google",
+          message: `Welcome, ${directProfile.name || "Customer"}!`,
+        });
+      } finally {
+        if (googleSignInPromiseRef.current?.uid === gUser.uid) {
+          googleSignInPromiseRef.current = null;
+        }
+      }
+    })();
+
+    googleSignInPromiseRef.current = { uid: gUser.uid, promise: run };
+    return run;
   };
 
-  // Google redirect sign-in pickup: after "Continue with Google" redirects
-  // to Google and back, complete the sign-in here (same profile logic as
-  // the AuthModal callback). Runs once on mount; no-op when there is no
-  // pending redirect result.
+  const handleGoogleUserRef = useRef(handleGoogleUser);
+  handleGoogleUserRef.current = handleGoogleUser;
+
+  // Google redirect sign-in pickup: after "Full-Page Google Redirect" returns,
+  // complete the sign-in here. If browser storage partitioning blocked the
+  // redirect result, let the user know clearly instead of failing silently.
   useEffect(() => {
     let cancelled = false;
     getRedirectResult(auth)
       .then((result) => {
-        if (cancelled || !result?.user) return;
-        const u = result.user;
-        return handleGoogleUser({
-          uid: u.uid,
-          displayName: u.displayName,
-          email: u.email,
-          photoURL: u.photoURL,
-        });
+        if (cancelled) return;
+        if (result?.user) {
+          const u = result.user;
+          return handleGoogleUserRef.current({
+            uid: u.uid,
+            displayName: u.displayName,
+            email: u.email,
+            photoURL: u.photoURL,
+          });
+        }
+        try {
+          const pendingTs = Number(sessionStorage.getItem("dadu_google_redirect_pending") || 0);
+          if (pendingTs && Date.now() - pendingTs < 5 * 60 * 1000 && !auth.currentUser) {
+            sessionStorage.removeItem("dadu_google_redirect_pending");
+            setToastNotification({
+              title: "Google Login Dobara Try Karein",
+              message: "Browser ne redirect session block kiya — Sign In khol kar 'Continue with Google' ya Alternate Login tap karein.",
+              durationMs: 6000,
+            });
+          }
+        } catch {
+          // ignore
+        }
       })
       .catch((e) => {
         console.warn("[google-redirect] getRedirectResult failed:", e?.code || e);
@@ -1101,11 +1177,10 @@ export default function App() {
     };
   }, []);
 
-  // Fallback: Firebase persists the redirect session even when
-  // getRedirectResult returns null. When a GOOGLE user is signed in to
-  // Firebase but the app has no saved phone/doc yet, complete the same
-  // Google profile setup. Phone sign-ins are excluded (their docId is the
-  // phone number, not g_<uid>).
+  // Auth state sync:
+  // 1) Completes Google sign-in if Firebase restored a Google session before localStorage was written.
+  // 2) Refreshes Google user's Firestore profile once request.auth becomes ready after page reload
+  //    (prevents mount-time permission-denied before Firebase Auth finishes restoring IndexedDB state).
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (fbUser) => {
       if (!fbUser) return;
@@ -1113,24 +1188,32 @@ export default function App() {
         (pr: any) => pr?.providerId === "google.com"
       );
       if (!isGoogle) return;
-      if (typeof window !== "undefined" && localStorage.getItem("dadu_user_phone")) return;
-      handleGoogleUser({
-        uid: fbUser.uid,
-        displayName: fbUser.displayName,
-        email: fbUser.email,
-        photoURL: fbUser.photoURL,
-      }).catch((e) => {
-        console.warn("[google-redirect] onAuthStateChanged pickup failed:", e?.code || e);
-      });
+      const savedId = typeof window !== "undefined" ? localStorage.getItem("dadu_user_phone") : null;
+      if (!savedId) {
+        handleGoogleUserRef.current({
+          uid: fbUser.uid,
+          displayName: fbUser.displayName,
+          email: fbUser.email,
+          photoURL: fbUser.photoURL,
+        }).catch((e) => {
+          console.warn("[google-redirect] onAuthStateChanged pickup failed:", e?.code || e);
+        });
+      } else if (savedId.startsWith("g_")) {
+        // Re-sync Firestore profile silently now that Firebase Auth token is active
+        getDoc(doc(db, "users", savedId))
+          .then((snap) => {
+            if (!snap.exists()) return;
+            const liveProfile = { ...snap.data(), uid: savedId } as UserProfile;
+            setCurrentUser(liveProfile);
+            setCachedData("dadu_cached_user", liveProfile);
+          })
+          .catch(() => {});
+      }
     });
     return () => unsub();
   }, []);
 
-  // Second fallback: the redirect session can finish restoring AFTER the
-  // mount effects above run. Re-check the already-signed-in Firebase user
-  // a moment later (and again on window focus) and complete the Google
-  // login if it is still missing. This is what makes the login stick when
-  // getRedirectResult returns null and the auth listener fires too early.
+  // Delayed safety pickup if Firebase restores redirect session slightly after mount
   useEffect(() => {
     let stopped = false;
     const tryPickup = () => {
@@ -1143,7 +1226,7 @@ export default function App() {
         );
         if (!isGoogle) return;
         if (typeof window !== "undefined" && localStorage.getItem("dadu_user_phone")) return;
-        handleGoogleUser({
+        handleGoogleUserRef.current({
           uid: fbUser.uid,
           displayName: fbUser.displayName,
           email: fbUser.email,
@@ -1760,7 +1843,7 @@ export default function App() {
         if (cancelled) return;
         if (patched.mode === "cache") return;
         if (patched.mode === "patched") {
-          const list = [...patched.list].sort(
+          const list = dedupeById([...patched.list]).sort(
             (a, b) => (a.position || 0) - (b.position || 0),
           );
           setDishes(list);
@@ -1794,7 +1877,7 @@ export default function App() {
         );
         if (cancelled) return;
         if (patched.mode === "cache" || patched.mode === "patched") {
-          const list = [...(patched.mode === "patched" ? patched.list : base)].sort(
+          const list = dedupeById([...(patched.mode === "patched" ? patched.list : base)]).sort(
             (a, b) => (a.position || 0) - (b.position || 0),
           );
           setDishes(list);
@@ -5527,11 +5610,67 @@ export default function App() {
                 ? phone.trim().toLowerCase()
                 : sanitizePhone(phone);
 
-            // Look up staff / admin / rider account in Firestore
+            // Look up staff / admin / rider account in Firestore.
+            // For email logins, authenticate with Firebase Auth FIRST so
+            // request.auth is valid before querying the users collection!
             let staffData: any = null;
             let staffDocId = "";
+            let authenticated = false;
 
-            if (!isEmail) {
+            if (isEmail) {
+              try {
+                const cred = await signInWithEmailAndPassword(auth, cleanId, password);
+                authenticated = true;
+                const uid = cred.user.uid;
+                for (const candidateId of [uid, `g_${uid}`]) {
+                  try {
+                    const snap = await getDoc(doc(db, "users", candidateId));
+                    if (snap.exists()) {
+                      staffData = snap.data();
+                      staffDocId = snap.id;
+                      break;
+                    }
+                  } catch {
+                    // continue
+                  }
+                }
+              } catch {
+                // Fall through to Firestore email lookup (if already admin or custom staff password)
+              }
+
+              if (!staffData) {
+                try {
+                  const q = query(collection(db, "users"), where("email", "==", cleanId));
+                  const qSnap = await getDocs(q);
+                  if (!qSnap.empty) {
+                    staffData = qSnap.docs[0].data();
+                    staffDocId = qSnap.docs[0].id;
+                  }
+                } catch {
+                  // ignore
+                }
+              }
+
+              // Owner admin Gmail authenticated via Firebase Auth even if profile doc wasn't created yet
+              if (authenticated && !staffData && cleanId === "dadumeer469@gmail.com" && auth.currentUser) {
+                staffDocId = `g_${auth.currentUser.uid}`;
+                staffData = {
+                  uid: staffDocId,
+                  firebaseUid: auth.currentUser.uid,
+                  name: auth.currentUser.displayName || "Dadu Food Admin",
+                  email: cleanId,
+                  phone: "",
+                  address: "",
+                  role: "admin",
+                  status: "verified",
+                  ordersCount: 0,
+                  totalOrders: 0,
+                  isBlacklisted: false,
+                  createdAt: new Date(),
+                };
+                await setDoc(doc(db, "users", staffDocId), staffData, { merge: true }).catch(() => {});
+              }
+            } else {
               const directSnap = await getDoc(doc(db, "users", cleanId));
               if (directSnap.exists()) {
                 staffData = directSnap.data();
@@ -5544,13 +5683,6 @@ export default function App() {
                   staffDocId = qSnap.docs[0].id;
                 }
               }
-            } else {
-              const q = query(collection(db, "users"), where("email", "==", cleanId));
-              const qSnap = await getDocs(q);
-              if (!qSnap.empty) {
-                staffData = qSnap.docs[0].data();
-                staffDocId = qSnap.docs[0].id;
-              }
             }
 
             if (!staffData || !["admin", "staff", "rider"].includes(staffData.role)) {
@@ -5558,14 +5690,15 @@ export default function App() {
             }
 
             // Authenticate via Firebase Auth Email/Password (or stored staff password field in Firestore)
-            const authEmail = staffData.email || (isEmail ? cleanId : `${cleanId}@dadu247.com`);
-            let authenticated = false;
-            try {
-              await signInWithEmailAndPassword(auth, authEmail, password);
-              authenticated = true;
-            } catch {
-              if (staffData.password && typeof staffData.password === "string" && staffData.password === password) {
+            if (!authenticated) {
+              const authEmail = staffData.email || (isEmail ? cleanId : `${cleanId}@dadu247.com`);
+              try {
+                await signInWithEmailAndPassword(auth, authEmail, password);
                 authenticated = true;
+              } catch {
+                if (staffData.password && typeof staffData.password === "string" && staffData.password === password) {
+                  authenticated = true;
+                }
               }
             }
 

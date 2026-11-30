@@ -1,547 +1,312 @@
-import React, { useState, useEffect, Suspense } from "react";
-import { Order } from "../types";
-import { Check, ClipboardList, Clock, ShieldCheck, Heart, ArrowRight, Server, Wrench, User, CalendarDays, MapPin, Compass } from "lucide-react";
-import { doc, updateDoc, collection, onSnapshot } from "firebase/firestore";
+import React, { useEffect, useState } from "react";
+import { doc, onSnapshot } from "firebase/firestore";
+import { MapContainer, TileLayer, Marker, Polyline } from "react-leaflet";
+import L from "leaflet";
+import {
+  X,
+  Clock,
+  CheckCircle2,
+  ChefHat,
+  Bike,
+  MapPin,
+  MessageCircle,
+  Package,
+  XCircle,
+} from "lucide-react";
 import { db } from "../firebase";
-import OrderChat from "./OrderChat";
+import { Order, SystemSettings, UserProfile } from "../types";
 import InAppCallButton from "./InAppCallButton";
-const FoodDeliveryTracker = React.lazy(() => import("./FoodDeliveryTracker"));
-import { formatOrderId } from "../utils/catalogNormalizer";
+import OrderChat from "./OrderChat";
 
 interface OrderTrackerProps {
   order: Order;
-  onClose?: () => void;
-  currentUser?: any;
-  deliverySettings?: any;
+  onClose: () => void;
+  currentUser: UserProfile | null;
+  deliverySettings?: SystemSettings;
 }
 
-export default function OrderTracker({ order, onClose, currentUser, deliverySettings }: OrderTrackerProps) {
-  const isService = order.orderType === "service";
-  const [showLiveChat, setShowLiveChat] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
+const STEPS = [
+  { key: "pending", label: "Order Placed", icon: Clock },
+  { key: "confirmed", label: "Confirmed", icon: CheckCircle2 },
+  { key: "preparing", label: "Preparing", icon: ChefHat },
+  { key: "on_the_way", label: "On the Way", icon: Bike },
+  { key: "delivered", label: "Delivered", icon: Package },
+];
 
-  // Listen to unread messages for this order
+const getStepIndex = (status: string): number => {
+  const s = (status || "").toLowerCase();
+  if (s === "delivered" || s === "completed") return 4;
+  if (s === "on_the_way" || s === "picked_up") return 3;
+  if (s === "preparing") return 2;
+  if (s === "confirmed" || s === "accepted") return 1;
+  return 0;
+};
+
+const riderPinIcon = L.divIcon({
+  className: "dadu-rider-pin",
+  html: `<div style="width:34px;height:34px;border-radius:9999px;background:#D70F64;border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;font-size:16px;">🛵</div>`,
+  iconSize: [34, 34],
+  iconAnchor: [17, 17],
+});
+
+const customerPinIcon = L.divIcon({
+  className: "dadu-customer-pin",
+  html: `<div style="width:32px;height:32px;border-radius:9999px;background:#10b981;border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;font-size:15px;">🏠</div>`,
+  iconSize: [32, 32],
+  iconAnchor: [16, 16],
+});
+
+const OrderTracker: React.FC<OrderTrackerProps> = ({
+  order,
+  onClose,
+  currentUser,
+  deliverySettings,
+}) => {
+  const [liveOrder, setLiveOrder] = useState<Order>(order);
+  const [showChat, setShowChat] = useState(false);
+
   useEffect(() => {
-    if (!order?.id || !currentUser?.uid) return;
-    const messagesRef = collection(db, "orders", order.id, "messages");
-    const unsubscribe = onSnapshot(messagesRef, (snapshot) => {
-      let unread = 0;
-      snapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        if (data.senderId !== currentUser.uid && !data.isRead) {
-          unread++;
+    setLiveOrder(order);
+    if (!order?.id) return;
+    const unsub = onSnapshot(
+      doc(db, "orders", order.id),
+      (snap) => {
+        if (snap.exists()) {
+          setLiveOrder({ id: snap.id, ...(snap.data() as Omit<Order, "id">) });
         }
-      });
-      setUnreadCount(unread);
-    }, (err) => console.error("Unread listener error:", err));
-
-    return () => unsubscribe();
-  }, [order?.id, currentUser?.uid]);
-
-
-  const statusLower = (order.status || "").toLowerCase().trim();
-
-  const restaurantCoords =
-    (order as any).restaurantCoords ||
-    (order as any).baseLocationCoords ||
-    (deliverySettings?.baseLocationCoords
-      ? {
-          latitude: deliverySettings.baseLocationCoords.lat,
-          longitude: deliverySettings.baseLocationCoords.lng,
-        }
-      : undefined);
-
-  if (!isService) {
-    return (
-      <Suspense fallback={null}>
-        <FoodDeliveryTracker
-          orderId={order.id}
-          orderStatus={order.status}
-          destinationCoords={
-            order.userCoords || {
-              latitude: 26.7323,
-              longitude: 67.7744,
-            }
-          }
-          restaurantCoords={restaurantCoords}
-          orderEta={order.eta}
-          initialRiderCoords={order.riderCoords}
-          riderName={order.riderName}
-          riderPhone={order.riderPhone}
-          riderId={order.riderId}
-          restaurantName={order.restaurantName || "Dadu Central Kitchen"}
-          items={order.items}
-          grandTotal={order.grandTotal}
-          currentUser={currentUser}
-          onClose={onClose}
-        />
-      </Suspense>
+      },
+      () => {}
     );
-  }
+    return () => unsub();
+  }, [order?.id]);
 
-  // Food progress configurations
-  const foodSteps = [
-    { label: "Placed", desc: "Order submitted to database", key: "placed" },
-    { label: "Accepted", desc: "Dadu kitchen accepted order", key: "confirmed" },
-    { label: "Preparing", desc: "Fresh food cooking in progress", key: "preparing" },
-    { label: "Out For Delivery", desc: "Rider dispatched with food", key: "out_for_delivery" },
-    { label: "Enjoy Food!", desc: "Delivered to your address", key: "delivered" },
-  ];
+  const currentStep = getStepIndex(liveOrder.status);
+  const isCancelled = (liveOrder.status || "").toLowerCase() === "cancelled";
 
-  // Service progress configurations (No kitchen references, no cooking times!)
-  const serviceSteps = [
-    { label: "Booked", desc: "Service appointment recorded", key: "booked" },
-    { label: "Accepted", desc: "Technician schedule confirmed", key: "confirmed" },
-    { label: "Technician Out", desc: "Professional dispatched to home", key: "diagnostic_on_way" },
-    { label: "Diagnostics", desc: "Inspections and repair underway", key: "diagnostic_underway" },
-    { label: "Job Completed", desc: "Service finalized on-site", key: "completed" },
-  ];
+  const riderLat = liveOrder.riderCoords?.latitude;
+  const riderLng = liveOrder.riderCoords?.longitude;
+  const userLat = liveOrder.userCoords?.latitude ?? liveOrder.location?.lat;
+  const userLng = liveOrder.userCoords?.longitude ?? liveOrder.location?.lng;
+  const hasMap =
+    (typeof riderLat === "number" && typeof riderLng === "number") ||
+    (typeof userLat === "number" && typeof userLng === "number");
 
-  const steps = isService ? serviceSteps : foodSteps;
+  const mapCenter: [number, number] =
+    typeof riderLat === "number" && typeof riderLng === "number"
+      ? [riderLat, riderLng]
+      : typeof userLat === "number" && typeof userLng === "number"
+      ? [userLat, userLng]
+      : [26.7323, 67.7744];
 
-  // Determine current active index based on order status
-  const getActiveIndex = () => {
-    const status = order.status;
-    if (isService) {
-      if (status === "booked") return 0;
-      if (status === "confirmed") return 1;
-      if (status === "diagnostic_on_way") return 2;
-      if (status === "diagnostic_underway") return 3;
-      if (status === "completed") return 4;
-      return 0;
-    } else {
-      if (status === "payment_verification_pending" || status === "placed" || status === "pending") return 0;
-      if (status === "accepted" || status === "confirmed") return 1;
-      if (status === "preparing") return 2;
-      if (status === "out_for_delivery") return 3;
-      if (status === "delivered") return 4;
-      if (status === "cancelled") return -1;
-      return 0;
-    }
-  };
+  const total = liveOrder.grandTotal ?? liveOrder.totalPrice ?? 0;
 
-  const activeIndex = getActiveIndex();
-  const isCancelled = order.status === "cancelled";
-
-  const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: number) => {
-    const R = 6371; // km
-    const dLat = (lat2 - lat1) * Math.PI / 180;
-    const dLon = (lon2 - lon1) * Math.PI / 180;
-    const a = 
-      Math.sin(dLat/2) * Math.sin(dLat/2) +
-      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
-      Math.sin(dLon/2) * Math.sin(dLon/2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-    return (R * c).toFixed(2);
-  };
-
-  const getStatusBadge = (status: string) => {
-    const map: Record<string, { bg: string, text: string, label: string }> = {
-      payment_verification_pending: { bg: "bg-amber-500/15 border-amber-500/35", text: "text-amber-400", label: "Payment verification pending" },
-      placed: { bg: "bg-amber-500/10 border-amber-500/20", text: "text-amber-500", label: "Placed" },
-      pending: { bg: "bg-amber-500/10 border-amber-500/20", text: "text-amber-500", label: "Pending" },
-      accepted: { bg: "bg-sky-500/10 border-sky-500/20", text: "text-sky-400", label: "Accepted" },
-      confirmed: { bg: "bg-blue-500/10 border-blue-500/20", text: "text-blue-400", label: "Confirmed" },
-      preparing: { bg: "bg-purple-500/10 border-purple-500/20", text: "text-purple-400", label: "Cooking" },
-      out_for_delivery: { bg: "bg-pink-500/10 border-pink-500/20", text: "text-pink-400", label: "Out For Delivery" },
-      delivered: { bg: "bg-emerald-500/10 border-emerald-500/20", text: "text-emerald-400", label: "Delivered" },
-      cancelled: { bg: "bg-red-500/10 border-red-500/30", text: "text-red-400", label: "Cancelled" },
-      
-      booked: { bg: "bg-yellow-500/10 border-yellow-500/20", text: "text-yellow-500", label: "Booked" },
-      diagnostic_on_way: { bg: "bg-[#D70F64]/10 border-[#D70F64]/20", text: "text-[#D70F64]", label: "Traveling" },
-      diagnostic_underway: { bg: "bg-indigo-500/10 border-indigo-500/20", text: "text-indigo-400", label: "Inspecting" },
-      completed: { bg: "bg-emerald-500/10 border-emerald-500/20", text: "text-emerald-400", label: "Completed" },
-    };
-
-    const item = map[status] || { bg: "bg-zinc-800 border-zinc-700", text: "text-zinc-400", label: status };
-    return (
-      <span className={`inline-flex items-center gap-1 py-0.5 px-2 rounded-sm border text-[9px] font-black uppercase tracking-wider ${item.bg} ${item.text}`}>
-        <span className="w-1 h-1 rounded-full bg-current animate-pulse shrink-0"></span>
-        {item.label}
-      </span>
-    );
-  };
-
-  const renderFoodpandaRiderCard = () => {
-    if (isService) {
-      // If it is a service order, we can also style it nicely
-      return null;
-    }
-    
-    const hasRider = !!order.riderName;
-
-    return (
-      <div className="mt-6 bg-[#161618] border border-zinc-800 rounded-2xl p-4.5 space-y-4 shadow-xl relative overflow-hidden">
-        {/* Top header */}
-        <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
-          <div className="flex items-center gap-2">
-            <span className="text-base">🚴</span>
-            <span className="text-[10px] font-black uppercase tracking-widest text-[#E21B70]">Rider Assigned Details</span>
+  return (
+    <div className="fixed inset-0 z-[10080] bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+        <div className="px-5 py-4 bg-gradient-to-r from-[#D70F64] to-[#E21B70] text-white flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold text-pink-100 uppercase tracking-wider">
+              Live Order Tracking
+            </p>
+            <h3 className="text-lg font-black leading-tight">
+              #{liveOrder.orderNumber || liveOrder.id.slice(-6).toUpperCase()}
+            </h3>
           </div>
-          <span className="text-[9px] bg-[#E21B70]/10 text-[#E21B70] font-black px-2.5 py-1 rounded-full uppercase tracking-wider">
-            {order.status === "out_for_delivery" ? "On The Way" : "Preparing Package"}
-          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close tracker"
+            className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
 
-        {hasRider ? (
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-zinc-950/40 p-3.5 rounded-xl border border-zinc-900">
-              <div className="flex items-center gap-3.5">
-                {/* Dadu Food styled pink-themed avatar circle */}
-                <div className="relative shrink-0">
-                  <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-[#E21B70] via-pink-500 to-amber-500 p-0.5 shadow-md">
-                    <div className="w-full h-full rounded-full bg-zinc-900 flex items-center justify-center text-white font-black text-lg font-mono">
-                      {order.riderName.charAt(0).toUpperCase()}
-                    </div>
-                  </div>
-                  <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-emerald-500 border-2 border-zinc-950 flex items-center justify-center">
-                    <span className="w-2 h-2 rounded-full bg-white animate-ping"></span>
-                  </span>
-                </div>
-
-                {/* Rider Info text — real data only */}
-                <div>
-                  <span className="text-zinc-400 text-[9px] uppercase font-black tracking-wider block">Assigned Dadu Food Rider</span>
-                  <span className="text-sm font-black text-white block mt-0.5">{order.riderName}</span>
-                  {/* Rider phone hidden from the customer (user 28 Nov 02:55):
-                      the user must NOT be able to call the rider. Only the
-                      rider can call the customer (from the Rider Panel). */}
-                </div>
-              </div>
-
-              <div className="text-right sm:text-left shrink-0">
-                <span className="inline-flex items-center gap-1 text-[9.5px] font-black text-emerald-400 bg-emerald-950/40 border border-emerald-900/40 py-1 px-2 rounded-lg">
-                  Verified Dadu Rider
-                </span>
+        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {isCancelled ? (
+            <div className="rounded-2xl bg-red-50 border border-red-200 p-4 flex items-center gap-3 text-red-700">
+              <XCircle className="w-6 h-6 shrink-0" />
+              <div>
+                <p className="text-sm font-black">Order Cancelled</p>
+                <p className="text-xs font-medium">
+                  This order was cancelled. Contact support if you need help.
+                </p>
               </div>
             </div>
+          ) : (
+            <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-black text-slate-900">
+                  {STEPS[currentStep]?.label || "In Progress"}
+                </span>
+                <span className="text-[11px] font-bold text-[#D70F64]">
+                  {liveOrder.riderEtaMinutes
+                    ? `ETA ~${liveOrder.riderEtaMinutes} mins`
+                    : deliverySettings?.deliveryTimeText || "25-35 mins"}
+                </span>
+              </div>
 
-            {/* Contact controls (user 28 Nov 03:06): Live Chat + In-App Call.
-                The customer calls the rider FROM INSIDE the app (WebRTC) —
-                no phone dialer, no WhatsApp, no rider phone number shown.
-                (The old tel:/WhatsApp buttons were removed 28 Nov 02:55.) */}
-            <div className="flex flex-col gap-3 w-full">
-              <div className="grid grid-cols-2 gap-1.5 sm:gap-2 w-full">
+              <div className="grid grid-cols-5 gap-1">
+                {STEPS.map((step, idx) => {
+                  const Icon = step.icon;
+                  const done = idx <= currentStep;
+                  return (
+                    <div key={step.key} className="flex flex-col items-center text-center">
+                      <div
+                        className={`w-9 h-9 rounded-full flex items-center justify-center transition-all ${
+                          done
+                            ? "bg-[#D70F64] text-white shadow-sm"
+                            : "bg-slate-200 text-slate-400"
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <span
+                        className={`mt-1.5 text-[10px] font-bold leading-tight ${
+                          done ? "text-slate-900" : "text-slate-400"
+                        }`}
+                      >
+                        {step.label}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {hasMap && !isCancelled && (
+            <div className="rounded-2xl overflow-hidden border border-slate-200 h-48 relative z-0">
+              <MapContainer
+                center={mapCenter}
+                zoom={15}
+                scrollWheelZoom={false}
+                className="w-full h-full"
+              >
+                <TileLayer
+                  attribution="&copy; OpenStreetMap"
+                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                />
+                {typeof riderLat === "number" && typeof riderLng === "number" && (
+                  <Marker position={[riderLat, riderLng]} icon={riderPinIcon} />
+                )}
+                {typeof userLat === "number" && typeof userLng === "number" && (
+                  <Marker position={[userLat, userLng]} icon={customerPinIcon} />
+                )}
+                {typeof riderLat === "number" &&
+                  typeof riderLng === "number" &&
+                  typeof userLat === "number" &&
+                  typeof userLng === "number" && (
+                    <Polyline
+                      positions={[
+                        [riderLat, riderLng],
+                        [userLat, userLng],
+                      ]}
+                      pathOptions={{ color: "#D70F64", weight: 3, dashArray: "6 6" }}
+                    />
+                  )}
+              </MapContainer>
+            </div>
+          )}
+
+          {liveOrder.riderId && !isCancelled && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-3 shadow-sm">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-10 h-10 rounded-full bg-pink-50 text-[#D70F64] flex items-center justify-center font-black shrink-0">
+                    <Bike className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Assigned Rider
+                    </p>
+                    <p className="text-sm font-black text-slate-900 truncate">
+                      {liveOrder.riderName || "Dadu Food Rider"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
                 <InAppCallButton
-                  myId={currentUser?.uid || "guest"}
-                  myName={currentUser?.name || order.userName || "Customer"}
-                  peerId={order.riderId || ""}
-                  peerName={order.riderName || "Rider"}
-                  orderId={order.id}
+                  myId={currentUser?.uid || liveOrder.userId}
+                  myName={currentUser?.name || liveOrder.userName || "Customer"}
+                  peerId={liveOrder.riderId}
+                  peerName={liveOrder.riderName || "Rider"}
+                  orderId={liveOrder.id}
                 />
                 <button
                   type="button"
-                  onClick={() => setShowLiveChat(!showLiveChat)}
-                  className={`py-2 sm:py-2.5 px-2 rounded-xl transition-transform duration-180 active:scale-[0.97] active:brightness-110 text-center font-black text-[10.5px] sm:text-xs flex items-center justify-center gap-1.5 shadow-md cursor-pointer truncate relative ${
-                    showLiveChat 
-                      ? "bg-zinc-800 border border-[#E21B70] text-white hover:bg-zinc-800 ring-2 ring-[#E21B70]/30" 
-                      : "bg-gradient-to-r from-[#E21B70] to-pink-600 text-white hover:from-[#C2145E] hover:to-pink-700"
-                  }`}
+                  onClick={() => setShowChat(true)}
+                  className="bg-slate-900 hover:bg-slate-800 text-white py-2 px-3 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 active:scale-[0.98]"
                 >
-                  <span>💬 {showLiveChat ? "Close Chat" : "Live Chat"}</span>
-                  {unreadCount > 0 && !showLiveChat && (
-                    <span className="relative flex h-2.5 w-2.5 shrink-0">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-80"></span>
-                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500 ring-2 ring-zinc-900"></span>
-                    </span>
-                  )}
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  Chat Rider
                 </button>
-
               </div>
+            </div>
+          )}
 
-              {showLiveChat && (
-                <div className="w-full mt-1 animate-fade-in">
-                  <OrderChat
-                    orderId={order.id}
-                    currentUser={{
-                      uid: currentUser?.uid || "guest",
-                      name: currentUser?.name || order.userName || "Customer",
-                      role: currentUser?.role || "user"
-                    }}
-                    recipientName={order.riderName || "Rider"}
-                    recipientRole="rider"
-                    onClose={() => setShowLiveChat(false)}
-                    isOpen={showLiveChat}
-                  />
+          <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100 space-y-2.5">
+            <div className="flex items-start gap-2 text-xs text-slate-700">
+              <MapPin className="w-4 h-4 text-[#D70F64] shrink-0 mt-0.5" />
+              <div>
+                <p className="text-[10px] font-bold uppercase text-slate-400">
+                  Delivery Address
+                </p>
+                <p className="font-bold text-slate-800">
+                  {liveOrder.deliveryAddress ||
+                    liveOrder.userAddress ||
+                    liveOrder.address ||
+                    "Dadu City"}
+                </p>
+              </div>
+            </div>
+
+            <div className="border-t border-slate-200/70 pt-2.5 space-y-1.5">
+              {(liveOrder.items || []).map((item, idx) => (
+                <div
+                  key={`${item.dishId || item.name}-${idx}`}
+                  className="flex items-center justify-between text-xs"
+                >
+                  <span className="font-semibold text-slate-700">
+                    {item.quantity}x {item.name}
+                  </span>
+                  <span className="font-bold text-slate-900">
+                    Rs. {Math.round(item.price * item.quantity)}
+                  </span>
                 </div>
-              )}
+              ))}
             </div>
-          </div>
-        ) : (
-          <div className="flex items-center gap-3.5 py-1">
-            <div className="w-12 h-12 rounded-full bg-[#E21B70]/10 border border-[#E21B70]/20 flex items-center justify-center text-[#E21B70] shrink-0 shadow-sm">
-              <MapPin className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-xs font-black text-zinc-300 block uppercase tracking-wide">Assigning Premier Rider...</span>
-              <span className="text-[10px] text-zinc-400 font-semibold block mt-1 leading-relaxed">
-                Your order is currently cooking hot inside the kitchen. A Dadu Food captain is standing by to accept dispatch instantly!
+
+            <div className="border-t border-slate-200/70 pt-2.5 flex items-center justify-between">
+              <span className="text-xs font-black text-slate-600 uppercase">
+                Total ({liveOrder.paymentMethod || "COD"})
+              </span>
+              <span className="text-base font-black text-[#D70F64]">
+                Rs. {Math.round(total).toLocaleString()}
               </span>
             </div>
           </div>
-        )}
-      </div>
-    );
-  };
-
-  const [updatingLocation, setUpdatingLocation] = useState(false);
-  const [confirmingCancel, setConfirmingCancel] = useState(false);
-  const [cancellingOrder, setCancellingOrder] = useState(false);
-
-  const canCancel = ["placed", "pending", "accepted", "confirmed", "booked"].includes(order.status);
-
-  const handleCancelOrder = async () => {
-    setCancellingOrder(true);
-    try {
-      const colName = order.orderType === "grocery" ? "grocery_orders" : "orders";
-      await updateDoc(doc(db, colName, order.id), {
-        status: "cancelled",
-        cancelledBy: "customer",
-        cancelledAt: new Date(),
-      });
-      setConfirmingCancel(false);
-    } catch (err) {
-      console.error("Order cancellation failed:", err);
-    } finally {
-      setCancellingOrder(false);
-    }
-  };
-
-  const handleUpdateCurrentLocation = async () => {
-    if (!navigator.geolocation) {
-      return;
-    }
-    setUpdatingLocation(true);
-    try {
-      navigator.geolocation.getCurrentPosition(
-        async (pos) => {
-          const coords = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
-          const orderRef = doc(db, "orders", order.id);
-          await updateDoc(orderRef, {
-            userCoords: coords
-          });
-          setUpdatingLocation(false);
-        },
-        () => {
-          setUpdatingLocation(false);
-        },
-        { enableHighAccuracy: true, timeout: 6000 }
-      );
-    } catch {
-      setUpdatingLocation(false);
-    }
-  };
-
-  return (
-    <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-5 sm:p-6 shadow-xs relative overflow-hidden text-zinc-100">
-
-      {/* Background Decorative Neon Light */}
-      <div className={`absolute top-0 right-0 w-44 h-44 rounded-full blur-3xl pointer-events-none -mt-10 -mr-10 ${
-        isService ? "bg-amber-500/5" : "bg-[#E21B70]/5"
-      }`}></div>
-
-      {/* Header Info */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-zinc-800 pb-4">
-        <div>
-          <span className="text-[10px] font-black uppercase tracking-widest text-[#E21B70] block">
-            {isService ? "Active Service Live Tracker" : "Live Order Tracker"}
-          </span>
-          <h3 className="font-extrabold text-sm text-zinc-100 mt-1 flex items-center gap-1.5 flex-wrap">
-            Order ID: <span className="font-mono text-xs text-zinc-200">{formatOrderId(order.id)}</span>
-            {getStatusBadge(order.status)}
-          </h3>
-          <p className="text-[11px] text-zinc-400 mt-1 font-semibold">
-            Placed: {order.createdAt?.seconds ? new Date(order.createdAt.seconds * 1000).toLocaleTimeString() : "Just Now"}
-            {order.isScheduled && order.scheduledTime ? ` • Scheduled: ${order.scheduledTime}` : ""}
-          </p>
-        </div>
-
-        {/* ETA Widget */}
-        <div className={`py-2 px-4 rounded-2xl flex items-center gap-2 border shadow-xs ${
-          isService 
-            ? "bg-amber-950/20 border border-amber-900/40 text-amber-500" 
-            : "bg-[#E21B70]/10 border border-[#E21B70]/20 text-[#E21B70]"
-        }`}>
-          <Clock className={`w-4 h-4 shrink-0 ${isService ? "text-amber-500" : "text-[#E21B70]"}`} />
-          <div>
-            <span className="text-[9px] uppercase tracking-wider font-extrabold text-zinc-400 block leading-none">
-              {isService ? "Service Timing" : "Est. Delivery"}
-            </span>
-            <span className="text-sm font-black leading-tight block mt-0.5">
-              {isService ? (order.serviceTiming || order.eta || "Expected arrival within 1 hour") : (order.eta || "25 - 35 mins")}
-            </span>
-          </div>
         </div>
       </div>
 
-      {/* Status Indicators Horizontal Timeline */}
-      <div className="mt-5 bg-zinc-950/60 border border-zinc-800/80 rounded-2xl p-3 sm:p-4 shadow-inner">
-        {isCancelled ? (
-          <div className="bg-pink-950/20 border border-pink-900/40 text-pink-400 rounded-2xl p-4 text-center shadow-xs">
-            <span className="font-extrabold text-sm block">🚫 Order Cancelled</span>
-            <p className="text-xs text-zinc-400 mt-1 leading-normal font-semibold">
-              This order has been cancelled by the administrator. For assistance, reach out directly to our WhatsApp Hotline 03277004471.
-            </p>
-          </div>
-        ) : (
-          <div className="relative flex items-center justify-between w-full overflow-x-auto pb-1 space-x-2 scrollbar-none">
-            {/* Connecting bars: both live inside one left-4/right-4 wrapper
-                so the fill's % is measured against the span between the
-                first and last dots (before, width:100% overshot 16px right). */}
-            <div className="absolute left-4 right-4 top-4 h-1 z-0">
-              <div className="absolute inset-0 bg-zinc-800 rounded-full" />
-              <div
-                className="absolute left-0 top-0 h-1 bg-gradient-to-r from-pink-500 to-[#E21B70] rounded-full transition-[width] duration-300 ease-out"
-                style={{ width: `${Math.max(0, (activeIndex / (steps.length - 1)) * 100)}%` }}
-              />
-            </div>
-
-            {steps.map((step, idx) => {
-              const isPast = idx < activeIndex;
-              const isCurrent = idx === activeIndex;
-
-              return (
-                <div key={idx} className="flex flex-col items-center relative z-10 shrink-0 min-w-[65px] sm:min-w-[80px]">
-                  {/* Step bullet dot */}
-                  <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center border transition-all text-xs font-black shadow-md ${
-                    isPast 
-                      ? "bg-[#E21B70] border-[#E21B70] text-white" 
-                      : isCurrent 
-                        ? isService 
-                          ? "bg-amber-500 text-neutral-950 border-amber-500 scale-110 shadow-amber-500/30" 
-                          : "bg-[#E21B70] text-white border-[#E21B70] scale-110 shadow-pink-500/30 animate-pulse"
-                        : "bg-zinc-900 text-zinc-500 border-zinc-800"
-                  }`}>
-                    {isPast ? (
-                      <Check className="w-3 h-3 stroke-[3.5]" />
-                    ) : (
-                      <span>{idx + 1}</span>
-                    )}
-                  </div>
-
-                  {/* Step label */}
-                  <span className={`text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider mt-1.5 text-center leading-tight truncate max-w-[75px] ${
-                    isPast 
-                      ? "text-zinc-400" 
-                      : isCurrent 
-                        ? isService 
-                          ? "text-amber-400 font-extrabold" 
-                          : "text-[#E21B70] font-extrabold" 
-                        : "text-zinc-600"
-                  }`}>
-                    {step.label}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Foodpanda Style Rider Detail Card */}
-      {renderFoodpandaRiderCard()}
-
-      {/* Details Footer Card */}
-      <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 mt-8 space-y-3 font-medium text-xs">
-        <h4 className="font-bold text-[10px] text-zinc-400 uppercase tracking-widest flex items-center gap-1.5 border-b border-zinc-800 pb-2">
-          {isService ? <Wrench className="w-3.5 h-3.5 text-amber-500" /> : <User className="w-3.5 h-3.5 text-[#E21B70]" />}
-          {isService ? "Assigned Professional Details" : "Delivery Logistics Details"}
-        </h4>
-        
-        <div className="grid grid-cols-2 gap-3 text-[11px]">
-          <div>
-            <span className="text-zinc-500 block font-semibold">Name:</span>
-            <span className="text-zinc-100 font-extrabold">{order.userName}</span>
-          </div>
-          <div>
-            <span className="text-zinc-500 block font-semibold">{isService ? "Expert Assigned:" : "Active Rider:"}</span>
-            <span className="text-zinc-100 font-extrabold text-[11px] block mt-0.5">
-              {order.riderName ? (
-                <>
-                  {order.riderName}
-                </>
-              ) : (
-                isService ? "Assigning Mechanic..." : "Assigning Driver..."
-              )}
-            </span>
-          </div>
-          <div className="col-span-2">
-            <span className="text-zinc-500 block font-semibold">Destination Address:</span>
-            <span className="text-zinc-200 block truncate leading-relaxed font-semibold">{order.userAddress}</span>
-          </div>
-          <div>
-            <span className="text-zinc-500 block font-semibold">Payment Mode:</span>
-            <span className="font-extrabold uppercase text-[#E21B70]">
-              {order.paymentMethod || (isService ? "Pay on Visit" : "Cash on Delivery")}
-            </span>
-          </div>
-          <div>
-            <span className="text-zinc-500 block font-semibold">Grand Total:</span>
-            <span className="text-zinc-100 font-extrabold">
-              Rs. {order.grandTotal}
-              {order.riderTip ? ` (incl. Rs. ${order.riderTip} tip)` : ""}
-            </span>
-          </div>
-        </div>
-
-        {/* Customer Order Cancellation (before kitchen prepares / dispatches) */}
-        {canCancel && (
-          <div className="pt-3 border-t border-zinc-800">
-            {confirmingCancel ? (
-              <div className="bg-red-950/40 border border-red-900/50 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <span className="text-xs font-bold text-red-200">Cancel order {formatOrderId(order.id)}?</span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setConfirmingCancel(false)}
-                    className="px-3 py-1.5 rounded-lg bg-zinc-800 text-zinc-200 text-xs font-bold cursor-pointer transition-transform duration-180 active:scale-[0.97] active:brightness-110"
-                  >
-                    Keep Order
-                  </button>
-                  <button
-                    type="button"
-                    disabled={cancellingOrder}
-                    onClick={handleCancelOrder}
-                    className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60 transition-transform duration-180 active:scale-[0.97] active:brightness-110"
-                  >
-                    {cancellingOrder ? "Cancelling..." : "Confirm Cancel"}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmingCancel(true)}
-                className="w-full py-2 rounded-xl border border-red-500/40 bg-red-500/10 hover:bg-red-500/20 text-red-300 font-bold text-xs transition-transform duration-180 active:scale-[0.97] active:brightness-110 cursor-pointer"
-              >
-                Cancel This Order
-              </button>
-            )}
-          </div>
-        )}
-
-        {isService && (
-          <div className="border-t border-zinc-800 pt-2 flex items-center gap-1.5 text-[10px] text-zinc-500 font-semibold">
-            <CalendarDays className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-            <span>Technician will examine issues and verify extra repair material needs.</span>
-          </div>
-        )}
-      </div>
-
-      {/* NOTE: the live map tracker is rendered by FoodDeliveryTracker via
-          the early return above for non-service orders — a second copy here
-          was unreachable (guarded by !isService in the service-only branch)
-          and has been removed to avoid a duplicate map mount. */}
-
-      {onClose && (
-        <button
-          onClick={onClose}
-          className="w-full mt-4 bg-zinc-800 hover:bg-zinc-800 border border-zinc-700 transition-transform duration-180 active:scale-[0.97] active:brightness-110 text-zinc-200 text-xs font-extrabold py-2 px-4 rounded-xl cursor-pointer shadow-xs"
-        >
-          Track Another Order
-        </button>
+      {showChat && liveOrder.riderId && (
+        <OrderChat
+          isOpen={showChat}
+          onClose={() => setShowChat(false)}
+          orderId={liveOrder.id}
+          currentUser={{
+            uid: currentUser?.uid || liveOrder.userId,
+            name: currentUser?.name || liveOrder.userName || "Customer",
+            role: "user",
+          }}
+          recipientName={liveOrder.riderName || "Rider"}
+          recipientRole="rider"
+        />
       )}
-
     </div>
   );
-}
+};
+
+export default OrderTracker;

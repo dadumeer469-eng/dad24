@@ -26,8 +26,8 @@ service cloud.firestore {
     function isAdmin() {
       return isAuthenticated() &&
         (request.auth.uid == 'vL9LpYI3q5e6bFIsAdmInTrUgGer12' ||
-         ('email' in request.auth.token && request.auth.token.email == '03277004471@dadu247.com') ||
-         ('email' in request.auth.token && request.auth.token.email == 'dadumeer469@gmail.com') ||
+         ('email' in request.auth.token && request.auth.token.email.lower() == '03277004471@dadu247.com') ||
+         ('email' in request.auth.token && request.auth.token.email.lower() == 'dadumeer469@gmail.com') ||
          (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') ||
          (exists(/databases/$(database)/documents/users/$('g_' + request.auth.uid)) &&
@@ -63,7 +63,9 @@ service cloud.firestore {
         isPhoneId(userId) ||
         (isAuthenticated() && (
           ('firebaseUid' in resource.data && resource.data.firebaseUid == request.auth.uid) ||
-          ('email' in resource.data && 'email' in request.auth.token && resource.data.email == request.auth.token.email)
+          ('email' in resource.data && 'email' in request.auth.token &&
+            (resource.data.email == request.auth.token.email ||
+             resource.data.email == request.auth.token.email.lower()))
         ));
     }
 
@@ -71,11 +73,15 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isOwner(userId) || isAdmin() || isPhoneId(userId) ||
         (isAuthenticated() && resource != null && (
-          ('email' in resource.data && 'email' in request.auth.token && resource.data.email == request.auth.token.email) ||
+          ('email' in resource.data && 'email' in request.auth.token &&
+            (resource.data.email == request.auth.token.email ||
+             resource.data.email == request.auth.token.email.lower())) ||
           ('firebaseUid' in resource.data && resource.data.firebaseUid == request.auth.uid)
         ));
       allow list: if isAdmin() ||
-        (isAuthenticated() && 'email' in request.auth.token && resource.data.email == request.auth.token.email) ||
+        (isAuthenticated() && 'email' in request.auth.token &&
+          (resource.data.email == request.auth.token.email ||
+           resource.data.email == request.auth.token.email.lower())) ||
         (isAuthenticated() && resource.data.firebaseUid == request.auth.uid) ||
         isPhoneId(resource.data.phone);
       allow create: if isAdmin() ||

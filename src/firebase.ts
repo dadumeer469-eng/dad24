@@ -1,5 +1,5 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
+import { getAuth, setPersistence, browserLocalPersistence } from "firebase/auth";
 import {
   initializeFirestore,
   getFirestore,
@@ -64,8 +64,13 @@ try {
 }
 const db = dbInstance;
 
-// Initialize Auth
+// Initialize Auth with local persistence (gracefully ignores restricted WebView storage errors)
 const auth = getAuth(app);
+if (typeof window !== "undefined") {
+  setPersistence(auth, browserLocalPersistence).catch(() => {
+    // Fallback to default in-memory/session persistence if storage is restricted
+  });
+}
 const storage = getStorage(app);
 
 // Graceful FireStore Error Mapper for diagnostics

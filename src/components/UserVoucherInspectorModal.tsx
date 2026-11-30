@@ -157,8 +157,8 @@ export default function UserVoucherInspectorModal({
                   className="w-full p-2.5 bg-white border border-amber-300 rounded-xl text-xs font-bold text-slate-800 outline-none"
                 >
                   <option value="">-- Select Active Voucher to Send --</option>
-                  {assignableVouchers.map((v) => (
-                    <option key={v.code} value={v.code}>
+                  {assignableVouchers.map((v, idx) => (
+                    <option key={`${v.id || v.code}-${idx}`} value={v.code}>
                       {v.code} ({v.discountType === "percentage" ? `${v.discountValue}% OFF` : `Rs. ${v.discountValue} OFF`}{" "}
                       - Min Order: Rs. {v.minOrderAmount || 0})
                     </option>
@@ -204,11 +204,11 @@ export default function UserVoucherInspectorModal({
               </div>
             ) : (
               <div className="space-y-2.5">
-                {assignedVouchers.map((v) => {
+                {assignedVouchers.map((v, idx) => {
                   const expired = isVoucherExpired(v);
                   return (
                     <div
-                      key={v.code}
+                      key={`${v.id || v.code}-${idx}`}
                       className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 ${
                         expired
                           ? "bg-slate-50 border-slate-200 opacity-60"

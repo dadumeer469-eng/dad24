@@ -1,213 +1,174 @@
-import React, { useEffect, useId, useRef, useState } from "react";
-import { Copy, Check, Upload, Trash2, ShieldCheck, Loader2, Camera } from "lucide-react";
+import React, { useState, useRef } from "react";
+import { Copy, Check, Upload, Image as ImageIcon, X, ShieldCheck, Loader2 } from "lucide-react";
 import { compressImageFile } from "../utils/imageCompressor";
 
-export const EASYPAISA_ACCOUNT = {
-  title: "Ghulam Murtaza",
-  number: "03277004471",
-};
-
 interface EasypaisaPaymentBoxProps {
-  receiptUrl: string | null;
-  onReceiptChange: (dataUrl: string | null) => void;
+  receiptUrl: string;
+  onReceiptChange: (url: string) => void;
   amount: number;
-  accountTitle?: string;
-  accountNumber?: string;
+  accountTitle: string;
+  accountNumber: string;
 }
 
-export default function EasypaisaPaymentBox({
+const EasypaisaPaymentBox: React.FC<EasypaisaPaymentBoxProps> = ({
   receiptUrl,
   onReceiptChange,
   amount,
   accountTitle,
   accountNumber,
-}: EasypaisaPaymentBoxProps) {
-  const account = {
-    title: accountTitle || EASYPAISA_ACCOUNT.title,
-    number: accountNumber || EASYPAISA_ACCOUNT.number,
-  };
+}) => {
   const [copied, setCopied] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Unique input id: the food and grocery checkouts each render a box,
-  // and a hardcoded shared id would be duplicated if both ever mount.
-  const receiptInputId = useId();
+  const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    return () => {
-      if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current);
-    };
-  }, []);
-
-  const handleCopyNumber = async () => {
+  const handleCopy = async () => {
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(account.number);
-      } else {
-        const ta = document.createElement("textarea");
-        ta.value = account.number;
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand("copy");
-        document.body.removeChild(ta);
-      }
+      await navigator.clipboard.writeText(accountNumber);
       setCopied(true);
-      if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current);
-      copiedTimerRef.current = setTimeout(() => setCopied(false), 2200);
+      window.setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopied(false);
     }
   };
 
-  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setUploadError(null);
     if (!file.type.startsWith("image/")) {
-      setUploadError("Please select a valid screenshot or photo of your Easypaisa receipt.");
-      // Reset so picking the same invalid file again still fires onChange.
-      e.target.value = "";
+      setError("Please upload a valid receipt screenshot image.");
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      setUploadError("Receipt photo is too large (max 10 MB). Please take a smaller photo or screenshot.");
-      e.target.value = "";
-      return;
-    }
+    setError(null);
     setUploading(true);
     try {
-      // Compress receipt cleanly to ~35–75KB JPEG so Firestore never rejects payload size
-      const compressed = await compressImageFile(file, 760, 1080, 0.68);
+      const compressed = await compressImageFile(file, 720, 960, 0.72);
       onReceiptChange(compressed);
     } catch {
-      setUploadError("Could not process receipt image. Please try another photo.");
+      setError("Failed to read receipt image. Please try again.");
     } finally {
       setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      if (inputRef.current) inputRef.current.value = "";
     }
   };
 
   return (
-    <div className="mt-2.5 rounded-2xl bg-emerald-950/35 border border-emerald-500/35 p-3.5 space-y-3 animate-fade-in">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-emerald-400">
-            <ShieldCheck className="w-3.5 h-3.5" /> Easypaisa Transfer Details
-          </span>
-          <p className="text-[11px] text-zinc-300 mt-0.5 leading-snug">
-            Transfer <strong className="text-white font-mono">Rs. {amount}</strong> to the account below and upload your screenshot/receipt.
-          </p>
+    <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black text-xs shadow-sm">
+            EP
+          </div>
+          <div>
+            <p className="text-xs font-black text-emerald-900 uppercase tracking-wide">
+              Easypaisa Payment
+            </p>
+            <p className="text-[11px] font-semibold text-emerald-700">
+              Send Rs. {Math.round(amount).toLocaleString()} &amp; upload screenshot
+            </p>
+          </div>
         </div>
+        <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-700 bg-white border border-emerald-200 px-2 py-1 rounded-lg">
+          <ShieldCheck className="w-3.5 h-3.5" />
+          Verified
+        </span>
       </div>
 
-      {/* Account Box + Copy Button */}
-      <div className="bg-zinc-950/90 border border-emerald-500/25 rounded-xl p-3 flex items-center justify-between gap-3">
+      <div className="bg-white rounded-xl border border-emerald-200/80 p-3 flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <span className="block text-[10px] uppercase tracking-wider font-bold text-zinc-400">
-            Account Title
-          </span>
-          <span className="block text-xs font-extrabold text-white truncate">
-            {account.title}
-          </span>
-          <span className="block text-[10px] uppercase tracking-wider font-bold text-zinc-400 mt-1.5">
-            Easypaisa Number
-          </span>
-          <span className="block text-sm font-black font-mono tracking-wider text-emerald-400">
-            {account.number}
-          </span>
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Account Title: {accountTitle}
+          </p>
+          <p className="text-base font-black text-slate-900 tracking-wide font-mono">
+            {accountNumber}
+          </p>
         </div>
-
         <button
           type="button"
-          onClick={handleCopyNumber}
-          aria-label="Copy Easypaisa number"
-          className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all duration-180 active:scale-[0.97] active:brightness-110 cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-400 ${
+          onClick={handleCopy}
+          className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black transition-all active:scale-95 ${
             copied
-              ? "bg-emerald-500 text-white"
-              : "bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40"
+              ? "bg-emerald-600 text-white"
+              : "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
           }`}
         >
-          {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-          <span>{copied ? "Copied!" : "Copy"}</span>
+          {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+          {copied ? "Copied" : "Copy"}
         </button>
       </div>
 
-      {/* Receipt Upload */}
-      <div className="space-y-2">
-        <span className="block text-[10.5px] font-extrabold uppercase tracking-wider text-zinc-300">
-          Upload Payment Receipt (Required) *
-        </span>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleFileChange}
+        className="hidden"
+      />
 
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          onChange={handleFileSelected}
-          className="hidden"
-          id={receiptInputId}
-          aria-label="Upload Easypaisa payment receipt"
-        />
-
-        {receiptUrl ? (
-          <div className="relative rounded-xl overflow-hidden border border-emerald-500/40 bg-zinc-950 p-2 flex items-center gap-3">
+      {receiptUrl ? (
+        <div className="relative rounded-xl overflow-hidden border border-emerald-200 bg-white p-2">
+          <div className="flex items-center gap-3">
             <img
               src={receiptUrl}
-              alt="Easypaisa payment receipt preview"
-              className="w-16 h-16 rounded-lg object-cover border border-zinc-800 shrink-0"
+              alt="Payment receipt"
+              className="w-16 h-16 rounded-lg object-cover border border-slate-200 shrink-0"
             />
-            <div className="flex-1 min-w-0">
-              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-400">
-                <Check className="w-3.5 h-3.5" /> Receipt Attached
-              </span>
-              <p className="text-[10px] text-zinc-400 mt-0.5 leading-snug">
-                Your order will be placed with status <strong className="text-amber-300">Payment verification pending</strong> until confirmed by admin.
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-black text-emerald-800 flex items-center gap-1">
+                <Check className="w-4 h-4 text-emerald-600" />
+                Receipt Attached
               </p>
+              <p className="text-[11px] text-slate-500 font-medium">
+                Admin will confirm your screenshot quickly.
+              </p>
+              <button
+                type="button"
+                onClick={() => inputRef.current?.click()}
+                className="mt-1 text-[11px] font-bold text-[#D70F64] hover:underline"
+              >
+                Change Screenshot
+              </button>
             </div>
             <button
               type="button"
-              onClick={() => onReceiptChange(null)}
+              onClick={() => onReceiptChange("")}
               aria-label="Remove receipt"
-              className="min-h-[40px] min-w-[40px] rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 flex items-center justify-center transition-all duration-180 active:scale-[0.97] active:brightness-110 cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-rose-400"
+              className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-red-50 text-slate-500 hover:text-red-600 flex items-center justify-center transition-colors"
             >
-              <Trash2 className="w-4 h-4" />
+              <X className="w-4 h-4" />
             </button>
           </div>
-        ) : (
-          <>
-          <button
-            type="button"
-            disabled={uploading}
-            onClick={() => fileInputRef.current?.click()}
-            aria-label="Upload screenshot or take photo of Easypaisa receipt"
-            className="w-full min-h-[48px] px-4 py-3 rounded-xl border-2 border-dashed border-emerald-500/40 hover:border-emerald-400 bg-zinc-950/70 hover:bg-zinc-900 text-emerald-300 text-xs font-bold flex items-center justify-center gap-2 transition-all duration-180 active:scale-[0.97] active:brightness-110 cursor-pointer disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-emerald-400"
-          >
-            {uploading ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Compressing receipt...</span>
-              </>
-            ) : (
-              <>
-                <Camera className="w-4 h-4" />
-                <Upload className="w-4 h-4" />
-                <span>Upload Screenshot / Take Photo of Receipt</span>
-              </>
-            )}
-          </button>
-          {uploading && (
-            <div role="progressbar" aria-label="Compressing receipt" className="micro-progress h-1.5 rounded-full bg-emerald-500/25" />
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={uploading}
+          className="w-full py-3.5 px-4 rounded-xl border-2 border-dashed border-emerald-300 bg-white hover:bg-emerald-50/70 transition-colors flex flex-col items-center justify-center gap-1.5 text-center disabled:opacity-60"
+        >
+          {uploading ? (
+            <Loader2 className="w-5 h-5 text-emerald-600 animate-spin" />
+          ) : (
+            <div className="w-9 h-9 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
+              <Upload className="w-4 h-4" />
+            </div>
           )}
-          </>
-        )}
+          <span className="text-xs font-black text-emerald-900">
+            {uploading ? "Uploading Screenshot..." : "Upload Easypaisa Receipt Screenshot"}
+          </span>
+          <span className="text-[11px] text-slate-500 font-medium flex items-center gap-1">
+            <ImageIcon className="w-3 h-3" /> JPG, PNG screenshot from Easypaisa app
+          </span>
+        </button>
+      )}
 
-        {uploadError && (
-          <p role="alert" className="text-[11px] font-bold text-rose-400">{uploadError}</p>
-        )}
-      </div>
+      {error && (
+        <p className="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+          {error}
+        </p>
+      )}
     </div>
   );
-}
+};
+
+export default EasypaisaPaymentBox;
