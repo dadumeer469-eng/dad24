@@ -377,17 +377,17 @@ function isDishClosedNow(dish: {
 } | null | undefined, restaurantHours?: { openingTime?: string; closingTime?: string }): boolean {
   if (!dish) return false;
   if (dish.isAvailable === false) return true;
-  if (dish.openingTime && dish.closingTime) {
-    return !isWithinHours(dish.openingTime, dish.closingTime);
+  if (restaurantHours?.openingTime && restaurantHours?.closingTime) {
+    return !isWithinHours(restaurantHours.openingTime, restaurantHours.closingTime);
   }
 
-    // No hours on the dish itself — use the restaurant's ADMIN-SET hours when
-    // they exist (30 Nov 2026: same fix as checkIsRestaurantClosed — the
-    // hardcoded defaults kept dishes closed during the 12:00–14:00 test
-    // although admin hours said open). Only when no admin hours exist fall
-    // back to the bundled defaults.
-    if (restaurantHours?.openingTime && restaurantHours?.closingTime) {
-      return !isWithinHours(restaurantHours.openingTime, restaurantHours.closingTime);    
+    // 30 Nov 2026: the ADMIN-SET restaurant hours above win over the dish's
+    // own hours (one system: dishes follow the restaurant). Dish docs carry
+    // the old 16:00-02:00 hours, which kept dishes closed during the
+    // 12:00-14:00 test although admin hours said open — so admin hours are
+    // checked first, and the dish's own hours apply only when none exist.
+    if (dish.openingTime && dish.closingTime) {
+      return !isWithinHours(dish.openingTime, dish.closingTime);    
     }
       const hours =
     (dish.restaurantName && RESTAURANT_DEFAULT_HOURS[dish.restaurantName]) ||
