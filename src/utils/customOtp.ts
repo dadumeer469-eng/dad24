@@ -87,6 +87,11 @@ export const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
 export const OTP_MAX_ATTEMPTS = 5; // wrong codes -> locked
 export const OTP_RESEND_COOLDOWN_MS = 60 * 1000; // 60 seconds between sends
 export const OTP_MAX_RESENDS = 3; // resends per request
+/** PIN login (owner-approved 30 Nov 2026): 4-digit PIN, see the PIN section
+ *  at the bottom of this file. The PIN itself is never stored — only a
+ *  SHA-256 hash of "phone:pin" (see hashPin). */
+export const PIN_LENGTH = 4;
+export const PIN_MAX_ATTEMPTS = 5; // wrong PINs -> PIN entry locked for this login
 /** How long the UI waits (via a live listener) for a code to be issued. */
 export const OTP_WAIT_FOR_CODE_TIMEOUT_MS = 90 * 1000; // 90s (cron ticks each minute)
 
@@ -122,12 +127,15 @@ export interface OtpRequestEntry {
   [key: string]: unknown;
 }
 
-/** The user doc, read back only (for a returning user's name prefill). */
+/** The user doc, read back only (for a returning user's name prefill and
+ *  for the PIN state check). `pinHash` is the SHA-256 hash of "phone:pin"
+ *  (see hashPin) — the plaintext PIN is never stored anywhere. */
 export interface VerifiedUserDoc {
   name?: string;
   phone?: string;
   status?: string;
   verified?: boolean;
+  pinHash?: string;
   [key: string]: unknown;
 }
 
@@ -145,7 +153,11 @@ export type OtpErrorCode =
   | "cooldown"
   | "send-timeout"
   | "network"
-  | "permission";
+  | "permission"
+  | "wrong-pin"
+  | "no-pin"
+  | "invalid-pin"
+  | "pin-unavailable";
 
 /** Error with a machine-readable code so the UI can show the right message
  *  (and the right recovery action) instead of a generic failure. */
@@ -745,4 +757,169 @@ export async function verifyOtpCode(
     .catch(() => {});
 
   return { name: resolvedName, phone };
+}
+
+// ── PIN login (30 Nov 2026 — owner-approved) ───────────────────────────────
+//   NEW user: OTP once -> SET PIN screen -> users/{phone} gets `pinHash`.
+//   EXISTING user WITH pinHash: number -> PIN screen, NO OTP/SMS, verify
+//   client-side against the stored hash -> direct login.
+//   LEGACY user WITHOUT pinHash: OTP once -> SET PIN screen -> PATCH pinHash.
+//   FORGOT PIN: OTP flow -> set a NEW PIN.
+//   The PIN itself is NEVER stored, logged or sent anywhere — only a
+//   SHA-256 hash of "phone:pin" (WebCrypto). The phone is part of the hash
+//   input so the same PIN on two numbers gives different hashes.
+//   Honest limit (see PIN-FLOW-README.md): users/{phone} is readable
+//   unauthenticated under the live rules (phone-ID GET), so a 4-digit PIN
+//   hash is brute-forceable offline by anyone who reads the doc — the PIN
+//   is a convenience lock (no more SMS codes), not bank-grade security.
+//   Real server-side PIN verification would need a Cloud Function.
+
+/** True when the value is a complete 4-digit PIN. */
+export function isFourDigitPin(value: string): boolean {
+  return /^\d{4}$/.test((value || "").replace(/\D/g, ""));
+}
+
+/**
+ * SHA-256 hex of "phone:pin" via WebCrypto. Returns null when WebCrypto is
+ * unavailable (non-secure context / old browser) — the caller must fall
+ * back to the OTP path instead of failing the login.
+ */
+export async function hashPin(phone: string, pin: string): Promise<string | null> {
+  try {
+    const subtle = globalThis.crypto?.subtle;
+    if (!subtle) return null;
+    const data = new TextEncoder().encode(`${phone}:${pin}`);
+    const digest = await subtle.digest("SHA-256", data);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  } catch {
+    return null;
+  }
+}
+
+/** Compare two hashes without an early-exit timing leak. */
+function hashEquals(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+/** PIN state of a phone's user doc: has a PIN / account exists without a
+ *  PIN (legacy) / no account yet (new user). Throws OtpError on
+ *  permission/network failure — the caller treats that as "unknown" and
+ *  falls back to the OTP flow. */
+export type PinState = "has-pin" | "no-pin" | "no-user";
+
+export async function getUserPinState(phone: string): Promise<PinState> {
+  const doc = await getVerifiedUserDoc(phone);
+  if (!doc) return "no-user";
+  const stored = doc.pinHash;
+  return typeof stored === "string" && stored.length > 0 ? "has-pin" : "no-pin";
+}
+
+export interface VerifyPinResult {
+  name: string;
+  phone: string;
+}
+
+/**
+ * Verify a typed 4-digit PIN against the stored hash. No Firestore write,
+ * no SMS, no OTP. Wrong-PIN counting/lock lives in the modal (client-side,
+ * per login) — this function only reports match vs mismatch.
+ */
+export async function verifyPin(
+  rawPhone: string,
+  pin: string
+): Promise<VerifyPinResult> {
+  const phone = normalizePhone(rawPhone);
+  if (!phone) {
+    throw new OtpError("invalid-phone", "Number ghalat hai. Dobara check karein.");
+  }
+  const cleanPin = (pin || "").replace(/\D/g, "").slice(0, PIN_LENGTH);
+  if (!isFourDigitPin(cleanPin)) {
+    throw new OtpError("invalid-pin", "4-digit PIN poora likhein.");
+  }
+  const doc = await getVerifiedUserDoc(phone);
+  if (!doc) {
+    throw new OtpError(
+      "not-found",
+      "Is number par koi account nahi hai — pehle OTP se verify karein."
+    );
+  }
+  const stored = typeof doc.pinHash === "string" ? doc.pinHash : "";
+  if (!stored) {
+    throw new OtpError(
+      "no-pin",
+      "Is account par PIN set nahi hai — OTP se login karein."
+    );
+  }
+  const hash = await hashPin(phone, cleanPin);
+  if (!hash) {
+    throw new OtpError(
+      "pin-unavailable",
+      "Is browser mein PIN check nahi ho sakta — OTP se login karein."
+    );
+  }
+  if (!hashEquals(hash, stored)) {
+    throw new OtpError("wrong-pin", "Ghalat PIN hai.");
+  }
+  const name =
+    (typeof doc.name === "string" && doc.name.trim()) || "Dadu Customer";
+  return { name, phone };
+}
+
+/**
+ * Save a PIN hash onto users/{phone}. Existing doc: PATCH only `pinHash`
+ * (updateDoc — createdAt, name, orders, coins untouched). No doc yet:
+ * create the approved doc with pinHash in one write (merge, so a doc that
+ * appeared in between is never overwritten). The plaintext PIN is never
+ * written anywhere — only the hash leaves this function.
+ */
+export async function savePinHash(
+  rawPhone: string,
+  pin: string,
+  opts?: { name?: string }
+): Promise<void> {
+  const phone = normalizePhone(rawPhone);
+  if (!phone) {
+    throw new OtpError("invalid-phone", "Number ghalat hai. Dobara check karein.");
+  }
+  const cleanPin = (pin || "").replace(/\D/g, "").slice(0, PIN_LENGTH);
+  if (!isFourDigitPin(cleanPin)) {
+    throw new OtpError("invalid-pin", "4-digit PIN poora likhein.");
+  }
+  const hash = await hashPin(phone, cleanPin);
+  if (!hash) {
+    throw new OtpError(
+      "pin-unavailable",
+      "Is browser mein PIN save nahi ho sakta — dobara try karein ya PIN ke baghair login karein."
+    );
+  }
+  try {
+    const existing = await getVerifiedUserDoc(phone);
+    if (existing) {
+      // PATCH pinHash only — repeat-login data (createdAt, saved name,
+      // orders, coins) is preserved by updateDoc.
+      await updateDoc(userRef(phone), { pinHash: hash });
+    } else {
+      await setDoc(
+        userRef(phone),
+        {
+          name: (opts?.name || "").trim() || "Dadu Customer",
+          phone,
+          status: "verified",
+          verified: true,
+          createdAt: Date.now(),
+          pinHash: hash,
+        },
+        { merge: true }
+      );
+    }
+  } catch (err) {
+    throw toOtpError(err);
+  }
 }
