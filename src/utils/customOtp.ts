@@ -141,7 +141,6 @@ export interface VerifiedUserDoc {
 
 export type OtpErrorCode =
   | "invalid-phone"
-  | "name-required"
   | "invalid-code"
   | "not-found"
   | "not-ready"
@@ -428,7 +427,11 @@ export async function requestOtpCode(
   }
   const isResend = opts?.isResend === true;
 
-  // Returning user? Their stored name is used when the name field is blank.
+  // Name is optional now (owner 30 Nov 2026 — login is phone-only; the
+  // name is asked once at the first order, at checkout). A returning
+  // user's saved name is still carried into the queue entry when one
+  // exists; otherwise the entry carries "" and the approve step falls
+  // back to "Dadu Customer" (see verifyOtpCode).
   const verifiedDoc = await getVerifiedUserDoc(phone).catch(() => null);
   const existing = await getOtpRequest(phone).catch(() => null);
   const storedName =
@@ -436,12 +439,6 @@ export async function requestOtpCode(
     (typeof existing?.name === "string" && existing.name.trim()) ||
     (typeof verifiedDoc?.name === "string" && verifiedDoc.name.trim()) ||
     "";
-  if (!storedName) {
-    throw new OtpError(
-      "name-required",
-      "Pehli dafa sign in kar rahe hain — apna naam likhein."
-    );
-  }
 
   const currentResends =
     typeof existing?.resendCount === "number" ? existing.resendCount : 0;
@@ -757,6 +754,22 @@ export async function verifyOtpCode(
     .catch(() => {});
 
   return { name: resolvedName, phone };
+}
+
+/**
+ * True when the account has a REAL saved name — a non-blank string that
+ * is not the "Dadu Customer" placeholder written when no name is known
+ * yet. Login is phone-only (owner 30 Nov 2026); the name is asked once
+ * at the first order, at checkout — the drawers and App.tsx use this one
+ * rule to decide whether to ask for a name and whether an order may
+ * overwrite the saved name.
+ */
+export function hasRealName(name: unknown): boolean {
+  return (
+    typeof name === "string" &&
+    name.trim() !== "" &&
+    name.trim() !== "Dadu Customer"
+  );
 }
 
 // ── PIN login (30 Nov 2026 — owner-approved) ───────────────────────────────
