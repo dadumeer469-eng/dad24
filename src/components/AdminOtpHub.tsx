@@ -34,7 +34,7 @@ import { generateUniqueCode } from "../utils/customOtp";
 import { Smartphone, RefreshCw, Trash2, Clock, ShieldCheck } from "lucide-react";
 
 export const OTP_QUEUE_DOC_ID = "03000000000";
-export const OTP_CODE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+export const OTP_CODE_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours (owner 30 Nov 2026)
 export const OTP_MAX_ATTEMPTS = 5;
 
 export type OtpRequestStatus =
@@ -72,11 +72,13 @@ function isLiveCode(entry: OtpPendingRequest, now: number): boolean {
   );
 }
 
+/** "HH:MM:SS" countdown text (codes are valid 12 hours, owner 30 Nov 2026). */
 function formatCountdown(msLeft: number): string {
   const totalSec = Math.max(0, Math.ceil(msLeft / 1000));
-  const m = Math.floor(totalSec / 60);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
   const s = totalSec % 60;
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
 /**
