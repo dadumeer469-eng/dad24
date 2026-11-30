@@ -16,11 +16,16 @@ import {
   OTP_MAX_ATTEMPTS,
   OTP_MAX_RESENDS,
   OTP_TTL_MS,
+  PIN_LENGTH,
+  PIN_MAX_ATTEMPTS,
   formatCountdown,
+  getUserPinState,
   getVerifiedUserDoc,
   normalizePhone,
   requestOtpCode,
+  savePinHash,
   verifyOtpCode,
+  verifyPin,
   waitForCodeSent,
   OtpError,
 } from "../utils/customOtp";
@@ -86,7 +91,7 @@ export default function AuthModal({
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
   const [otpCode, setOtpCode] = useState("");
-  const [otpStep, setOtpStep] = useState<"details" | "verify">("details");
+  const [otpStep, setOtpStep] = useState<"details" | "verify" | "pin" | "setpin">("details");
   const [resendCooldown, setResendCooldown] = useState(0);
   const [error, setError] = useState("");
   const [infoMsg, setInfoMsg] = useState("");
@@ -104,6 +109,15 @@ export default function AuthModal({
   const [resendsUsed, setResendsUsed] = useState(0);
   const [isLocked, setIsLocked] = useState(false);
   const [storedName, setStoredName] = useState("");
+  // PIN-login state (30 Nov 2026, owner-approved): an account WITH a PIN
+  // logs in with a 4-digit PIN — no OTP, no SMS. New / legacy users set
+  // their PIN right after OTP verification (step "setpin").
+  const [pinCode, setPinCode] = useState("");
+  const [pinCodeConfirm, setPinCodeConfirm] = useState("");
+  const [pinAttemptsLeft, setPinAttemptsLeft] = useState(PIN_MAX_ATTEMPTS);
+  const [pinLocked, setPinLocked] = useState(false);
+  const [isPinReset, setIsPinReset] = useState(false);
+  const [pinSaveFailed, setPinSaveFailed] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const gisButtonRef = useRef<HTMLDivElement | null>(null);
   const googleInFlightRef = useRef(false);
@@ -155,6 +169,12 @@ export default function AuthModal({
       setIsLocked(false);
       setStoredName("");
       setNameTouched(false);
+      setPinCode("");
+      setPinCodeConfirm("");
+      setPinAttemptsLeft(PIN_MAX_ATTEMPTS);
+      setPinLocked(false);
+      setIsPinReset(false);
+      setPinSaveFailed(false);
     }
   }, [isOpen]);
 
@@ -274,6 +294,12 @@ export default function AuthModal({
     setResendsUsed(0);
     setIsLocked(false);
     setStoredName("");
+    setPinCode("");
+    setPinCodeConfirm("");
+    setPinAttemptsLeft(PIN_MAX_ATTEMPTS);
+    setPinLocked(false);
+    setIsPinReset(false);
+    setPinSaveFailed(false);
   };
 
   /** Returning user? Prefill the stored name once the phone is complete
@@ -293,18 +319,11 @@ export default function AuthModal({
       .catch(() => {});
   };
 
-  const handleSendOtp = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    setError("");
-    setInfoMsg("");
-    setSendTimedOut(false);
-
-    const cleanPhone = normalizePhone(phoneNumber);
-    if (!cleanPhone) {
-      setError("Sahi 11-digit Pakistani mobile number likhein jo 03 se shuru ho (masalan 03XX-XXXXXXX).");
-      return;
-    }
-
+  /** Shared OTP-send body (fast path + awaited path) — used by the
+   *  details-form submit (after the PIN check) and by the forgot-PIN /
+   *  PIN-locked path. OTP behaviour itself is UNCHANGED; only the caller
+   *  decides whether a code is sent at all. */
+  const sendOtpFlow = async (cleanPhone: string) => {
     const flowId = ++flowIdRef.current;
     const typedName = userName.trim();
     const knownName = typedName || storedName;
@@ -387,6 +406,42 @@ export default function AuthModal({
         setIsWaitingForSms(false);
       }
     }
+  };
+
+  const handleSendOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setError("");
+    setInfoMsg("");
+    setSendTimedOut(false);
+
+    const cleanPhone = normalizePhone(phoneNumber);
+    if (!cleanPhone) {
+      setError("Sahi 11-digit Pakistani mobile number likhein jo 03 se shuru ho (masalan 03XX-XXXXXXX).");
+      return;
+    }
+
+    // PIN branch (owner 30 Nov 2026): an account WITH a PIN logs in with
+    // the PIN — no OTP, no SMS. One silent doc read; a failed read falls
+    // through to the OTP flow below so a flaky read never blocks login.
+    setLoading(true);
+    const pinState = await getUserPinState(cleanPhone).catch(() => null);
+    setLoading(false);
+    if (pinState === "has-pin") {
+      setIsPinReset(false);
+      setPinAttemptsLeft(PIN_MAX_ATTEMPTS);
+      setPinLocked(false);
+      setPinCode("");
+      setPinCodeConfirm("");
+      setPinSaveFailed(false);
+      setOtpStep("pin");
+      setInfoMsg("Is number par PIN set hai — PIN likh kar seedha login karein, koi SMS nahi aayega.");
+      return;
+    }
+
+    // No PIN on this account (new or legacy user) — OTP flow as before.
+    // After a correct code the user sets their PIN (step "setpin").
+    setIsPinReset(false);
+    await sendOtpFlow(cleanPhone);
   };
 
   /** After a send timeout, re-check whether the admin panel / cron has
@@ -479,16 +534,17 @@ export default function AuthModal({
     setLoading(true);
     try {
       const verified = await verifyOtpCode(cleanPhone, cleanCode);
-      // Hand the verified phone to App.tsx, which saves the local session
-      // EXACTLY like the Google flow does (dadu_user_phone + cached
-      // profile + storage event — see handleGoogleUser / initializeUser).
-      // `custom-otp:<phone>` is a marker, not a Firebase UID: App.tsx must
-      // NOT store it as firebaseUid (see the recommended patch in
-      // INTEGRATION.md). It is passed so the flow ALSO works end-to-end if
-      // that patch has not landed yet (the old handler only checks that a
-      // UID-ish value is present).
-      await onAuthSuccess(cleanPhone, false, undefined, `custom-otp:${cleanPhone}`, true);
-      setInfoMsg(`Number verify ho gaya! Khush amdeed, ${verified.name}.`);
+      // OTP verified — now the PIN step (owner 30 Nov 2026): a new user
+      // creates their 4-digit PIN, a legacy / forgot-PIN user creates a
+      // NEW one. Login completes from the set-PIN step (handleSavePin);
+      // the `custom-otp:<phone>` marker + customOtpVerified=true are
+      // passed there, exactly as this handler used to do directly.
+      setOtpCode("");
+      setPinCode("");
+      setPinCodeConfirm("");
+      setPinSaveFailed(false);
+      setOtpStep("setpin");
+      setInfoMsg(`Number verify ho gaya! Khush amdeed, ${verified.name}. Ab apna 4-digit PIN banayein.`);
     } catch (err: any) {
       if (err instanceof OtpError) {
         if (err.code === "wrong-code" && typeof err.attemptsLeft === "number") {
@@ -502,6 +558,133 @@ export default function AuthModal({
       } else {
         setError("Server busy hai, thodi der baad dobara try karein.");
       }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  /** PIN login (existing user WITH a PIN): verify the 4-digit PIN against
+   *  the stored hash — no OTP, no SMS. 5 wrong PINs lock PIN entry for
+   *  this login; the user must then use OTP (forgot-PIN path). */
+  const handleVerifyPin = async (e?: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+
+    const cleanPin = pinCode.replace(/\D/g, "").slice(0, PIN_LENGTH);
+    if (cleanPin.length !== PIN_LENGTH) {
+      setError("4-digit PIN poora likhein.");
+      return;
+    }
+    const cleanPhone = normalizePhone(phoneNumber);
+    if (!cleanPhone) {
+      setError("Number ghalat hai. Dobara check karein.");
+      setOtpStep("details");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const result = await verifyPin(cleanPhone, cleanPin);
+      // Same handoff to App.tsx as the OTP path: the `custom-otp:<phone>`
+      // marker + customOtpVerified=true (see handleVerifyOtp comment).
+      await onAuthSuccess(cleanPhone, false, undefined, `custom-otp:${cleanPhone}`, true);
+      setInfoMsg(`PIN se login ho gaya! Khush amdeed, ${result.name}.`);
+    } catch (err: any) {
+      if (err instanceof OtpError) {
+        if (err.code === "wrong-pin") {
+          const left = pinAttemptsLeft - 1;
+          setPinAttemptsLeft(left);
+          if (left <= 0) {
+            setPinLocked(true);
+            setError("5 ghalat PIN — PIN lock ho gaya hai. OTP se login karein.");
+          } else {
+            setError(`Ghalat PIN hai. ${left} koshish baqi hain.`);
+          }
+        } else if (err.code === "no-pin") {
+          // PIN was cleared elsewhere — fall back to the OTP flow.
+          setError(err.message);
+          setOtpStep("details");
+        } else {
+          setError(err.message);
+        }
+      } else {
+        setError("Server busy hai, thodi der baad dobara try karein.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  /** Forgot PIN / PIN locked: go back through the OTP flow. After a
+   *  correct code the user lands on the set-PIN step with a "Naya PIN"
+   *  heading (isPinReset). */
+  const handleForgotPin = async () => {
+    setError("");
+    setInfoMsg("");
+    setSendTimedOut(false);
+    const cleanPhone = normalizePhone(phoneNumber);
+    if (!cleanPhone) {
+      setError("Sahi 11-digit Pakistani mobile number likhein jo 03 se shuru ho (masalan 03XX-XXXXXXX).");
+      setOtpStep("details");
+      return;
+    }
+    setIsPinReset(true);
+    setPinLocked(false);
+    setPinAttemptsLeft(PIN_MAX_ATTEMPTS);
+    await sendOtpFlow(cleanPhone);
+  };
+
+  /** Save the 4-digit PIN (after OTP) and complete the login. */
+  const handleSavePin = async (e?: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+
+    const cleanPin = pinCode.replace(/\D/g, "").slice(0, PIN_LENGTH);
+    const cleanConfirm = pinCodeConfirm.replace(/\D/g, "").slice(0, PIN_LENGTH);
+    if (cleanPin.length !== PIN_LENGTH || cleanConfirm.length !== PIN_LENGTH) {
+      setError("4-digit PIN dono khano mein poora likhein.");
+      return;
+    }
+    if (cleanPin !== cleanConfirm) {
+      setError("Dono PIN aik jaise nahi hain — dobara likhein.");
+      return;
+    }
+    const cleanPhone = normalizePhone(phoneNumber);
+    if (!cleanPhone) {
+      setError("Number ghalat hai. Dobara check karein.");
+      setOtpStep("details");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await savePinHash(cleanPhone, cleanPin, {
+        name: storedName || userName.trim(),
+      });
+      await onAuthSuccess(cleanPhone, false, undefined, `custom-otp:${cleanPhone}`, true);
+      setInfoMsg("PIN save ho gaya! Khush amdeed.");
+    } catch (err: any) {
+      // The user is already OTP-verified — a failed PIN save must not
+      // block login. Offer the continue-without-PIN path below.
+      setPinSaveFailed(true);
+      if (err instanceof OtpError) {
+        setError(err.message);
+      } else {
+        setError("PIN save nahi ho saka. Aap phir bhi login kar sakte hain — neeche 'Login Jaari Rakhein' dabayein.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  /** PIN save failed (e.g. no WebCrypto) — the user is already
+   *  OTP-verified, so let them log in without a PIN this time. */
+  const handleContinueWithoutPin = async () => {
+    const cleanPhone = normalizePhone(phoneNumber);
+    if (!cleanPhone) return;
+    setLoading(true);
+    try {
+      await onAuthSuccess(cleanPhone, false, undefined, `custom-otp:${cleanPhone}`, true);
     } finally {
       setLoading(false);
     }
@@ -817,6 +1000,12 @@ export default function AuthModal({
               ? "Staff & Admin Login"
               : otpStep === "verify"
               ? "Verify SMS Code"
+              : otpStep === "pin"
+              ? "PIN se Login"
+              : otpStep === "setpin"
+              ? isPinReset
+                ? "Naya PIN Banayein"
+                : "Apna PIN Banayein"
               : "Welcome to Dadu Food"}
           </h2>
           <p className="text-xs text-white/90 mt-1 font-medium">
@@ -824,6 +1013,10 @@ export default function AuthModal({
               ? "Authorized Dadu Food staff & riders only"
               : otpStep === "verify"
               ? "Dadu Food ke number se SMS par 6-digit code bheja gaya hai"
+              : otpStep === "pin"
+              ? "Apna 4-digit PIN likhein — koi SMS nahi aayega"
+              : otpStep === "setpin"
+              ? "4-digit PIN do dafa likhein — agli dafa isi PIN se seedha login hoga"
               : "Phone OTP ya Google se sign in karein"}
           </p>
         </div>
@@ -925,14 +1118,14 @@ export default function AuthModal({
                   />
                 </div>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400 text-center">
-                  Dadu Food ke number se aap ko SMS par 6-digit code aayega. Code 10 minute ke liye valid hoga.
+                  PIN set hai to seedha PIN se login hoga, warna SMS par 6-digit code aayega. Code 10 minute ke liye valid hoga.
                 </p>
                 <button
                   type="submit"
                   disabled={loading || googleLoading || phoneNumber.length < 11}
                   className="w-full min-h-[48px] bg-[#E21B70] hover:bg-[#C2145E] text-white font-black tracking-wide shadow-md transition-all duration-180 active:scale-[0.97] active:brightness-110 flex items-center justify-center gap-2 py-3.5 rounded-2xl text-sm uppercase disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100"
                 >
-                  {loading ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <>SMS Code Bhejein <ArrowRight className="w-4 h-4" /></>}
+                  {loading ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <>Aage Barhein <ArrowRight className="w-4 h-4" /></>}
                 </button>
               </form>
 
@@ -1024,7 +1217,7 @@ export default function AuthModal({
                 </div>
               )}
             </div>
-          ) : (
+          ) : otpStep === "verify" ? (
             <form onSubmit={handleVerifyOtp} className="space-y-4">
               <div className="flex flex-col items-center gap-2.5">
                 <span className="inline-flex items-center gap-2 text-sm font-bold text-zinc-700 dark:text-zinc-200">
@@ -1134,6 +1327,150 @@ export default function AuthModal({
                     : "Dobara Code Bhejein"}
                 </button>
               </div>
+            </form>
+          ) : otpStep === "pin" ? (
+            <form onSubmit={handleVerifyPin} className="space-y-4">
+              <div className="flex flex-col items-center gap-2.5">
+                <span className="inline-flex items-center gap-2 text-sm font-bold text-zinc-700 dark:text-zinc-200">
+                  <Lock className="w-5 h-5 text-[#E21B70]" />
+                  4-digit PIN likhein
+                </span>
+                <div className="relative w-full">
+                  <Lock className="absolute left-4 top-3.5 w-5 h-5 text-zinc-400" />
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="current-password"
+                    placeholder="••••"
+                    aria-label="4-digit PIN"
+                    value={pinCode}
+                    onChange={(e) => setPinCode(e.target.value.replace(/\D/g, "").slice(0, PIN_LENGTH))}
+                    className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-zinc-300 dark:border-zinc-700 outline-none focus:border-[#E21B70] focus:ring-2 focus:ring-[#E21B70]/20 transition-all duration-300 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-bold text-lg tracking-[0.5em] text-center"
+                  />
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 text-center">
+                  {phoneNumber} par PIN se login ho raha hai
+                  {storedName ? ` (${storedName})` : ""} — koi SMS nahi aayega
+                </p>
+                {pinAttemptsLeft < PIN_MAX_ATTEMPTS && !pinLocked && (
+                  <p className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                    Ghalat PIN — {pinAttemptsLeft} koshish baqi hain
+                  </p>
+                )}
+              </div>
+
+              {pinLocked && (
+                <div role="alert" className="bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-xs p-3 rounded-xl font-semibold text-center leading-relaxed flex flex-col items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Lock className="w-4 h-4 shrink-0" />
+                    5 ghalat PIN — PIN lock ho gaya hai.
+                  </span>
+                  <span>OTP se login karein — OTP verify ke baad naya PIN bana sakte hain.</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading || pinCode.length < PIN_LENGTH || pinLocked}
+                className="w-full min-h-[48px] bg-[#E21B70] hover:bg-[#C2145E] text-white font-black tracking-wide shadow-md transition-all duration-180 active:scale-[0.97] active:brightness-110 flex items-center justify-center gap-2 py-3.5 rounded-2xl text-sm uppercase disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100"
+              >
+                {loading ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <>PIN se Login <ArrowRight className="w-4 h-4" /></>}
+              </button>
+
+              {pinLocked && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={handleForgotPin}
+                  className="w-full min-h-[48px] bg-white dark:bg-[#1D1D26] text-[#E21B70] border border-[#E21B70]/40 font-extrabold text-sm rounded-2xl py-3 px-4 flex items-center justify-center gap-2 shadow-2xs transition-all duration-180 active:scale-[0.97] cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  <span>OTP se Login Karein</span>
+                </button>
+              )}
+
+              <div className="flex items-center justify-between pt-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    flowIdRef.current += 1;
+                    setOtpStep("details");
+                    setPinCode("");
+                    setError("");
+                    setInfoMsg("");
+                    setPinLocked(false);
+                    setPinAttemptsLeft(PIN_MAX_ATTEMPTS);
+                  }}
+                  className="inline-flex items-center gap-1 min-h-[44px] px-2 py-1 font-bold text-zinc-600 dark:text-zinc-300 hover:text-[#E21B70] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E21B70]/50 rounded-lg transition-transform duration-180 active:scale-[0.97] cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" /> Number Badlein
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={handleForgotPin}
+                  className="inline-flex items-center gap-1 min-h-[44px] px-2 py-1 font-bold text-[#E21B70] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E21B70]/50 rounded-lg transition-transform duration-180 active:scale-[0.97] cursor-pointer"
+                >
+                  PIN Bhool Gaye?
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleSavePin} className="space-y-4">
+              <div className="flex flex-col items-center gap-2.5">
+                <span className="inline-flex items-center gap-2 text-sm font-bold text-zinc-700 dark:text-zinc-200">
+                  <Lock className="w-5 h-5 text-[#E21B70]" />
+                  {isPinReset ? "Naya 4-digit PIN banayein" : "Apna 4-digit PIN banayein"}
+                </span>
+                <div className="relative w-full">
+                  <Lock className="absolute left-4 top-3.5 w-5 h-5 text-zinc-400" />
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="new-password"
+                    placeholder="4-digit PIN"
+                    aria-label="4-digit PIN"
+                    value={pinCode}
+                    onChange={(e) => setPinCode(e.target.value.replace(/\D/g, "").slice(0, PIN_LENGTH))}
+                    className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-zinc-300 dark:border-zinc-700 outline-none focus:border-[#E21B70] focus:ring-2 focus:ring-[#E21B70]/20 transition-all duration-300 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-bold text-lg tracking-[0.5em] text-center"
+                  />
+                </div>
+                <div className="relative w-full">
+                  <Lock className="absolute left-4 top-3.5 w-5 h-5 text-zinc-400" />
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="new-password"
+                    placeholder="PIN dobara likhein"
+                    aria-label="PIN dobara likhein"
+                    value={pinCodeConfirm}
+                    onChange={(e) => setPinCodeConfirm(e.target.value.replace(/\D/g, "").slice(0, PIN_LENGTH))}
+                    className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-zinc-300 dark:border-zinc-700 outline-none focus:border-[#E21B70] focus:ring-2 focus:ring-[#E21B70]/20 transition-all duration-300 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-bold text-lg tracking-[0.5em] text-center"
+                  />
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 text-center">
+                  Agli dafa isi PIN se seedha login hoga — koi SMS nahi aayega. PIN kisi ko na batayein.
+                </p>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading || pinCode.length < PIN_LENGTH || pinCodeConfirm.length < PIN_LENGTH}
+                className="w-full min-h-[48px] bg-[#E21B70] hover:bg-[#C2145E] text-white font-black tracking-wide shadow-md transition-all duration-180 active:scale-[0.97] active:brightness-110 flex items-center justify-center gap-2 py-3.5 rounded-2xl text-sm uppercase disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100"
+              >
+                {loading ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <>PIN Save Karein &amp; Login <ArrowRight className="w-4 h-4" /></>}
+              </button>
+
+              {pinSaveFailed && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={handleContinueWithoutPin}
+                  className="w-full min-h-[48px] bg-white dark:bg-[#1D1D26] text-[#E21B70] border border-[#E21B70]/40 font-extrabold text-sm rounded-2xl py-3 px-4 flex items-center justify-center gap-2 shadow-2xs transition-all duration-180 active:scale-[0.97] cursor-pointer disabled:opacity-50"
+                >
+                  <span>Login Jaari Rakhein (PIN ke baghair)</span>
+                </button>
+              )}
             </form>
           )}
         </div>
