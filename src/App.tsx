@@ -374,16 +374,22 @@ function isDishClosedNow(dish: {
   openingTime?: string;
   closingTime?: string;
   restaurantName?: string;
-} | null | undefined): boolean {
+} | null | undefined, restaurantHours?: { openingTime?: string; closingTime?: string }): boolean {
   if (!dish) return false;
   if (dish.isAvailable === false) return true;
   if (dish.openingTime && dish.closingTime) {
     return !isWithinHours(dish.openingTime, dish.closingTime);
   }
-  // No hours on the dish itself — fall back to the restaurant's default
-  // hours (Tasty Bites 09:00–23:00, Dadu Fast Food 09:00–23:59, S M Bilal
-  // 18:00–23:00; any other food restaurant 09:00–23:00).
-  const hours =
+
+    // No hours on the dish itself — use the restaurant's ADMIN-SET hours when
+    // they exist (30 Nov 2026: same fix as checkIsRestaurantClosed — the
+    // hardcoded defaults kept dishes closed during the 12:00–14:00 test
+    // although admin hours said open). Only when no admin hours exist fall
+    // back to the bundled defaults.
+    if (restaurantHours?.openingTime && restaurantHours?.closingTime) {
+      return !isWithinHours(restaurantHours.openingTime, restaurantHours.closingTime);    
+    }
+      const hours =
     (dish.restaurantName && RESTAURANT_DEFAULT_HOURS[dish.restaurantName]) ||
     DEFAULT_FOOD_HOURS;
   return !isWithinHours(hours.open, hours.close);
@@ -3376,7 +3382,7 @@ export default function App() {
     // restaurant must never reach the cart, no matter which UI path calls
     // this (menu card, popular carousel, search, detail modal, deal). The
     // cards disable their button, but this is the central safety net.
-    if (isDishClosedNow(dish)) {
+    if (isDishClosedNow(dish, deliverySettings?.restaurantStatuses?.[dish.restaurantName || "Dadu Fast Food & Kitchen"])) {
       setToastNotification({
         title: "Restaurant Band Hai",
         message: `${dish.restaurantName || "Ye restaurant"} abhi band hai — khulta hai ${dish.openingTime || "baad me"}. Aap menu dekh sakte hain, order khulne par karein.`,
@@ -4112,7 +4118,7 @@ export default function App() {
       const closedRestaurants = new Set<string>();
       for (const item of cartItems) {
         const dish = dishes.find((d) => d.id === item.baseDishId) || dishes.find((d) => d.id === item.dishId);
-        if (isDishClosedNow(dish) || checkIsRestaurantClosed(item.restaurantName)) {
+        if (isDishClosedNow(dish, deliverySettings?.restaurantStatuses?.[item.restaurantName]) || checkIsRestaurantClosed(item.restaurantName)) {
           closedRestaurants.add(item.restaurantName || "Restaurant");
         }
       }
