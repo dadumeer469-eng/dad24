@@ -26,7 +26,7 @@
 //     "sent"       — cron sent the SMS
 //     "verified"   — code was correct, user doc created (entry pruned after)
 //     "locked"     — 5 wrong attempts
-//     "expired"    — 10 minutes passed without a correct code
+//     "expired"    — 12 hours passed without a correct code
 //   The site accepts a live code in "code_ready" OR "sent".
 //
 //   Writes: ONE map entry at a time via updateDoc with a nested field path,
@@ -45,8 +45,9 @@
 //   admin role, and the Raza Khan admin-approval rule is unchanged.
 //
 //   Code rules (mirror watcher/otpEngine.mjs): 6 digits, unique among all
-//   currently-live codes in the map, 10-minute expiry, max 5 wrong attempts
-//   then locked, resend max 3 with a 60-second cooldown. A fresh code resets
+//   currently-live codes in the map, 12-hour expiry, max 5 wrong attempts
+//   then locked, max 1 resend (initial send + 1 resend = max 2 SMS per
+//   login request) with a 60-second cooldown. A fresh code resets
 //   attempts to 0. Resend = the site sets the entry back to status "pending"
 //   (resendCount+1, attempts 0) so the admin panel / cron fallback generates
 //   a FRESH code; locked is unblocked only by a new code (same as before).
@@ -83,10 +84,10 @@ import { db } from "../firebase";
 // ── Constants (must stay in sync with watcher/otpEngine.mjs) ──────────────
 
 export const OTP_CODE_LENGTH = 6;
-export const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
+export const OTP_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours (owner 30 Nov 2026)
 export const OTP_MAX_ATTEMPTS = 5; // wrong codes -> locked
 export const OTP_RESEND_COOLDOWN_MS = 60 * 1000; // 60 seconds between sends
-export const OTP_MAX_RESENDS = 3; // resends per request
+export const OTP_MAX_RESENDS = 1; // resends per request: initial send + 1 resend = max 2 SMS (owner 30 Nov 2026)
 /** PIN login (owner-approved 30 Nov 2026): 4-digit PIN, see the PIN section
  *  at the bottom of this file. The PIN itself is never stored — only a
  *  SHA-256 hash of "phone:pin" (see hashPin). */
@@ -223,12 +224,14 @@ export function otpTimeToMillis(value: unknown): number | null {
   return null;
 }
 
-/** "mm:ss" countdown text for the expiry display (e.g. 09:41). */
+/** "HH:MM:SS" countdown text for the expiry display (e.g. 11:59:41).
+ *  Codes are valid 12 hours (owner 30 Nov 2026), so mm:ss is not enough. */
 export function formatCountdown(msLeft: number): string {
   const totalSec = Math.max(0, Math.ceil(msLeft / 1000));
-  const m = Math.floor(totalSec / 60);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
   const s = totalSec % 60;
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
 // ── Code generation (admin-panel import — same algorithm as otpEngine.mjs) ─
@@ -405,12 +408,12 @@ export interface RequestOtpResult {
  * Resend-count ownership (agreed with the admin panel / cron — see
  * INTEGRATION.md): the SITE increments resendCount when the user asks for a
  * resend; the admin panel / cron must NOT increment it again when it issues
- * or sends, it only enforces the max of 3. A fresh (non-resend) request
+ * or sends, it only enforces the max of 1 resend (2 SMS total). A fresh (non-resend) request
  * resets the count to 0.
  *
  * A locked request (5 wrong attempts) is NOT unblocked by this call on its
  * own — requesting a NEW code is the unlock path, and it still consumes one
- * of the 3 resends and the 60s cooldown, so guessing cannot be retried for
+ * of the 1 resend and the 60s cooldown, so guessing cannot be retried for
  * free. The fresh code resets attempts to 0.
  */
 export async function requestOtpCode(
@@ -448,7 +451,7 @@ export async function requestOtpCode(
     if (currentResends >= OTP_MAX_RESENDS) {
       throw new OtpError(
         "resend-limit",
-        "Code 3 dafa bhej diya gaya hai. Number check karke dobara try karein ya thodi der baad dobara koshish karein."
+        "Code 2 dafa bhej diya gaya hai. Number check karke dobara try karein ya thodi der baad dobara koshish karein."
       );
     }
     if (lastSentAtMs != null && Date.now() - lastSentAtMs < OTP_RESEND_COOLDOWN_MS) {
@@ -656,7 +659,7 @@ export async function verifyOtpCode(
     patchOtpRequestEntry(phone, { status: "expired" }).catch(() => {});
     throw new OtpError(
       "expired",
-      "Code ki muddat (10 minute) khatam ho gayi hai. Naya code mangwayen."
+      "Code ki muddat (12 ghante) khatam ho gayi hai. Naya code mangwayen."
     );
   }
 
