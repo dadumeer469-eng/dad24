@@ -70,7 +70,6 @@ import { checkForAppUpdate, type AppVersionInfo } from "./utils/appVersion";
 import { Capacitor } from "@capacitor/core";
 import { App as CapacitorApp } from "@capacitor/app";
 import { saveUserOrders, saveUserProfile } from "./utils/localUserData";
-import { hasRealName } from "./utils/customOtp";
 import FoodpandaHero from "./components/FoodpandaHero";
 import {
   OffersMarquee,
@@ -374,22 +373,16 @@ function isDishClosedNow(dish: {
   openingTime?: string;
   closingTime?: string;
   restaurantName?: string;
-} | null | undefined, restaurantHours?: { openingTime?: string; closingTime?: string }): boolean {
+} | null | undefined): boolean {
   if (!dish) return false;
   if (dish.isAvailable === false) return true;
-  if (restaurantHours?.openingTime && restaurantHours?.closingTime) {
-    return !isWithinHours(restaurantHours.openingTime, restaurantHours.closingTime);
+  if (dish.openingTime && dish.closingTime) {
+    return !isWithinHours(dish.openingTime, dish.closingTime);
   }
-
-    // 30 Nov 2026: the ADMIN-SET restaurant hours above win over the dish's
-    // own hours (one system: dishes follow the restaurant). Dish docs carry
-    // the old 16:00-02:00 hours, which kept dishes closed during the
-    // 12:00-14:00 test although admin hours said open — so admin hours are
-    // checked first, and the dish's own hours apply only when none exist.
-    if (dish.openingTime && dish.closingTime) {
-      return !isWithinHours(dish.openingTime, dish.closingTime);    
-    }
-      const hours =
+  // No hours on the dish itself — fall back to the restaurant's default
+  // hours (Tasty Bites 09:00–23:00, Dadu Fast Food 09:00–23:59, S M Bilal
+  // 18:00–23:00; any other food restaurant 09:00–23:00).
+  const hours =
     (dish.restaurantName && RESTAURANT_DEFAULT_HOURS[dish.restaurantName]) ||
     DEFAULT_FOOD_HOURS;
   return !isWithinHours(hours.open, hours.close);
@@ -3425,7 +3418,7 @@ export default function App() {
     // restaurant must never reach the cart, no matter which UI path calls
     // this (menu card, popular carousel, search, detail modal, deal). The
     // cards disable their button, but this is the central safety net.
-    if (isDishClosedNow(dish, deliverySettings?.restaurantStatuses?.[dish.restaurantName || "Dadu Fast Food & Kitchen"])) {
+    if (isDishClosedNow(dish)) {
       setToastNotification({
         title: "Restaurant Band Hai",
         message: `${dish.restaurantName || "Ye restaurant"} abhi band hai — khulta hai ${dish.openingTime || "baad me"}. Aap menu dekh sakte hain, order khulne par karein.`,
@@ -4025,10 +4018,7 @@ export default function App() {
           updatedProfile = {
             ...currentUser,
             ...data,
-            // Name is asked once at the first order (owner 30 Nov 2026):
-            // only a REAL name from the order may overwrite the saved
-            // name — a blank / "Dadu Customer" details.name never wipes it.
-            ...(hasRealName(details.name) ? { name: details.name } : {}),
+            name: details.name,
             totalOrders: (data.totalOrders || 0) + 1,
             lastOrder: { seconds: Date.now() / 1000 },
             savedLocation: details.location,
@@ -4161,7 +4151,7 @@ export default function App() {
       const closedRestaurants = new Set<string>();
       for (const item of cartItems) {
         const dish = dishes.find((d) => d.id === item.baseDishId) || dishes.find((d) => d.id === item.dishId);
-        if (isDishClosedNow(dish, deliverySettings?.restaurantStatuses?.[item.restaurantName]) || checkIsRestaurantClosed(item.restaurantName)) {
+        if (isDishClosedNow(dish) || checkIsRestaurantClosed(item.restaurantName)) {
           closedRestaurants.add(item.restaurantName || "Restaurant");
         }
       }
@@ -4425,10 +4415,7 @@ export default function App() {
         const data = prevProfile.data();
         await setDoc(profileRef, {
            ...data,
-           // Name is asked once at the first order (owner 30 Nov 2026):
-           // only a REAL name from the order may overwrite the saved
-           // name — a blank / "Dadu Customer" details.name never wipes it.
-           ...(hasRealName(details.name) ? { name: details.name } : {}),
+           name: details.name,
            totalOrders: (data.totalOrders || 0) + 1,
            lastOrder: { seconds: Date.now() / 1000 },
            savedLocation: details.location,
@@ -4448,9 +4435,7 @@ export default function App() {
       // 3. Update ordersCount loyalty parameters
       const updatedProfile = {
         ...currentUser,
-        // Name is asked once at the first order (owner 30 Nov 2026):
-        // only a REAL name from the order may overwrite the saved name.
-        ...(hasRealName(details.name) ? { name: details.name } : {}),
+        name: details.name,
         phone: details.phone,
         address: `${details.location.area}, ${details.location.street}`,
         ordersCount: (currentUser.ordersCount || 0) + 1,
@@ -4888,11 +4873,6 @@ export default function App() {
           )
             return true;
         }
-          // 30 Nov 2026: admin-set hours exist and now is inside them, so the
-          // restaurant is OPEN — return here instead of falling through to the
-          // bundled default hours below (that fall-through kept D Pizza Food
-          // closed during the 12:00-14:00 test although admin hours said open).
-          return false;
       }
     }
 
@@ -4958,20 +4938,14 @@ export default function App() {
       if (isAvailable !== false && checkIsRestaurantClosed(rName)) {
         isAvailable = false;
       }
-      // 30 Nov 2026: dish docs carry the restaurant's old 16:00-02:00 hours;
-          // when the restaurant has ADMIN-SET hours, those win (same fix as
-          // checkIsRestaurantClosed / isDishClosedNow — otherwise dishes stay
-          // unorderable during the 12:00-14:00 test although the restaurant is open).
-          const adminHours = deliverySettings?.restaurantStatuses?.[rName];
-          const effOpen = adminHours?.openingTime || dish.openingTime;
-          const effClose = adminHours?.closingTime || dish.closingTime;
-      if (isAvailable !== false && effOpen && effClose) {
+
+      if (isAvailable !== false && dish.openingTime && dish.closingTime) {
         const now = new Date();
         const currentHour = now.getHours();
         const currentMinute = now.getMinutes();
         
-        const [openH, openM] = effOpen.split(":").map(Number);
-        const [closeH, closeM] = effClose.split(":").map(Number);
+        const [openH, openM] = dish.openingTime.split(":").map(Number);
+        const [closeH, closeM] = dish.closingTime.split(":").map(Number);
         
         const currentAbsolute = currentHour * 60 + currentMinute;
         const openAbsolute = openH * 60 + openM;
@@ -4998,7 +4972,7 @@ export default function App() {
       }
       return { ...dish, ...overrides };
     });
-  }, [catalogDishes, isDealActive, dealConfig, checkIsRestaurantClosed, deliverySettings]);
+  }, [catalogDishes, isDealActive, dealConfig, checkIsRestaurantClosed]);
 
   // Popular dishes for the cart "Popular with your order" upsell: real
   // bestsellers first, then any available food dish (max 6, never services).

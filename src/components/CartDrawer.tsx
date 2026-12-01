@@ -13,7 +13,6 @@ import UserVouchersModal from "./UserVouchersModal";
 import { doc, setDoc } from "firebase/firestore";
 import { db, handleFirestoreError } from "../firebase";
 import { getSavedAddresses, saveRecentAddress, SavedAddressEntry } from "../utils/savedAddresses";
-import { hasRealName } from "../utils/customOtp";
 import EasypaisaPaymentBox from "./EasypaisaPaymentBox";
 import { RollingPrice } from "./CartMotionEffects";
 
@@ -108,12 +107,7 @@ export default function CartDrawer({
   const [isBenefitsOpen, setIsBenefitsOpen] = useState(false);
 
   // Customer Name, Phone, Payment, Schedule, Tip & Address states
-  // Name is asked ONCE, at the first order (owner 30 Nov 2026 — login
-  // is phone-only now). A user WITH a real saved name never sees the
-  // field again; a user WITHOUT one sees it at checkout, and the entered
-  // name is saved to the account on order placement (see handleSubmitOrder).
-  const userHasRealName = hasRealName(currentUser?.name);
-  const [nameInput, setNameInput] = useState(hasRealName(currentUser?.name) ? (currentUser?.name ?? "") : "");
+  const [nameInput, setNameInput] = useState(currentUser?.name || "");
   const [phoneInput, setPhoneInput] = useState(currentUser?.phone || "");
   const [paymentMethod, setPaymentMethod] = useState<"COD" | "Easypaisa">(() => {
     const saved = localStorage.getItem("dadu_preferred_payment");
@@ -164,7 +158,7 @@ export default function CartDrawer({
   }, [isOpen, currentUser?.address]);
 
   React.useEffect(() => {
-    if (hasRealName(currentUser?.name) && !nameInput) {
+    if (currentUser?.name && !nameInput) {
       setNameInput(currentUser.name);
     }
     if (currentUser?.phone && !phoneInput) {
@@ -500,12 +494,10 @@ export default function CartDrawer({
 
   // 3-step wizard navigation (mirrors GroceryCartDrawer).
   // Delivery-step validation uses this drawer's own rules/messages
-  // (address >= 4 chars, GPS or manual address >= 6 chars, 11-digit
-  // phone). The NAME is deliberately NOT validated here — it is asked
-  // once at the first order and never blocks ordering (owner 30 Nov
-  // 2026): if the user skips it, the order still goes through and the
-  // name is asked again at the next order.
+  // (name, address >= 4 chars, GPS or manual address >= 6 chars, 11-digit phone).
   const validateDeliveryStep = (): string | null => {
+    const trimmedName = (nameInput.trim() || currentUser?.name || "").trim();
+    if (!trimmedName) return "Apna naam enter karein (Please enter your name).";
     const currentAddr = (addressInput.trim() || currentUser.address || "").trim();
     if (!currentAddr || currentAddr.length < 4) return "Ghar ya shop ka delivery address enter karein.";
     const hasManualAddress = currentAddr.length >= 6;
@@ -561,10 +553,12 @@ export default function CartDrawer({
       return;
     }
 
-    // Name is asked ONCE, at the first order (owner 30 Nov 2026) — it
-    // never blocks an order: if the user skips it, the order still goes
-    // through and the name is asked again at the next order.
     const trimmedName = (nameInput.trim() || currentUser.name || "").trim();
+    if (!trimmedName) {
+      setCheckoutError("Apna naam enter karein (Please enter your name).");
+      setWizardStep(2);
+      return;
+    }
 
     const currentAddr = (addressInput.trim() || currentUser.address || "").trim();
     if (!currentAddr || currentAddr.length < 4) {
@@ -576,9 +570,7 @@ export default function CartDrawer({
 
     setSubmitting(true);
 
-    // Order docs keep a display name as today ("Dadu Customer" when no
-    // name is known yet).
-    const finalName = trimmedName || "Dadu Customer";
+    const finalName = trimmedName;
     const cleanPhoneInput = (phoneInput || currentUser.phone || "").replace(/\D/g, "");
     if (!/^03\d{9}$/.test(cleanPhoneInput)) {
       setCheckoutError("Please enter a valid 11-digit mobile number (03XXXXXXXXX) for rider contact.");
@@ -603,15 +595,6 @@ export default function CartDrawer({
           lng: currentUser.savedLocation?.lng || 67.7795,
         }
       }, { merge: true }).catch(console.warn);
-    }
-
-    // First order with a name: save it to the account ONCE — name only
-    // (createdAt, orders, coins, pinHash untouched). Best-effort: the
-    // order must never fail over it. A user who already has a real name
-    // never reaches this (the field is hidden for them).
-    const enteredName = nameInput.trim();
-    if (!userHasRealName && enteredName) {
-      setDoc(doc(db, "users", currentUser.uid), { name: enteredName }, { merge: true }).catch(console.warn);
     }
 
     const parts = currentAddr.split(",");
@@ -1081,21 +1064,19 @@ export default function CartDrawer({
               <div className="space-y-2.5 pt-2">
                 {currentUser ? (
                   <div className="space-y-3">
-                    {!userHasRealName && (
-                      <div className="bg-white dark:bg-zinc-950 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-1.5">
-                        <span className="text-[10px] font-black uppercase text-zinc-500 dark:text-zinc-400 tracking-wider block">Customer Name</span>
-                        <input
-                          type="text"
-                          value={nameInput}
-                          onChange={(e) => {
-                            setNameInput(e.target.value);
-                            if (checkoutError) setCheckoutError(null);
-                          }}
-                          placeholder="Apna naam likhein (e.g. Ali Ahmed)..."
-                          className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70] rounded-lg px-2.5 py-1.5 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none font-bold"
-                        />
-                      </div>
-                    )}
+                    <div className="bg-white dark:bg-zinc-950 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-1.5">
+                      <span className="text-[10px] font-black uppercase text-zinc-500 dark:text-zinc-400 tracking-wider block">Customer Name</span>
+                      <input
+                        type="text"
+                        value={nameInput}
+                        onChange={(e) => {
+                          setNameInput(e.target.value);
+                          if (checkoutError) setCheckoutError(null);
+                        }}
+                        placeholder="Apna naam likhein (e.g. Ali Ahmed)..."
+                        className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70] rounded-lg px-2.5 py-1.5 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none font-bold"
+                      />
+                    </div>
 
                     <div className="bg-white dark:bg-zinc-950 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-2">
                       <div className="flex items-center justify-between">
