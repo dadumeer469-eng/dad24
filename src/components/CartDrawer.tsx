@@ -75,6 +75,7 @@ interface CartDrawerProps {
   systemSettings?: any;
   allVouchers?: Voucher[];
   onRequireLocation?: () => void;
+  onOrderLocationCheck?: () => void;
 }
 
 export default function CartDrawer({
@@ -96,6 +97,7 @@ export default function CartDrawer({
   systemSettings,
   allVouchers = [],
   onRequireLocation,
+  onOrderLocationCheck,
 }: CartDrawerProps) {
   const [submitting, setSubmitting] = useState(false);
   const [useCoins, setUseCoins] = useState(false);
@@ -520,6 +522,7 @@ export default function CartDrawer({
   const handleNextFromBasket = () => {
     if (cartItems.length === 0) return;
     setCheckoutError(null);
+    onOrderLocationCheck?.();
     setWizardStep(2);
   };
 
@@ -642,24 +645,44 @@ export default function CartDrawer({
     }
 
     if (!activeCoords && typeof navigator !== "undefined" && navigator.geolocation) {
+      let canSilentlyReadGps = false;
       try {
-        const coords = await new Promise<{ latitude: number; longitude: number }>((resolve, reject) => {
-          const fallbackTimer = setTimeout(() => reject(new Error("GPS timeout")), 2500);
-          navigator.geolocation.getCurrentPosition(
-            (pos) => {
-              clearTimeout(fallbackTimer);
-              resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
-            },
-            (err) => {
-              clearTimeout(fallbackTimer);
-              reject(err);
-            },
-            { enableHighAccuracy: false, timeout: 2400, maximumAge: 60000 }
-          );
-        });
-        activeCoords = coords;
+        const perm = await (navigator as any).permissions?.query({ name: "geolocation" });
+        if (perm?.state === "granted") {
+          canSilentlyReadGps = true;
+        } else if (perm?.state !== "denied" && localStorage.getItem("dadu_order_gps_prompted_once") !== "1") {
+          localStorage.setItem("dadu_order_gps_prompted_once", "1");
+          canSilentlyReadGps = true;
+        }
       } catch {
-        // Proceed with verified manual Dadu address
+        try {
+          if (localStorage.getItem("dadu_order_gps_prompted_once") !== "1") {
+            localStorage.setItem("dadu_order_gps_prompted_once", "1");
+            canSilentlyReadGps = true;
+          }
+        } catch {}
+      }
+
+      if (canSilentlyReadGps) {
+        try {
+          const coords = await new Promise<{ latitude: number; longitude: number }>((resolve, reject) => {
+            const fallbackTimer = setTimeout(() => reject(new Error("GPS timeout")), 2500);
+            navigator.geolocation.getCurrentPosition(
+              (pos) => {
+                clearTimeout(fallbackTimer);
+                resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+              },
+              (err) => {
+                clearTimeout(fallbackTimer);
+                reject(err);
+              },
+              { enableHighAccuracy: false, timeout: 2400, maximumAge: 300000 }
+            );
+          });
+          activeCoords = coords;
+        } catch {
+          // Proceed with verified manual Dadu address
+        }
       }
     }
 

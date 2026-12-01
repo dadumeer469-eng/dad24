@@ -54,7 +54,11 @@ service cloud.firestore {
       return (!('role' in request.resource.data) ||
               request.resource.data.role == resource.data.role) &&
              (!('isBlacklisted' in request.resource.data) ||
-              request.resource.data.isBlacklisted == resource.data.isBlacklisted);
+              request.resource.data.isBlacklisted == resource.data.isBlacklisted) &&
+             (!('pinHash' in resource.data) ||
+              request.resource.data.pinHash == resource.data.pinHash) &&
+             (!('pinSalt' in resource.data) ||
+              request.resource.data.pinSalt == resource.data.pinSalt);
     }
 
     // Helper: existing user profile owned via UID, g_<uid>, firebaseUid, or verified email

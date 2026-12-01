@@ -977,7 +977,7 @@ export default function App() {
       if (!raw) return null;
       const saved = JSON.parse(raw) as { latitude: number; longitude: number; at?: number };
       if (!saved || typeof saved.latitude !== "number" || typeof saved.longitude !== "number") return null;
-      if (saved.at && Date.now() - saved.at > 2 * 60 * 60 * 1000) return null;
+      if (saved.at && Date.now() - saved.at > 24 * 60 * 60 * 1000) return null;
       return { latitude: saved.latitude, longitude: saved.longitude };
     } catch {
       return null;
@@ -1324,20 +1324,67 @@ export default function App() {
     } catch {}
   };
 
-  // FIRST-VISIT LOCATION: Trigger browser's NATIVE geolocation dialog directly first.
-  // Only if the user denies or geolocation fails/unavailable, show the Urdu "Apni Location On Karein" prompt.
+  // Hydrate GPS silently from the user's saved profile location (no browser popup).
   useEffect(() => {
-    if (showSplash) return;
     if (globalCoords) return;
-    if (nativeLocationRequestedRef.current) return;
-    nativeLocationRequestedRef.current = true;
+    const savedLat = currentUser?.savedLocation?.lat;
+    const savedLng = currentUser?.savedLocation?.lng;
+    if (typeof savedLat === "number" && typeof savedLng === "number" && savedLat !== 0 && savedLng !== 0) {
+      saveCoords({ latitude: savedLat, longitude: savedLng });
+    }
+  }, [currentUser?.savedLocation?.lat, currentUser?.savedLocation?.lng, globalCoords]);
 
-    if (!navigator.geolocation) {
-      if (!manualAddress && !locationPromptDismissed) {
-        setShowLocationPrompt(true);
-      }
+  // ORDER-TIME GPS: Do NOT prompt GPS on homepage load.
+  // Trigger the browser's native geolocation push AT MOST ONCE, ONLY when the user
+  // is about to place an order (entering Delivery step). If GPS is already on
+  // (permission === "granted"), silently fetch coords once without showing any modal.
+  const requestOrderLocationOnce = async () => {
+    if (globalCoords) return;
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+
+    let permState: string | null = null;
+    try {
+      const perm = await (navigator as any).permissions?.query({ name: "geolocation" });
+      permState = perm?.state || null;
+    } catch {
+      // Permissions API unsupported on some iOS Safari versions
+    }
+
+    // If user already granted GPS in browser, silently refresh coords once (zero popup).
+    if (permState === "granted") {
+      if (nativeLocationRequestedRef.current) return;
+      nativeLocationRequestedRef.current = true;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          saveCoords({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+          });
+          setShowLocationPrompt(false);
+          setLocationRequiredForOrder(false);
+        },
+        () => {},
+        { enableHighAccuracy: false, timeout: 5000, maximumAge: 300000 }
+      );
       return;
     }
+
+    // If explicitly blocked, never nag — user can smoothly use their manual Dadu address.
+    if (permState === "denied") return;
+
+    // Only push the browser geolocation prompt ONCE when ordering.
+    let alreadyPrompted = nativeLocationRequestedRef.current;
+    try {
+      if (localStorage.getItem("dadu_order_gps_prompted_once") === "1") {
+        alreadyPrompted = true;
+      }
+    } catch {}
+    if (alreadyPrompted) return;
+
+    nativeLocationRequestedRef.current = true;
+    try {
+      localStorage.setItem("dadu_order_gps_prompted_once", "1");
+    } catch {}
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -1349,15 +1396,11 @@ export default function App() {
         setLocationRequiredForOrder(false);
       },
       () => {
-        // User denied or blocked browser geolocation -> show exact Urdu modal with Allow Location + manual fallback
-        if (!manualAddress && !locationPromptDismissed) {
-          setShowLocationPrompt(true);
-        }
+        // User declined or GPS timed out — stay silent and let them use manual address.
       },
-      // Fast resolve: accept a cached fix up to 60s old, 5s max wait
-      { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 }
+      { enableHighAccuracy: false, timeout: 6000, maximumAge: 300000 }
     );
-  }, [showSplash, globalCoords, manualAddress, locationPromptDismissed]);
+  };
 
   const requestLocation = async () => {
     if (!navigator.geolocation) {
@@ -5398,6 +5441,7 @@ export default function App() {
               setLocationRequiredForOrder(true);
               setShowLocationPrompt(true);
             }}
+            onOrderLocationCheck={requestOrderLocationOnce}
           />
         );
       })()}
@@ -5433,6 +5477,7 @@ export default function App() {
               setLocationRequiredForOrder(true);
               setShowLocationPrompt(true);
             }}
+            onOrderLocationCheck={requestOrderLocationOnce}
           />
         );
       })()}
@@ -5751,11 +5796,12 @@ export default function App() {
           // OTP verifies the phone, it does not approve anyone for admin.
           const isCustomOtp =
             customOtpVerified === true ||
-            (verifiedFirebaseUid || "").startsWith("custom-otp:");
+            (verifiedFirebaseUid || "").startsWith("custom-otp:") ||
+            (verifiedFirebaseUid || "").startsWith("pin-auth:");
 
-          // Customer Phone OTP verification required before creating any session
+          // Customer Phone PIN verification required before creating any session
           if (!verifiedFirebaseUid && !isCustomOtp) {
-            throw new Error("SMS OTP verification is required before signing in.");
+            throw new Error("Phone PIN verification is required before signing in.");
           }
 
           const cleanPhone = sanitizePhone(phone);

@@ -74,6 +74,7 @@ interface GroceryCartDrawerProps {
   systemSettings?: any;
   allVouchers?: Voucher[];
   onRequireLocation?: () => void;
+  onOrderLocationCheck?: () => void;
 }
 
 export default function GroceryCartDrawer({
@@ -92,6 +93,7 @@ export default function GroceryCartDrawer({
   systemSettings,
   allVouchers = [],
   onRequireLocation,
+  onOrderLocationCheck,
 }: GroceryCartDrawerProps) {
   const [submitting, setSubmitting] = useState(false);
   const [useCoins, setUseCoins] = useState(false);
@@ -516,6 +518,7 @@ export default function GroceryCartDrawer({
   const handleNextFromBasket = () => {
     if (cartItems.length === 0) return;
     setCheckoutError(null);
+    onOrderLocationCheck?.();
     setWizardStep(2);
   };
 
@@ -623,24 +626,44 @@ export default function GroceryCartDrawer({
     }
 
     if (!activeCoords && typeof navigator !== "undefined" && navigator.geolocation) {
+      let canSilentlyReadGps = false;
       try {
-        const coords = await new Promise<{ latitude: number; longitude: number }>((resolve, reject) => {
-          const timer = setTimeout(() => reject(new Error("GPS timeout")), 2500);
-          navigator.geolocation.getCurrentPosition(
-            (pos) => {
-              clearTimeout(timer);
-              resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
-            },
-            (err) => {
-              clearTimeout(timer);
-              reject(err);
-            },
-            { enableHighAccuracy: false, timeout: 2400, maximumAge: 60000 }
-          );
-        });
-        activeCoords = coords;
+        const perm = await (navigator as any).permissions?.query({ name: "geolocation" });
+        if (perm?.state === "granted") {
+          canSilentlyReadGps = true;
+        } else if (perm?.state !== "denied" && localStorage.getItem("dadu_order_gps_prompted_once") !== "1") {
+          localStorage.setItem("dadu_order_gps_prompted_once", "1");
+          canSilentlyReadGps = true;
+        }
       } catch {
-        // Proceed with verified manual Dadu address
+        try {
+          if (localStorage.getItem("dadu_order_gps_prompted_once") !== "1") {
+            localStorage.setItem("dadu_order_gps_prompted_once", "1");
+            canSilentlyReadGps = true;
+          }
+        } catch {}
+      }
+
+      if (canSilentlyReadGps) {
+        try {
+          const coords = await new Promise<{ latitude: number; longitude: number }>((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error("GPS timeout")), 2500);
+            navigator.geolocation.getCurrentPosition(
+              (pos) => {
+                clearTimeout(timer);
+                resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+              },
+              (err) => {
+                clearTimeout(timer);
+                reject(err);
+              },
+              { enableHighAccuracy: false, timeout: 2400, maximumAge: 300000 }
+            );
+          });
+          activeCoords = coords;
+        } catch {
+          // Proceed with verified manual Dadu address
+        }
       }
     }
 
