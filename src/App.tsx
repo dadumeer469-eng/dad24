@@ -1,4 +1,5 @@
 import LocationPermissionModal from "./components/LocationPermissionModal";
+import OfflineIndicator from "./components/OfflineIndicator";
 import React, { useState, useEffect, useRef, Suspense, useCallback, useMemo } from "react";
 import { DashboardMenuItemCard } from "./components/DashboardMenuItemCard";
 import { onAuthStateChanged, signOut, signInWithEmailAndPassword, getRedirectResult } from "firebase/auth";
@@ -1616,15 +1617,21 @@ export default function App() {
   }, [currentUser?.uid, currentUser?.role, hasActiveOrder]);
 
   const handleInstallClick = async () => {
-    if (deferredPrompt) {
-      deferredPrompt.prompt();
-      const { outcome } = await deferredPrompt.userChoice;
+    const promptEvent = deferredPrompt || (window as any).__daduDeferredPrompt;
+    if (promptEvent) {
+      promptEvent.prompt();
+      const { outcome } = await promptEvent.userChoice;
       if (outcome === "accepted") {
         setDeferredPrompt(null);
+        (window as any).__daduDeferredPrompt = null;
         setShowInstallBubble(false);
       }
     } else {
-      alert("To install: Tap the Share button (iOS) or Menu button (Android) and select 'Add to Home Screen'.");
+      setToastNotification({
+        title: "Install Dadu Food App",
+        message: "Browser menu (⋮) ya Safari Share button tap karein aur 'Add to Home Screen' select karein.",
+        durationMs: 6000,
+      });
     }
   };
 
@@ -8469,6 +8476,7 @@ export default function App() {
           />
         </Suspense>
       </AnimatePresence>
+      <OfflineIndicator />
     </div>
   );
 }

@@ -1,11 +1,31 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import ErrorBoundary from './components/ErrorBoundary.tsx';
 import AppToastBridge, { installAlertToastBridge } from './components/AppToastBridge.tsx';
 import './index.css';
 
 installAlertToastBridge();
+
+// Register PWA service worker with auto-update checks
+try {
+  registerSW({
+    immediate: true,
+    onRegisteredSW(_swUrl, registration) {
+      if (!registration) return;
+      const checkUpdate = () => {
+        registration.update().catch(() => {});
+      };
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) checkUpdate();
+      });
+      window.setInterval(checkUpdate, 5 * 60 * 1000);
+    },
+  });
+} catch {
+  // Non-fatal in restricted browser contexts
+}
 
 // Tier 1 Google Maps Platform Quota & Auth Failure Defense
 (window as any).gm_authFailure = () => {

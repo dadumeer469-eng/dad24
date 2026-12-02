@@ -45,11 +45,12 @@
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <link rel="alternate icon" href="/logo.png" />
     <link rel="shortcut icon" href="/favicon.ico" />
-    <link rel="apple-touch-icon" href="/logo-192.png" />
-    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="theme-color" content="#E21B70" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Dadu Food" />
 
     <!-- Structured data (JSON-LD) is injected dynamically per route by src/utils/seoManager.ts
          (single source of truth — no static JSON-LD block here, to avoid duplicate/conflicting nodes). -->
@@ -142,124 +143,17 @@
         </div>
       </div>
     </noscript>
-    <!-- Non-Intrusive PWA Installation Banner -->
-    <div id="pwaBanner" style="display: none; position: fixed; top: 0; left: 0; right: 0; z-index: 99999; background-color: #E21B70; color: white; padding: 10px 16px; font-family: system-ui, -apple-system, sans-serif; font-size: 13px; font-weight: 600; box-shadow: 0 4px 10px rgba(0,0,0,0.15); border-bottom: 1px solid rgba(255,255,255,0.15); transition: all 0.3s ease;">
-      <div style="max-width: 1200px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <span style="font-size: 16px;">📱</span>
-          <span>Install <strong>Dadu Food App</strong> for a faster, offline-friendly experience!</span>
-        </div>
-        <div style="display: flex; align-items: center; gap: 12px;">
-          <button id="installBtn" style="background-color: white; color: #D70F64; border: none; padding: 6px 14px; border-radius: 9999px; font-weight: 800; font-size: 11px; cursor: pointer; text-transform: uppercase; letter-spacing: 0.5px; transition: all 0.2s ease;">Install 🚀</button>
-          <button id="closeBannerBtn" style="background: none; color: white; border: none; font-size: 16px; cursor: pointer; padding: 4px; line-height: 1; opacity: 0.8; transition: opacity 0.2s;">✕</button>
-        </div>
-      </div>
-    </div>
     <div id="root"></div>
+    <script>
+      // Capture beforeinstallprompt early (before React mounts) so the in-app
+      // PWAInstallButton never misses browser install eligibility.
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__daduDeferredPrompt = e;
+      });
+    </script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script type="module" src="/src/main.tsx"></script>
-    <script>
-      // Safe environment check to prevent SecurityError and cross-origin "Script error" in sandboxed development preview iframes
-      let isTopLevel = false;
-      try {
-        isTopLevel = (window.parent === window);
-      } catch (e) {
-        isTopLevel = false;
-      }
-
-      if (isTopLevel) {
-        if ('serviceWorker' in navigator) {
-          const registerSW = () => {
-            try {
-              navigator.serviceWorker.register('/sw.js').then((reg) => {
-                console.log('ServiceWorker registered successfully:', reg.scope);
-                // AUTO-UPDATE: whenever a new version is deployed, the phone
-                // must pick it up by itself — the user should never have to
-                // clear cache or close/reopen the app to see the latest
-                // design. Check for a new service worker whenever the app
-                // becomes visible again and every 5 minutes while open.
-                const checkForUpdate = () => {
-                  try { reg.update().catch(() => {}); } catch (e) {}
-                };
-                document.addEventListener('visibilitychange', () => {
-                  if (!document.hidden) checkForUpdate();
-                });
-                setInterval(checkForUpdate, 5 * 60 * 1000);
-                // When the new service worker takes control, reload once so
-                // the fresh version (new bundle, new images) shows at once.
-                let refreshing = false;
-                navigator.serviceWorker.addEventListener('controllerchange', () => {
-                  if (!refreshing) {
-                    refreshing = true;
-                    window.location.reload();
-                  }
-                });
-              }).catch((err) => {
-                console.warn('ServiceWorker registration failed:', err);
-              });
-            } catch (e) {
-              console.warn('ServiceWorker registration error:', e);
-            }
-          };
-
-          if (document.readyState === 'complete' || document.readyState === 'interactive') {
-            registerSW();
-          } else {
-            window.addEventListener('load', registerSW);
-          }
-        }
-
-        let deferredPrompt;
-        const pwaBanner = document.getElementById('pwaBanner');
-        const installBtn = document.getElementById('installBtn');
-        const closeBannerBtn = document.getElementById('closeBannerBtn');
-
-        // Check if user dismissed the banner previously in this session
-        const isBannerDismissed = sessionStorage.getItem('pwa-banner-dismissed');
-
-        window.addEventListener('beforeinstallprompt', (e) => {
-          e.preventDefault();
-          deferredPrompt = e;
-          if (pwaBanner && !isBannerDismissed) {
-            pwaBanner.style.display = 'block';
-          }
-        });
-
-        if (installBtn) {
-          installBtn.addEventListener('click', async () => {
-            if (deferredPrompt) {
-              try {
-                deferredPrompt.prompt();
-                const { outcome } = await deferredPrompt.userChoice;
-                if (outcome === 'accepted') {
-                  if (pwaBanner) {
-                    pwaBanner.style.display = 'none';
-                  }
-                }
-              } catch (err) {
-                console.warn('Prompt failed or cancelled:', err);
-              }
-              deferredPrompt = null;
-            }
-          });
-        }
-
-        if (closeBannerBtn) {
-          closeBannerBtn.addEventListener('click', () => {
-            if (pwaBanner) {
-              pwaBanner.style.display = 'none';
-            }
-            sessionStorage.setItem('pwa-banner-dismissed', 'true');
-          });
-        }
-
-        window.addEventListener('appinstalled', () => {
-          if (pwaBanner) {
-            pwaBanner.style.display = 'none';
-          }
-        });
-      }
-    </script>
   </body>
 </html>
 

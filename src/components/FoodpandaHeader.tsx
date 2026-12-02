@@ -5,6 +5,7 @@ import { UserProfile, AppNotification, Order } from "../types";
 import { Search, ShoppingCart, User, LogOut, Bell, ShieldAlert, BadgeCheck, History, Heart, RotateCcw, Sun, Moon, X, Settings, MapPin, ChevronDown, Mic, Lock, Coins, UtensilsCrossed, Pill } from "lucide-react";
 import { formatOrderId } from "../utils/catalogNormalizer";
 import { useFocusTrap } from "../hooks/useFocusTrap";
+import { PWAInstallButton } from "./PWAInstallButton";
 
 interface FoodpandaHeaderProps {
   user: UserProfile | null;
@@ -409,6 +410,7 @@ export default function FoodpandaHeader({
 
           {/* Action Widgets */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <PWAInstallButton variant="header" />
             {/* Dark / Light Mode Toggle */}
             {onToggleTheme && (
               <button
