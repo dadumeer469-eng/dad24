@@ -1,12 +1,14 @@
 import React from "react";
-import { CheckCircle2, MapPin, ShoppingBag, Sparkles, ArrowRight, X } from "lucide-react";
-import { Order } from "../types";
+import { CheckCircle2, MapPin, ShoppingBag, Sparkles, ArrowRight, X, MessageCircle } from "lucide-react";
+import { Order, SystemSettings } from "../types";
+import { getRestaurantWhatsAppTargets } from "../utils/whatsappOrder";
 
 interface OrderSuccessAnimationProps {
   isOpen: boolean;
   onClose: () => void;
   order: Order | null;
   onTrackOrder: () => void;
+  deliverySettings?: SystemSettings | null;
 }
 
 const OrderSuccessAnimation: React.FC<OrderSuccessAnimationProps> = ({
@@ -14,11 +16,13 @@ const OrderSuccessAnimation: React.FC<OrderSuccessAnimationProps> = ({
   onClose,
   order,
   onTrackOrder,
+  deliverySettings,
 }) => {
   if (!isOpen || !order) return null;
 
   const total = order.grandTotal ?? order.totalPrice ?? 0;
   const itemCount = (order.items || []).reduce((sum, i) => sum + (i.quantity || 1), 0);
+  const whatsappTargets = getRestaurantWhatsAppTargets(order, deliverySettings);
 
   return (
     <div className="fixed inset-0 z-[10100] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
@@ -68,6 +72,20 @@ const OrderSuccessAnimation: React.FC<OrderSuccessAnimationProps> = ({
           </div>
 
           <div className="space-y-2">
+            {whatsappTargets.map((target) => (
+              <a
+                key={target.restaurantName}
+                href={target.waUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-3 px-4 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5d] text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 active:scale-[0.98] transition-all"
+              >
+                <MessageCircle className="w-4 h-4 shrink-0" />
+                <span className="truncate">
+                  WhatsApp Order: {target.restaurantName}
+                </span>
+              </a>
+            ))}
             <button
               type="button"
               onClick={onTrackOrder}

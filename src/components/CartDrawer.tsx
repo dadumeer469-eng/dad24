@@ -15,6 +15,7 @@ import { db, handleFirestoreError } from "../firebase";
 import { getSavedAddresses, saveRecentAddress, SavedAddressEntry } from "../utils/savedAddresses";
 import EasypaisaPaymentBox from "./EasypaisaPaymentBox";
 import { RollingPrice } from "./CartMotionEffects";
+import { DEFAULT_FOOD_RESTAURANT, WhatsappTabHandle } from "../utils/whatsappOrder";
 
 const OSM_TILE_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
 const OSM_ATTRIBUTION =
@@ -66,6 +67,7 @@ interface CartDrawerProps {
     messageUponArrival?: boolean;
     cutlery?: boolean;
     voucher?: { code: string; discountAmount: number };
+    whatsappTabs?: WhatsappTabHandle[];
   }) => Promise<void>;
   onAddDrink: (drink: any) => void;
   popularDishes?: Dish[];
@@ -622,6 +624,53 @@ export default function CartDrawer({
       return;
     }
 
+    // Popup-blocker safety: open one blank tab per distinct restaurant in the
+    // cart synchronously (before any await) so mobile/desktop browsers permit
+    // wa.me navigation after the Firestore save resolves.
+    const whatsappTabs: WhatsappTabHandle[] = [];
+    if (orderTypeValue === "food") {
+      const seenRestaurants = new Set<string>();
+      for (const item of cartItems) {
+        if (item.type === "service") continue;
+        const restName = (item.restaurantName || DEFAULT_FOOD_RESTAURANT).trim();
+        const key = restName.toLowerCase();
+        if (!seenRestaurants.has(key)) {
+          seenRestaurants.add(key);
+          let windowRef: Window | null = null;
+          try {
+            windowRef = window.open("", "_blank");
+            if (windowRef) {
+              try {
+                const safeName = restName.replace(/[<>&"']/g, "");
+                windowRef.document.title = `Opening WhatsApp — ${safeName}`;
+                windowRef.document.body.innerHTML =
+                  '<div style="font-family:system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#0f172a;color:#fff;text-align:center;padding:24px;"><p style="font-size:18px;font-weight:700;margin:0 0 8px;">Order confirm ho raha hai...</p><p style="font-size:14px;color:#94a3b8;margin:0;">WhatsApp par ' +
+                  safeName +
+                  ' ka order open kiya ja raha hai...</p></div>';
+              } catch {
+                // Ignore restricted document access
+              }
+            }
+          } catch {
+            windowRef = null;
+          }
+          whatsappTabs.push({ restaurantName: restName, windowRef });
+        }
+      }
+    }
+
+    const closePreopenedWhatsappTabs = () => {
+      for (const entry of whatsappTabs) {
+        try {
+          if (entry.windowRef && !entry.windowRef.closed) {
+            entry.windowRef.close();
+          }
+        } catch {
+          // Ignore already-closed or cross-origin tab errors
+        }
+      }
+    };
+
     let activeCoords = userCoords;
     if (!activeCoords && currentUser?.savedLocation?.lat && currentUser?.savedLocation?.lng) {
       activeCoords = { latitude: currentUser.savedLocation.lat, longitude: currentUser.savedLocation.lng };
@@ -700,9 +749,11 @@ export default function CartDrawer({
           code: appliedVoucher.code,
           discountAmount: voucherDiscount,
         } : undefined,
+        whatsappTabs: whatsappTabs.length > 0 ? whatsappTabs : undefined,
       });
       setPaymentReceiptUrl(null);
     } catch (err) {
+      closePreopenedWhatsappTabs();
       console.error(err);
       // Previously the order just silently failed (spinner stopped, no
       // message) — surface it so the user can retry instead of wondering.

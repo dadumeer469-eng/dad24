@@ -59,6 +59,13 @@ import {
 } from "./utils/catalogCache";
 import { applyCatalogDelta, getCatalogDelta, clearDeltaMemo } from "./utils/catalogDelta";
 import {
+  WhatsappTabHandle,
+  buildWhatsAppText,
+  resolveRestaurantWhatsAppNumber,
+  getRestaurantWhatsAppTargets,
+  DEFAULT_FOOD_RESTAURANT,
+} from "./utils/whatsappOrder";
+import {
   clearSettingsCache,
   readSettingsCache,
   writeSettingsCache,
@@ -4126,19 +4133,36 @@ export default function App() {
     leaveAtDoor?: boolean;
     messageUponArrival?: boolean;
     cutlery?: boolean;
+    whatsappTabs?: WhatsappTabHandle[];
   }) => {
+    const closeWhatsappTabs = () => {
+      if (!details.whatsappTabs) return;
+      for (const entry of details.whatsappTabs) {
+        try {
+          if (entry.windowRef && !entry.windowRef.closed) {
+            entry.windowRef.close();
+          }
+        } catch {
+          // Ignore errors closing pre-opened tabs
+        }
+      }
+    };
+
     // Ordering toggle (28 Nov 2026) — admin can pause ordering from the
     // admin panel. The CartDrawer button is already disabled when off; this
     // is the server-side safety net so no order can be created even if the
     // UI is bypassed. The CartDrawer catch shows this message to the user.
     if (deliverySettings?.orderingEnabled === false) {
+      closeWhatsappTabs();
       throw new Error("Ordering abhi band hai — aap poora menu dekh sakte hain. Order jald hi dobara shuru ho jayega.");
     }
     if (currentUser?.status === 'locked' || currentUser?.status === 'blocked') {
+      closeWhatsappTabs();
       setIsVerificationModalOpen(true);
       return;
     }
     if (!currentUser) {
+      closeWhatsappTabs();
       setIsAuthOpen(true);
       return;
     }
@@ -4146,6 +4170,7 @@ export default function App() {
     // Never write an invalid order: empty cart, or (for food) no street
     // address or bad phone number.
     if (!cartItems || cartItems.length === 0) {
+      closeWhatsappTabs();
       setToastNotification({ title: "Order Failed", message: "Cart khaali hai — pehle items add karein." });
       return;
     }
@@ -4163,6 +4188,7 @@ export default function App() {
         }
       }
       if (closedRestaurants.size > 0) {
+        closeWhatsappTabs();
         const names = [...closedRestaurants].join(", ");
         setToastNotification({
           title: "Order Failed",
@@ -4173,10 +4199,12 @@ export default function App() {
     }
     if (details.orderType === "food") {
       if (!details.location?.street || details.location.street.trim().length < 4) {
+        closeWhatsappTabs();
         setToastNotification({ title: "Order Failed", message: "Sahi street address zaroori hai." });
         return;
       }
       if (!/^0?3\d{9}$/.test((details.phone || "").replace(/[\s-]/g, ""))) {
+        closeWhatsappTabs();
         setToastNotification({ title: "Order Failed", message: "Sahi 11-digit mobile number zaroori hai." });
         return;
       }
@@ -4191,6 +4219,7 @@ export default function App() {
       );
       if (matchedVoucher) {
         if (!matchedVoucher.isActive || (matchedVoucher.maxUses && matchedVoucher.currentUses >= matchedVoucher.maxUses)) {
+          closeWhatsappTabs();
           setToastNotification({ title: "Voucher Unavailable", message: "The applied voucher is no longer valid or reached its usage limit." });
           return;
         }
@@ -4214,6 +4243,7 @@ export default function App() {
       effectiveMinOrder > 0 &&
       itemsTotal < effectiveMinOrder
     ) {
+      closeWhatsappTabs();
       setToastNotification({
         title: "Minimum Order Not Met",
         message: `Minimum order for ${itemRestaurant} is Rs. ${effectiveMinOrder}. Your items total is Rs. ${itemsTotal}.`,
@@ -4396,6 +4426,7 @@ export default function App() {
               err.message === "Per-user voucher limit reached.")
           ) {
             console.error("Voucher redemption failed, order not placed:", err);
+            closeWhatsappTabs();
             setToastNotification({ title: "Voucher Unavailable", message: "The applied voucher is no longer valid or reached its usage limit." });
             return;
           }
@@ -4457,7 +4488,67 @@ export default function App() {
       // 4. Trigger success animation overlay
       setSuccessAnimationOrder(orderModel);
       setIsSuccessAnimationOpen(true);
+
+      // 5. Forward saved food order to each restaurant via pre-opened WhatsApp tabs
+      if (details.orderType === "food") {
+        if (details.whatsappTabs && details.whatsappTabs.length > 0) {
+          for (const tabEntry of details.whatsappTabs) {
+            const formattedPhone = resolveRestaurantWhatsAppNumber(
+              tabEntry.restaurantName,
+              deliverySettings,
+            );
+            if (!formattedPhone) {
+              try {
+                if (tabEntry.windowRef && !tabEntry.windowRef.closed) {
+                  tabEntry.windowRef.close();
+                }
+              } catch {
+                // Ignore errors closing tab
+              }
+              continue;
+            }
+            const waMessage = buildWhatsAppText(
+              orderModel,
+              tabEntry.restaurantName,
+              (it) =>
+                it?.type !== "service" &&
+                (it?.restaurantName || DEFAULT_FOOD_RESTAURANT).trim().toLowerCase() ===
+                  tabEntry.restaurantName.trim().toLowerCase(),
+            );
+            const waUrl = `https://wa.me/${formattedPhone}?text=${encodeURIComponent(waMessage)}`;
+            if (tabEntry.windowRef && !tabEntry.windowRef.closed) {
+              try {
+                tabEntry.windowRef.location.href = waUrl;
+              } catch {
+                try {
+                  tabEntry.windowRef.close();
+                } catch {
+                  // Ignore errors closing tab
+                }
+              }
+            } else {
+              try {
+                window.open(waUrl, "_blank", "noopener,noreferrer");
+              } catch {
+                // Fallback button remains visible inside OrderSuccessAnimation
+              }
+            }
+          }
+        } else {
+          const targets = getRestaurantWhatsAppTargets(orderModel, deliverySettings);
+          if (targets.length > 0) {
+            try {
+              window.open(targets[0].waUrl, "_blank", "noopener,noreferrer");
+            } catch {
+              // Fallback button remains visible inside OrderSuccessAnimation
+            }
+          }
+        }
+      } else {
+        closeWhatsappTabs();
+      }
     } catch (err: any) {
+      closeWhatsappTabs();
       console.error(err);
       alert(handleFirestoreError(err));
     }
@@ -5941,6 +6032,7 @@ export default function App() {
         isOpen={isSuccessAnimationOpen}
         onClose={() => setIsSuccessAnimationOpen(false)}
         order={successAnimationOrder}
+        deliverySettings={deliverySettings}
         onTrackOrder={() => {
           if (successAnimationOrder) {
             setActiveTrackingOrder(successAnimationOrder);

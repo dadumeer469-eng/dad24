@@ -4,78 +4,19 @@ import { springSmooth } from "../utils/motion";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { X, Printer, Send, Download, Copy, Check, Share2, Receipt } from "lucide-react";
 import { formatOrderId } from "../utils/catalogNormalizer";
+import {
+  formatOrderDateTime,
+  formatWhatsAppPhone,
+  buildWhatsAppText,
+} from "../utils/whatsappOrder";
+
+export { formatOrderDateTime, formatWhatsAppPhone, buildWhatsAppText };
 
 interface OrderReceiptModalProps {
   order: any | null;
   isOpen: boolean;
   onClose: () => void;
   senderRole?: "admin" | "rider" | "user";
-}
-
-/**
- * Safely formats order timestamp / date / createdAt to a clean date & time string
- */
-export function formatOrderDateTime(rawDate: any): string {
-  try {
-    if (!rawDate) {
-      return new Date().toLocaleString("en-PK", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: true,
-      });
-    }
-
-    let d: Date;
-    if (typeof rawDate?.toDate === "function") {
-      d = rawDate.toDate();
-    } else if (rawDate?.seconds !== undefined && typeof rawDate.seconds === "number") {
-      d = new Date(rawDate.seconds * 1000);
-    } else if (typeof rawDate === "number") {
-      d = new Date(rawDate);
-    } else if (typeof rawDate === "string") {
-      d = new Date(rawDate);
-    } else if (rawDate instanceof Date) {
-      d = rawDate;
-    } else {
-      d = new Date();
-    }
-
-    if (isNaN(d.getTime())) {
-      d = new Date();
-    }
-
-    return d.toLocaleString("en-PK", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    });
-  } catch (err) {
-    return new Date().toLocaleString("en-PK");
-  }
-}
-
-/**
- * Normalizes phone numbers to Pakistani international format (923XXXXXXXXX)
- */
-export function formatWhatsAppPhone(phoneStr: string | undefined): string {
-  if (!phoneStr) return "";
-  const digits = phoneStr.replace(/\D/g, "");
-  if (digits.startsWith("0")) {
-    return "92" + digits.substring(1);
-  }
-  if (digits.length === 10 && digits.startsWith("3")) {
-    return "92" + digits;
-  }
-  if (!digits.startsWith("92") && digits.length >= 10) {
-    return "92" + digits;
-  }
-  return digits;
 }
 
 export default function OrderReceiptModal({ order, isOpen, onClose, senderRole = "admin" }: OrderReceiptModalProps) {
@@ -105,42 +46,6 @@ export default function OrderReceiptModal({ order, isOpen, onClose, senderRole =
   const items = order.items || [];
   const createdAtFormatted = formatOrderDateTime(order.createdAt || order.date || order.timestamp || order.updatedAt);
 
-  // Format WhatsApp Text Message
-  const buildWhatsAppText = () => {
-    const itemsListText = items
-      .map(
-        (it: any, i: number) =>
-          `• *${it.quantity}x ${it.name}* - Rs. ${Number(it.price || 0) * Number(it.quantity || 1)}${
-            it.selectedSize ? ` (${it.selectedSize})` : ""
-          }${it.selectedFlavor ? ` (${it.selectedFlavor})` : ""}`
-      )
-      .join("\n");
-
-    const vDisc = order.voucher?.discountAmount || 0;
-    const cDisc = order.coinsUsed || 0;
-
-    return `🧾 *DADU FOOD & GROCERY RECEIPT* 🛍️
-━━━━━━━━━━━━━━━━━━━━━
-🆔 *Order ID:* #${orderIdShort}
-📅 *Date:* ${createdAtFormatted}
-👤 *Customer:* ${customerName}
-📞 *Phone:* ${customerPhone}
-📍 *Address:* ${customerAddress}
-${order.riderName ? `🛵 *Rider:* ${order.riderName}\n` : ""}${order.riderPhone ? `📱 *Rider Contact:* ${order.riderPhone}\n` : ""}
-🛒 *ORDER ITEMS:*
--------------------------------------
-${itemsListText}
-
--------------------------------------
-💵 *Items Subtotal:* Rs. ${order.totalPrice || 0}
-🛵 *Delivery Fee:* Rs. ${order.deliveryFee || 0}
-${vDisc > 0 ? `🎟️ *Voucher Discount:* -Rs. ${vDisc}\n` : ""}${cDisc > 0 ? `🪙 *Loyalty Coins Discount:* -Rs. ${cDisc}\n` : ""}💰 *GRAND TOTAL (Cash to Pay):* *Rs. ${order.grandTotal || 0}*
-💳 *Payment:* ${order.paymentMethod === "COD" || order.paymentMethod === "cod" ? "Cash On Delivery (COD)" : order.paymentMethod || "COD"}
-━━━━━━━━━━━━━━━━━━━━━
-JazakAllah for ordering with Dadu Food! 🙏
-For help or inquiries, contact us on WhatsApp.`;
-  };
-
   const handleOpenWhatsAppChat = () => {
     if (!waFormattedPhone) {
       alert("Customer phone number is invalid or missing.");
@@ -154,13 +59,13 @@ For help or inquiries, contact us on WhatsApp.`;
       alert("Customer phone number is invalid or missing.");
       return;
     }
-    const text = buildWhatsAppText();
+    const text = buildWhatsAppText(order);
     const url = `https://wa.me/${waFormattedPhone}?text=${encodeURIComponent(text)}`;
     window.open(url, "_blank");
   };
 
   const handleCopyText = () => {
-    const text = buildWhatsAppText();
+    const text = buildWhatsAppText(order);
     navigator.clipboard.writeText(text);
     setCopiedText(true);
     setTimeout(() => setCopiedText(false), 2000);
