@@ -65,7 +65,7 @@ import {
   getRestaurantWhatsAppTargets,
   DEFAULT_FOOD_RESTAURANT,
 } from "./utils/whatsappOrder";
-import { isOrderingOpenPKT, DELIVERY_FEE_RS, GROCERY_LOCKED, ORDER_TRACKING_ENABLED } from "./config/siteConfig";
+import { isOrderingOpenPKT, DELIVERY_FEE_RS, GROCERY_LOCKED, ORDER_TRACKING_ENABLED, deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, DELIVERY_FEE_RULE_SHORT } from "./config/siteConfig";
 import {
   clearSettingsCache,
   readSettingsCache,
@@ -475,30 +475,19 @@ export default function App() {
     })
   );
 
-  // --- Delivery fee configuration (settings/delivery_config) ---
-  // Fee structure decided 27 Nov 2026: food Rs 70, grocery Rs 100, medicine
-  // Rs 30, site tax Rs 12 per order, night surcharge +Rs 30 from 9 PM.
-  // Each value is admin-editable in delivery_config (AdminPanel Store
-  // Controls); the reads below fall back to these defaults while the
-  // Firestore field is absent. The fields are declared on SystemSettings
-  // (src/types.ts), so they are read directly from deliverySettings.
-  const foodDeliveryFee =
-    DELIVERY_FEE_RS; // one fee everywhere, ignore stale admin values
-  const groceryDeliveryFee =
-    typeof deliverySettings.groceryDeliveryFee === "number" ? deliverySettings.groceryDeliveryFee : 100;
-  const medicineDeliveryFee =
-    typeof deliverySettings.medicineDeliveryFee === "number" ? deliverySettings.medicineDeliveryFee : 30;
-  const siteTaxAmount =
-    typeof deliverySettings.siteTax === "number" && deliverySettings.siteTax >= 0 ? deliverySettings.siteTax : 12;
-  const nightSurchargeAmount =
-    typeof deliverySettings.nightSurchargeAmount === "number" && deliverySettings.nightSurchargeAmount >= 0
-      ? deliverySettings.nightSurchargeAmount
-      : 30;
-  const nightSurchargeStartHour =
-    typeof deliverySettings.nightSurchargeStartHour === "number" ? deliverySettings.nightSurchargeStartHour : 21;
-  // Night = local time at/after the configured start hour (default 21:00),
-  // until close at 11 PM. Uses the device's local time.
-  const isNightSurchargeTime = () => new Date().getHours() >= nightSurchargeStartHour;
+  // --- Delivery charge rule (21 Dec 2026) ---
+  // Koi order free nahi: items subtotal Rs. 300 se kam -> delivery
+  // Rs. 120, Rs. 300 ya zyada -> Rs. 70 (deliveryFeeForSubtotal).
+  // Food/grocery/medicine sab par yehi rule; purane admin fee, free,
+  // double, site tax aur night surcharge values ignore hote hain taake
+  // cart, checkout, saved order aur WhatsApp total hamesha barabar hon.
+  const foodDeliveryFee = DELIVERY_FEE_RS;
+  const groceryDeliveryFee = DELIVERY_FEE_RS;
+  const medicineDeliveryFee = DELIVERY_FEE_RS;
+  const siteTaxAmount = 0;
+  const nightSurchargeAmount = 0;
+  const nightSurchargeStartHour = 21;
+  const isNightSurchargeTime = () => false;
   const deliveryTimeTextSetting = "25–35 min"; // one time everywhere
   const voiceOrderEnabled = deliverySettings.voiceOrderEnabled !== false;
   const chatAgentEnabled = deliverySettings.chatAgentEnabled !== false;
@@ -525,18 +514,10 @@ export default function App() {
     )
   );
 
-  // First-order FREE delivery (user decision 27 Nov 2026): a signed-in user
-  // with ZERO previous orders gets Rs 0 delivery on their first order —
-  // food, grocery and medicine. Guests (no account) never get it, and the
-  // admin can switch it off in Admin Panel → Store Controls.
-  // ordersLoaded guards the check: until the orders listener has fired once,
-  // we must NOT assume a returning user is a first-timer.
+  // First-order free delivery BAND hai (21 Dec 2026): koi order free
+  // nahi, pehle order par bhi delivery charge lagega.
   const [ordersLoaded, setOrdersLoaded] = useState(false);
-  const isFirstOrderFreeDelivery =
-    !!currentUser &&
-    ordersLoaded &&
-    !orders.some((o) => o.userId === currentUser.uid) &&
-    deliverySettings?.firstOrderFreeDelivery !== false;
+  const isFirstOrderFreeDelivery = false;
 
   // Favorites and Deal of the Hour configuration
   const [favoriteDishIds, setFavoriteDishIds] = useState<string[]>([]);
@@ -2064,10 +2045,10 @@ export default function App() {
           const defaultCfg = {
             deliveryFee: 70,
             foodDeliveryFee: 70,
-            groceryDeliveryFee: 100,
-            medicineDeliveryFee: 30,
-            siteTax: 12,
-            nightSurchargeAmount: 30,
+            groceryDeliveryFee: 70,
+            medicineDeliveryFee: 70,
+            siteTax: 0,
+            nightSurchargeAmount: 0,
             nightSurchargeStartHour: 21,
             restaurantStatus: {
               isTemporarilyUnavailable: false,
@@ -3896,31 +3877,18 @@ export default function App() {
       const recomputedDiscount = voucherDoc
         ? calculateVoucherDiscount(voucherDoc, details.totalPrice)
         : 0;
-      // First-order FREE delivery (user decision 27 Nov 2026): override any
-      // fee the caller computed — a new user's first order ships free.
-      const effectiveDeliveryFee = isFirstOrderFreeDelivery ? 0 : details.deliveryFee;
-      // Site tax: flat Rs 12 per order — always applies, even when delivery
-      // is free. Night surcharge: the cart drawer already adds it into
-      // details.deliveryFee when it applies, so it is NOT added to the
-      // total again here — only recorded on the order for the admin panel.
-      // It is waived with free delivery (subtotal >= free threshold or
-      // first order), exactly like the delivery fee itself.
-      const groceryNightSurcharge =
-        !isFirstOrderFreeDelivery &&
-        details.totalPrice < (deliverySettings?.freeDeliveryAboveAmount ?? 1000) &&
-        isNightSurchargeTime()
-          ? nightSurchargeAmount
-          : 0;
+      // Delivery charge hamesha rule se dobara banta hai — caller ki
+      // bheji hui fee par bharosa nahi (koi free/double/extra nahi).
+      const effectiveDeliveryFee = deliveryFeeForSubtotal(details.totalPrice);
+      const groceryNightSurcharge = 0;
       const computedGrandTotal = Math.max(
         0,
         details.totalPrice +
           effectiveDeliveryFee +
-          siteTaxAmount +
           (details.riderTip || 0) -
           recomputedDiscount -
           (details.coinsUsed || 0),
       );
-
       const isEasypaisa = details.paymentMethod === "Easypaisa";
 
       const orderDoc = {
@@ -4260,53 +4228,17 @@ export default function App() {
       return;
     }
 
-    // Food base fee comes from delivery_config.foodDeliveryFee (default
-    // Rs 70). A per-restaurant deliveryCharge override still wins when set.
-    let parsedDeliveryFee = foodDeliveryFee;
-    if (specificStatus && specificStatus.deliveryCharge) {
-      const match = specificStatus.deliveryCharge.match(/\d+/);
-      if (match) {
-        parsedDeliveryFee = parseInt(match[0], 10);
-      }
-    }
-
-    const feeCalc =
-      details.orderType === "food"
-        ? calculateDeliveryFee(
-            itemsTotal,
-            parsedDeliveryFee,
-            deliverySettings?.freeDeliveryAboveAmount ?? 1000,
-            deliverySettings?.doubleFeeBelowAmount ?? 500,
-          )
-        : { fee: 0, isFree: true, isSmallOrderDoubled: false, reason: "Service booking" };
-    // Delivery speed adjustment (admin-controlled, matches CartDrawer display)
-    const speedFeeAdjustment =
-      details.orderType === "food"
-        ? details.deliverySpeed === "priority"
-          ? (deliverySettings?.priorityFee ?? 30)
-          : 0
-        : 0;
-    // Night surcharge (27 Nov 2026): +Rs 30 from 9 PM, applied LAST — after
-    // the below-Rs-500 doubling and after Priority. Free delivery (subtotal
-    // >= Rs 1,000 or first order) waives the WHOLE delivery fee INCLUDING
-    // the surcharge, so the surcharge is 0 whenever delivery is free.
-    const isDeliveryFree = isFirstOrderFreeDelivery || feeCalc.isFree;
-    const nightSurcharge =
-      !isDeliveryFree && isNightSurchargeTime() ? nightSurchargeAmount : 0;
-    // First-order FREE delivery: a new user's first order ships free,
-    // overriding the standard / doubled / priority fee entirely.
+    // Delivery charge rule: subtotal < Rs. 300 -> Rs. 120, Rs. 300 ya
+    // zyada -> Rs. 70. Koi free/double/priority/range/night extra nahi.
+    // Home service booking delivery nahi hai, us par charge 0 hai.
     const finalFee =
-      (isFirstOrderFreeDelivery
-        ? 0
-        : Math.max(
-            0,
-            (isRiderRangeExceeded ? feeCalc.fee * 2 : feeCalc.fee) + speedFeeAdjustment,
-          )) + nightSurcharge;
+      details.orderType === "food" ? deliveryFeeForSubtotal(itemsTotal) : 0;
+    const nightSurcharge = 0;
     const riderTip = Math.max(0, Number(details.riderTip || 0));
 
-    // Site tax: flat Rs 12 per order — always applies, even when delivery
-    // is free (Subtotal + Delivery Fee + Site Tax = Total).
-    let finalGrandTotal = itemsTotal + finalFee + riderTip + siteTaxAmount;
+    // Total = items + delivery charge (+ customer ka rider tip, voucher
+    // discount minus). Site tax band hai.
+    let finalGrandTotal = itemsTotal + finalFee + riderTip;
     // Recompute the voucher discount from the live voucher — never trust
     // the discount amount the client sent. If the voucher is not in the
     // local list, fall back to the drawer's live-checked amount.
@@ -4635,7 +4567,7 @@ export default function App() {
   // shopkeeper who remembers the customer. Built from the site's own orders.
   const voiceUserProfile = useMemo(() => {
     if (!orders || orders.length === 0) {
-      return "NEW CUSTOMER — this is their first time ordering. No previous orders. Their first order gets FREE delivery. Welcome them warmly as a new customer and mention the free first delivery.";
+      return "NEW CUSTOMER — this is their first time ordering. No previous orders. Delivery charge applies on every order including the first: Rs 120 if the order is below Rs 300, Rs 70 if Rs 300 or more. There is no free delivery. Welcome them warmly as a new customer.";
     }
     const totalOrders = orders.length;
     const totalSpent = orders.reduce((s, o) => s + (o.grandTotal || o.totalPrice || 0), 0);
@@ -4786,31 +4718,8 @@ export default function App() {
           commission: product.commission || 0,
         }));
         const totalPrice = items.reduce((a, i) => a + i.price * i.quantity, 0);
-        const hasMedicine = groceryProds.some(
-          ({ product }) => product.categoryId === "gcat_medicine",
-        );
-        // Voice grocery order: medicine orders use the Rs 30 medicine fee,
-        // everything else the grocery fee (delivery_config, default Rs 100).
-        const medicineFee = medicineDeliveryFee;
-        const baseFee = hasMedicine ? medicineFee : groceryDeliveryFee;
-        const freeThreshold = Number(groceryDeliveryConfig?.freeDeliveryAboveAmount || 1000);
-        const doubleBelow = Number(deliverySettings?.doubleFeeBelowAmount ?? 500);
-        const isFree = totalPrice >= freeThreshold;
-        const isDouble = doubleBelow > 0 && totalPrice > 0 && totalPrice < doubleBelow;
-        // Night surcharge LAST, after doubling; waived with free delivery.
-        const voiceNightSurcharge =
-          !isFree && !isFirstOrderFreeDelivery && totalPrice > 0 && isNightSurchargeTime()
-            ? nightSurchargeAmount
-            : 0;
-        // Rider-range doubling, same as the drawers: x2 on the (possibly
-        // below-Rs-500 doubled) base, before the night surcharge.
-        const voiceBaseFee = isDouble ? baseFee * 2 : baseFee;
-        const rangeAdjustedVoiceFee = isRiderRangeExceeded ? voiceBaseFee * 2 : voiceBaseFee;
-        const deliveryFee = isFirstOrderFreeDelivery
-          ? 0
-          : !isFree && totalPrice > 0
-            ? rangeAdjustedVoiceFee + voiceNightSurcharge
-            : 0;
+        // Voice grocery/medicine order par bhi wohi delivery rule.
+        const deliveryFee = deliveryFeeForSubtotal(totalPrice);
         await handlePlaceGroceryOrder({
           name,
           phone,
@@ -7049,10 +6958,10 @@ export default function App() {
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div className="min-w-0">
                           <p className="text-xs sm:text-sm font-semibold leading-tight">
-                            Free delivery over Rs. 1,000
+                            {DELIVERY_FEE_RULE_SHORT}
                           </p>
                           <p className="text-[10.5px] text-pink-100 font-medium mt-0.5">
-                            Standard Rs. {foodDeliveryFee} delivery fee · Cash on Delivery &amp; Easypaisa
+                            Har order par delivery charge lagega · Cash on Delivery &amp; Easypaisa
                           </p>
                         </div>
                       </div>
@@ -7147,7 +7056,7 @@ export default function App() {
                   <div className="overflow-hidden rounded-full">
                     <OffersMarquee
                       items={[
-                        "Free delivery over Rs. 1,000",
+                        DELIVERY_FEE_RULE_SHORT,
                         `${deliveryTimeTextSetting || "25–35 min"} delivery`,
                         "Cash on Delivery & Easypaisa",
                         `${groceryProducts.length} groceries in Dadu (locked)`,
@@ -7749,9 +7658,7 @@ export default function App() {
                               ? calculateDistanceKm(refCoords.latitude, refCoords.longitude, vendorCoords.lat, vendorCoords.lng).toFixed(1) + " km"
                               : null;
 
-                            const feeDisplay = isRiderRangeExceeded
-                              ? `Rs. ${shopProfile.deliveryFee * 2}`
-                              : `Rs. ${shopProfile.deliveryFee}`;
+                            const feeDisplay = "Rs. 70–120";
 
                             return (
                               <a
@@ -7992,14 +7899,14 @@ export default function App() {
                     </h2>
                     <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                       Dadu Food is Dadu city&apos;s own food delivery in Dadu Sindh. Order zinger burgers,
-                      pizza, lava pizza, broast, BBQ and rolls from D Pizza Food, and get it delivered hot to your door in {deliveryTimeTextSetting || "25–35 minutes"}. When you place an online food order Dadu residents can trust, you pay a flat Rs {foodDeliveryFee} delivery fee and choose Cash on Delivery
+                      pizza, lava pizza, broast, BBQ and rolls from D Pizza Food, and get it delivered hot to your door in {deliveryTimeTextSetting || "25–35 minutes"}. When you place an online food order Dadu residents can trust, the delivery charge is Rs 120 for orders below Rs 300 and Rs 70 for orders of Rs 300 or more, and you choose Cash on Delivery
                       or Easypaisa — no hidden charges.
                     </p>
                     <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                       It is not just food. Our grocery delivery Dadu service brings everyday grocery items in
                       13 categories — atta, rice, cooking oil, tea, milk, spices and more — to your home from the
-                      morning, and our medicine delivery Dadu service delivers essential medicines with a lower Rs 30
-                      medicine-only delivery fee. We deliver across Dadu city, including Shahani Paro, Moro Road,
+                      morning, and our medicine delivery Dadu service delivers essential medicines to your home.
+                      Every order carries a delivery charge: Rs 120 below Rs 300, Rs 70 at Rs 300 or more — no free delivery. We deliver across Dadu city, including Shahani Paro, Moro Road,
                       Station Road and College Road, and you can track every order live until it arrives. Food is
                       served from 4:00 PM to 12:00 AM every day.{" "}
                       <a
@@ -8078,8 +7985,8 @@ export default function App() {
                   <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                     Order from Dadu Food for grocery delivery Dadu families trust — 297 grocery items in 13 categories, including
                     atta, rice, cooking oil, tea, milk, spices, snacks, personal care, cleaning products and
-                    household items. Grocery orders can be placed from the morning, delivery is a flat Rs {groceryDeliveryFee} across
-                    Dadu city, and you can pay by Cash on Delivery or Easypaisa. Need medicines instead?{" "}
+                    household items. Grocery orders can be placed from the morning. Delivery charge on every order:
+                    Rs 120 if the order is below Rs 300, Rs 70 if it is Rs 300 or more — no free delivery, across Dadu city, and you can pay by Cash on Delivery or Easypaisa. Need medicines instead?{" "}
                     <a
                       href="/pharmacy"
                       onClick={(e) => {
@@ -8103,8 +8010,9 @@ export default function App() {
                   </h1>
                   <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                     Order from Dadu Food for medicine delivery Dadu families trust — 11 essential medicines in our Medicine &amp;
-                    Pharmacy category, delivered to your home across Dadu city. Medicine-only orders have a lower
-                    delivery fee of Rs 30, and you can pay by Cash on Delivery or Easypaisa. Medicine orders can be
+                    Pharmacy category, delivered to your home across Dadu city. Delivery charge on every order:
+                    Rs 120 if the order is below Rs 300, Rs 70 if it is Rs 300 or more — no free delivery.
+                    You can pay by Cash on Delivery or Easypaisa. Medicine orders can be
                     placed from the morning. For everyday household shopping, see our{" "}
                     <a
                       href="/grocery"
@@ -8265,7 +8173,7 @@ export default function App() {
                 support@dadufood.pk
               </a>
             </p>
-            <p className="tabular-nums">Delivery: Food Rs. {foodDeliveryFee} · Grocery Rs. {groceryDeliveryFee} · Medicine Rs. {medicineDeliveryFee} · 2x below Rs. 500 · Free Rs. 1,000+ · Site Tax Rs. {siteTaxAmount} per order</p>
+            <p className="tabular-nums">{DELIVERY_FEE_RULE_TEXT}</p>
           </div>
         </div>
         {/* Popular in Dadu — crawlable links to shops, grocery & pharmacy */}

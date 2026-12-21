@@ -95,7 +95,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
 
   const deliveryTime =
     "25–35 min";
-  const deliveryFee = 70; // one fee everywhere (siteConfig)
+  const deliveryFeeText = "Rs. 70–120"; // < Rs. 300: Rs. 120, Rs. 300+: Rs. 70 (siteConfig rule)
 
   const getDishQtyInCart = (dishId: string) =>
     (cartItems || [])
@@ -145,7 +145,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               <Clock className="w-3.5 h-3.5 text-pink-300" />
               {deliveryTime}
             </span>
-            <span>Delivery Rs. {deliveryFee}</span>
+            <span>Delivery {deliveryFeeText} (Rs. 300 se kam par Rs. 120)</span>
             {distanceDisplay && (
               <span className="inline-flex items-center gap-1 text-pink-200">
                 <MapPin className="w-3.5 h-3.5" />

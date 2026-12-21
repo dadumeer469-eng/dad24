@@ -2,7 +2,28 @@
 // Single source of truth for user-facing fee/time/hours so every screen
 // shows the same numbers. Admin panel data is NOT deleted; these flags
 // only control what the user panel shows/charges.
-export const DELIVERY_FEE_RS = 70;
+export const DELIVERY_FEE_RS = 70; // standard fee (order Rs. 300 ya zyada)
+export const SMALL_ORDER_THRESHOLD_RS = 300;
+export const SMALL_ORDER_DELIVERY_FEE_RS = 120; // order Rs. 300 se kam
+export const DELIVERY_FEE_RULE_TEXT =
+  "Delivery charge har order par lagega: Rs. 300 se kam order par Rs. 120, Rs. 300 ya zyada par Rs. 70. Free delivery nahi hai.";
+export const DELIVERY_FEE_RULE_SHORT =
+  "Delivery Rs. 120 (order Rs. 300 se kam) \u00b7 Rs. 70 (Rs. 300 ya zyada)";
+
+/**
+ * THE delivery charge rule (user, 21 Dec 2026) — single source of truth.
+ * Koi order free nahi: har delivery order par charge lagega.
+ * Items subtotal Rs. 300 se kam -> Rs. 120; Rs. 300 ya zyada -> Rs. 70.
+ * First order / bara order / grocery / medicine — sab par yehi rule.
+ * Empty cart (subtotal 0) par koi order nahi banta, is liye 0.
+ */
+export function deliveryFeeForSubtotal(itemsSubtotal: number): number {
+  const subtotal = Number(itemsSubtotal) || 0;
+  if (subtotal <= 0) return 0;
+  return subtotal < SMALL_ORDER_THRESHOLD_RS
+    ? SMALL_ORDER_DELIVERY_FEE_RS
+    : DELIVERY_FEE_RS;
+}
 export const DELIVERY_TIME_TEXT = "25–35 min";
 export const OPEN_HOUR_PKT = 16; // 4 PM Pakistan time
 export const CLOSE_HOUR_PKT = 0; // 12 AM Pakistan time (midnight)

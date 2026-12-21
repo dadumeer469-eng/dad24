@@ -14,6 +14,7 @@ import { db, handleFirestoreError } from "../firebase";
 import { getSavedAddresses, saveRecentAddress, SavedAddressEntry } from "../utils/savedAddresses";
 import EasypaisaPaymentBox from "./EasypaisaPaymentBox";
 import { OWNER_GROCERY_PRODUCTS } from "../data/ownerGroceryCatalog";
+import { deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, SMALL_ORDER_THRESHOLD_RS } from "../config/siteConfig";
 
 const OSM_TILE_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
 const OSM_ATTRIBUTION =
@@ -298,89 +299,30 @@ export default function GroceryCartDrawer({
     0
   );
 
-  // Delivery configuration calculations (free threshold defaults to Rs. 1,000, never Rs. 0 free-for-all bug)
+  // Delivery charge rule (21 Dec 2026): grocery/medicine par bhi wohi
+  // rule — koi order free nahi, subtotal Rs. 300 se kam ho to delivery
+  // Rs. 120, Rs. 300 ya zyada ho to Rs. 70. Site tax / night surcharge /
+  // priority extra band hain taake total = items + delivery charge rahe.
   const deliveryRequired = totalGroceryPrice > 0;
-  const doubleFeeBelow = Number(systemSettings?.doubleFeeBelowAmount ?? 500);
-  const freeThreshold = Number(deliveryConfig?.freeDeliveryAboveAmount || 1000);
-  const isFreeDelivery = totalGroceryPrice >= freeThreshold;
-  // Medicine has its OWN delivery fee, separate from grocery (user instruction).
-  // If the cart contains any medicine item, the medicine fee applies instead.
   const hasMedicine = cartItems.some(isMedicineItem);
-  // NEW FEE STRUCTURE (user decision 27 Nov 2026, overrides the old Rs. 50):
-  // grocery Rs. 100, medicine Rs. 30 — read from settings/delivery_config
-  // (systemSettings, the delivery_config doc) with the legacy
-  // groceryDeliveryConfig doc fields as fallback.
-  const medicineDeliveryFee =
-    Number(systemSettings?.medicineDeliveryFee ?? 0) > 0
-      ? Number(systemSettings.medicineDeliveryFee)
-      : (deliveryConfig?.medicineDeliveryFee || 0) > 0
-        ? deliveryConfig.medicineDeliveryFee
-        : 30;
-  const groceryDeliveryFee =
-    Number(systemSettings?.groceryDeliveryFee ?? 0) > 0
-      ? Number(systemSettings.groceryDeliveryFee)
-      : (deliveryConfig?.baseDeliveryFee || 0) > 0
-        ? deliveryConfig.baseDeliveryFee
-        : 100;
-  const baseDeliveryFee = hasMedicine ? medicineDeliveryFee : groceryDeliveryFee;
-  const isDoubleFee = doubleFeeBelow > 0 && totalGroceryPrice < doubleFeeBelow;
-  const deliveryFeeRate = isDoubleFee ? baseDeliveryFee * 2 : baseDeliveryFee;
-  // Rider-range doubling (27 Nov 2026): beyond the admin-set rider range
-  // the delivery fee doubles — applied here to the (possibly below-Rs-500
-  // doubled) base, BEFORE Priority, exactly like the food drawer and
-  // App's saved food total. App no longer pre-doubles
-  // deliveryConfig.baseDeliveryFee, so this is the single x2 — and because
-  // App trusts the fee this drawer passes, the saved grocery total now
-  // includes the doubling too (previously it was dead in both places).
-  const rangeAdjustedFee = isRiderRangeExceeded ? deliveryFeeRate * 2 : deliveryFeeRate;
-  // First-order FREE delivery (user decision 27 Nov 2026): a signed-in user
-  // with zero previous orders pays no delivery fee on their first order.
-  const isFirstOrderFree = isFirstOrderFreeDelivery === true && !!currentUser;
-  const deliveryBaseFee = !deliveryRequired
-    ? 0
-    : isFirstOrderFree
-    ? 0
-    : isFreeDelivery
-    ? 0
-    : rangeAdjustedFee;
-  // Delivery speed (mirrors food checkout — Standard / Priority only, no Saver)
-  const priorityFee = Number(systemSettings?.priorityFee ?? 30);
+  const isSmallOrder = deliveryRequired && totalGroceryPrice < SMALL_ORDER_THRESHOLD_RS;
+  const finalDeliveryFee = deliveryFeeForSubtotal(totalGroceryPrice);
   const tipOptions = (Array.isArray(systemSettings?.tipOptions) && systemSettings.tipOptions.length > 0
     ? systemSettings.tipOptions
     : [0, 50, 100, 200, 300]) as number[];
   const speedOptions = [
     { id: "standard" as const, label: "Standard", eta: "25–35 min", feeNote: "Standard", enabled: true },
-    { id: "priority" as const, label: "Priority", eta: "15–25 min", feeNote: `+Rs. ${priorityFee}`, enabled: systemSettings?.priorityEnabled !== false },
-  ].filter((o) => o.enabled);
-  const effectiveSpeed = speedOptions.some((o) => o.id === deliverySpeed) ? deliverySpeed : "standard";
-  const speedFeeAdjustment = effectiveSpeed === "priority" ? priorityFee : 0;
-  const finalDeliveryFee = isFirstOrderFree ? 0 : Math.max(0, deliveryBaseFee + speedFeeAdjustment);
+  ];
+  const effectiveSpeed = "standard" as const;
   const showDeliveryPreferences =
     systemSettings?.leaveAtDoorEnabled !== false ||
     systemSettings?.messageOnArrivalEnabled !== false ||
     systemSettings?.cutleryEnabled !== false;
   const easypaisaTitle = systemSettings?.easypaisaTitle || "Ghulam Murtaza";
   const easypaisaNumber = systemSettings?.easypaisaNumber || "03277004471";
-
-  // Site tax (user decision 27 Nov 2026): flat Rs. 12 per order, from
-  // settings/delivery_config (siteTax, default 12). Still charged on free
-  // and first-order-free delivery; never doubled, never waived.
-  const siteTax = totalGroceryPrice > 0 ? Number(systemSettings?.siteTax ?? 12) : 0;
-  const taxesAmount = siteTax; // Transparent pricing: total = items + delivery fee + site tax - discount
-
-  // Night surcharge (user decision 27 Nov 2026, confirmed same day):
-  // +nightSurchargeAmount (default Rs. 30) from nightSurchargeStartHour
-  // (default 21:00 local time). Applies ON TOP of the final delivery fee,
-  // AFTER any below-500 doubling — but free delivery (subtotal >= 1000 or
-  // first order) waives the WHOLE delivery fee including the surcharge.
-  const nightSurchargeAmount = Number(systemSettings?.nightSurchargeAmount ?? 30);
-  const nightSurchargeStartHour = Number(systemSettings?.nightSurchargeStartHour ?? 21);
-  const isNightSurcharge =
-    deliveryRequired &&
-    !isFirstOrderFree &&
-    !isFreeDelivery &&
-    new Date().getHours() >= nightSurchargeStartHour;
-  const nightSurcharge = isNightSurcharge ? nightSurchargeAmount : 0;
+  const siteTax = 0;
+  const taxesAmount = 0;
+  const nightSurcharge = 0;
 
   // Base Grocery Total before benefits (items + delivery + night surcharge + site tax + optional rider tip, mirrors food)
   const baseOrderTotal = totalGroceryPrice + finalDeliveryFee + nightSurcharge + taxesAmount + riderTip;
@@ -1259,12 +1201,12 @@ export default function GroceryCartDrawer({
                   )}
                 </div>
 
-            {isDoubleFee && !isFreeDelivery && (
+            {isSmallOrder && (
               <div className="bg-amber-500/10 border border-amber-500/25 rounded-2xl p-3 text-[11px] text-amber-600 dark:text-amber-400 flex items-start gap-2.5">
                 <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-extrabold block text-amber-600 dark:text-amber-300">Delivery Charges Doubled (Below Rs. {doubleFeeBelow})</span>
-                  Rs. {doubleFeeBelow} se kam order par delivery charges double hain. Add Rs. {doubleFeeBelow - totalGroceryPrice} more grocery items to get standard delivery!
+                  <span className="font-extrabold block text-amber-600 dark:text-amber-300">Delivery charge Rs. 120 (order Rs. {SMALL_ORDER_THRESHOLD_RS} se kam hai)</span>
+                  Rs. {SMALL_ORDER_THRESHOLD_RS - totalGroceryPrice} ka aur saaman add karein to delivery charge Rs. 70 ho jayega. {DELIVERY_FEE_RULE_TEXT}
                 </div>
               </div>
             )}
@@ -1562,22 +1504,12 @@ export default function GroceryCartDrawer({
               )}
 
               <div className="flex justify-between">
-                <span>{hasMedicine ? "Medicine Delivery Fee" : "Grocery Delivery Fee"}:</span>
+                <span>Delivery Charge:</span>
                 <span className="text-zinc-900 dark:text-zinc-100 font-extrabold">
-                  {/* M19: "FREE" only when nothing is actually charged. With
-                      Priority selected the fee is Rs. 30 even on a free-
-                      delivery order, so show the real fee instead. */}
-                  {finalDeliveryFee === 0 && (isFirstOrderFree || isFreeDelivery) ? (
-                    <span className="text-emerald-600 dark:text-emerald-400 font-black">
-                      {isFirstOrderFree
-                        ? "FREE delivery — first order"
-                        : `FREE (Order ≥ Rs. ${freeThreshold.toLocaleString()})`}
-                    </span>
-                  ) : (
-                    <span className="font-mono">Rs. {finalDeliveryFee}</span>
-                  )}
+                  <span className="font-mono">Rs. {finalDeliveryFee}</span>
                 </span>
               </div>
+              <p className="text-[10.5px] leading-snug text-zinc-400 dark:text-zinc-500">{DELIVERY_FEE_RULE_TEXT}</p>
               {nightSurcharge > 0 && (
                 <div className="flex justify-between">
                   <span>Night Surcharge +Rs. {nightSurcharge}</span>

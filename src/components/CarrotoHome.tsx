@@ -162,8 +162,9 @@ function useVendorImageByName(dishes: Dish[]): Map<string, string> {
   }, [dishes]);
 }
 
-function feeText(foodDeliveryFee: number, isRiderRangeExceeded?: boolean): string {
-  return `Rs. ${isRiderRangeExceeded ? foodDeliveryFee * 2 : foodDeliveryFee}`;
+function feeText(_foodDeliveryFee?: number, _isRiderRangeExceeded?: boolean): string {
+  // Delivery rule: Rs. 300 se kam order par Rs. 120, Rs. 300+ par Rs. 70.
+  return "Rs. 70–120";
 }
 
 // ---------------------------------------------------------------------------
@@ -665,7 +666,7 @@ export function MealsUnder350({ onSeeAll, ...props }: MealsUnder350Props) {
 // ---------------------------------------------------------------------------
 
 interface PromoSlide {
-  kind: "deal" | "favourite" | "free-delivery";
+  kind: "deal" | "favourite" | "delivery-charge";
   dish: Dish;
   kicker: string;
   title: string;
@@ -721,11 +722,11 @@ export function PromoBannerCarousel({
       sub: `Rs. ${effectivePrice(heroDish)} · ${heroDish.restaurantName || "Dadu Food"}`,
     });
     out.push({
-      kind: "free-delivery",
+      kind: "delivery-charge",
       dish: heroDish,
-      kicker: "Free delivery",
-      title: "Free delivery over Rs. 1,000",
-      sub: `Food delivery Rs. ${foodDeliveryFee} · Cash on Delivery & Easypaisa · ${deliveryTimeText}`,
+      kicker: "Delivery charge",
+      title: "Rs. 300 se kam par delivery Rs. 120, Rs. 300+ par Rs. 70",
+      sub: `Har order par delivery charge lagega, free delivery nahi hai · Cash on Delivery & Easypaisa · ${deliveryTimeText}`,
     });
     return out;
   }, [dishes, foodDeliveryFee, deliveryTimeText]);

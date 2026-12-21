@@ -547,7 +547,7 @@ export const CustomerSettingsModal: React.FC<CustomerSettingsModalProps> = ({
                         {
                           key: "promoAlerts" as const,
                           title: "Dadu Deals & Vouchers",
-                          desc: "Get notified about weekend discounts, free delivery days, and new shops.",
+                          desc: "Get notified about weekend discounts, new shops and offers.",
                         },
                       ].map((item) => {
                         const checked = Boolean(notifPrefs[item.key]);

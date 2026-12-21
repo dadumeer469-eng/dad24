@@ -202,7 +202,7 @@ const UserVouchersModal: React.FC<UserVouchersModalProps> = ({
                       </span>
                       <span className="text-xs font-black text-slate-800">
                         {voucher.discountType === "free_delivery"
-                          ? "FREE DELIVERY"
+                          ? "DELIVERY CHARGE LAGEGA"
                           : voucher.discountType === "percentage"
                           ? `${voucher.discountValue}% OFF`
                           : `Rs. ${voucher.discountValue} OFF`}

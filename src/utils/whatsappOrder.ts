@@ -1,4 +1,5 @@
 import { SystemSettings } from "../types";
+import { deliveryFeeForSubtotal } from "../config/siteConfig";
 
 export const DEFAULT_FOOD_RESTAURANT = "Dadu Fast Food & Kitchen";
 
@@ -181,6 +182,7 @@ export function buildWhatsAppText(
   order: any,
   restaurantName?: string,
   itemFilter?: (item: any) => boolean,
+  deliveryFeeOverride?: number,
 ): string {
   const customerName = order?.userName || order?.name || "";
   const customerPhone = order?.userPhone || order?.phone || "";
@@ -218,11 +220,38 @@ export function buildWhatsAppText(
     (sum: number, it: any) => sum + Number(it?.price || 0) * Number(it?.quantity || 1),
     0,
   );
-  const total = isSubset
-    ? itemsSubtotal
-    : Number(order?.grandTotal || 0) ||
-      itemsSubtotal + Number(order?.deliveryFee || 0);
-  const deliveryFee = Number(order?.deliveryFee || 0);
+  const allItemsSubtotal = allItems.reduce(
+    (sum: number, it: any) => sum + Number(it?.price || 0) * Number(it?.quantity || 1),
+    0,
+  );
+  // Delivery charge rule: < Rs. 300 -> Rs. 120, Rs. 300+ -> Rs. 70, koi
+  // free nahi. Charge hamesha poore order ke subtotal par banta hai.
+  // Multi-restaurant order me charge sirf pehle restaurant ke message me
+  // jata hai taake customer se do dafa na liya jaye; baqi messages me
+  // sirf un ke items ka total hota hai.
+  const ruleFee =
+    order?.orderType === "service" ? 0 : deliveryFeeForSubtotal(allItemsSubtotal);
+  const distinctRestaurants: string[] = [];
+  for (const it of allItems) {
+    const key = (it?.restaurantName || DEFAULT_FOOD_RESTAURANT).trim().toLowerCase();
+    if (!distinctRestaurants.includes(key)) distinctRestaurants.push(key);
+  }
+  const isFirstRestaurant =
+    !restaurantName ||
+    distinctRestaurants[0] === restaurantName.trim().toLowerCase();
+  const deliveryFee =
+    deliveryFeeOverride !== undefined
+      ? deliveryFeeOverride
+      : !isSubset || isFirstRestaurant
+        ? ruleFee
+        : 0;
+  const includeExtras = !isSubset || deliveryFee > 0;
+  const extras = includeExtras
+    ? Number(order?.riderTip || 0) -
+      Number(order?.voucher?.discountAmount || 0) -
+      Number(order?.coinsUsed || 0)
+    : 0;
+  const total = Math.max(0, itemsSubtotal + deliveryFee + extras);
 
   const lines = [
     "Assalamualaikum",
@@ -233,7 +262,7 @@ export function buildWhatsAppText(
     "",
     itemsText,
     "",
-    `Kul paisa: Rs. ${total}${!isSubset && deliveryFee > 0 ? ` (delivery Rs. ${deliveryFee} samet)` : ""}`,
+    `Kul paisa: Rs. ${total}${deliveryFee > 0 ? ` (delivery Rs. ${deliveryFee} samet)` : ""}`,
   ];
   return lines.filter((line, i) => line !== "" || lines[i - 1] !== "").join("\n").trim();
 }
@@ -272,6 +301,19 @@ export function getRestaurantWhatsAppTargets(
       (it) =>
         it?.type !== "service" &&
         (it?.restaurantName || DEFAULT_FOOD_RESTAURANT).trim().toLowerCase() === targetKey,
+      // Pehle reachable restaurant ke message me poora delivery charge,
+      // baqion me 0 — charge ek hi dafa liya jata hai.
+      targets.length === 0
+        ? deliveryFeeForSubtotal(
+            items
+              .filter((it: any) => it?.type !== "service")
+              .reduce(
+                (sum: number, it: any) =>
+                  sum + Number(it?.price || 0) * Number(it?.quantity || 1),
+                0,
+              ),
+          )
+        : 0,
     );
     targets.push({
       restaurantName,

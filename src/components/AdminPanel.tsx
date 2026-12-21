@@ -4140,7 +4140,7 @@ export default function AdminPanel({
                   Delivery Fees, Site Tax &amp; Night Surcharge
                 </h4>
                 <p className="text-[10.5px] text-white/70 font-medium leading-relaxed">
-                  Food Rs. 70 · Grocery Rs. 100 · Medicine Rs. 30. Site Tax Rs. 12 applies to every order, even when delivery is free. Night surcharge is added on top of the final delivery fee from the start hour; free delivery (≥ Rs. 1000 or first order) waives the whole delivery fee including the surcharge.
+                  Delivery charge rule (21 Dec 2026): har order par charge lagega — Rs. 300 se kam order par Rs. 120, Rs. 300 ya zyada par Rs. 70. Free delivery, first-order free, double fee, site tax, night surcharge aur priority extra sab BAND hain; neeche wale purane inputs ab charge par asar nahi karte.
                 </p>
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div>
@@ -4235,21 +4235,21 @@ export default function AdminPanel({
                           <input type="number" min="0" value={priorityFeeInput} onChange={(e) => setPriorityFeeInput(Number(e.target.value))} className="w-full p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] transition text-xs" />
                         </div>
                         <div>
-                          <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Free Delivery Above (Rs.)</span>
+                          <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Free Delivery Above (BAND hai)</span>
                           <input type="number" min="0" value={freeDeliveryAboveInput} onChange={(e) => setFreeDeliveryAboveInput(Number(e.target.value))} className="w-full p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] transition text-xs" />
                         </div>
                         <div>
-                          <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Double Fee Below (Rs., 0 = off)</span>
+                          <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Double Fee Below (BAND hai)</span>
                           <input type="number" min="0" value={doubleFeeBelowInput} onChange={(e) => setDoubleFeeBelowInput(Number(e.target.value))} className="w-full p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] transition text-xs" />
                         </div>
                       </div>
                       <div className="grid grid-cols-2 gap-2 pt-1">
                         {([
-                          { label: "Priority speed dikhao", value: priorityEnabledInput, set: setPriorityEnabledInput },
+                          { label: "Priority speed (BAND hai)", value: priorityEnabledInput, set: setPriorityEnabledInput },
                           { label: "Cutlery option dikhao", value: cutleryEnabledInput, set: setCutleryEnabledInput },
                           { label: "Leave at door dikhao", value: leaveAtDoorEnabledInput, set: setLeaveAtDoorEnabledInput },
                           { label: "Message on arrival dikhao", value: messageOnArrivalEnabledInput, set: setMessageOnArrivalEnabledInput },
-                          { label: "First order FREE delivery", value: firstOrderFreeDeliveryInput, set: setFirstOrderFreeDeliveryInput },
+                          { label: "First order FREE delivery (BAND hai)", value: firstOrderFreeDeliveryInput, set: setFirstOrderFreeDeliveryInput },
                         ]).map((t) => (
                           <label key={t.label} className="flex items-center gap-2 glass-dark border border-white/10 rounded-xl px-3 py-2.5 cursor-pointer text-xs font-bold text-white/80">
                             <input type="checkbox" checked={t.value} onChange={(e) => t.set(e.target.checked)} className="accent-[#E21B70] w-4 h-4" />
@@ -8712,7 +8712,7 @@ export default function AdminPanel({
 
                   <div className="space-y-1">
                     <label className="text-[10px] font-black uppercase tracking-wider text-white/60 font-sans">
-                      Free Delivery Above
+                      Free Delivery Above (BAND hai)
                     </label>
                     <div className="relative">
                       <span className="absolute left-3.5 top-3.5 text-white/60 font-bold">

@@ -16,6 +16,7 @@ import { getSavedAddresses, saveRecentAddress, SavedAddressEntry } from "../util
 import EasypaisaPaymentBox from "./EasypaisaPaymentBox";
 import { RollingPrice } from "./CartMotionEffects";
 import { DEFAULT_FOOD_RESTAURANT, WhatsappTabHandle } from "../utils/whatsappOrder";
+import { deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, SMALL_ORDER_THRESHOLD_RS } from "../config/siteConfig";
 
 const OSM_TILE_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
 const OSM_ATTRIBUTION =
@@ -292,88 +293,31 @@ export default function CartDrawer({
   const hasFood = cartItems.some((item) => item.type === "food");
   const hasService = cartItems.some((item) => item.type === "service");
 
-  // Consistent Delivery Fee Policy (amounts controlled by Admin Panel → Store Controls):
-  // - Pure home service: Rs. 0 delivery fee
-  // - Food >= freeDeliveryAboveAmount: FREE delivery
-  // - Food < doubleFeeBelowAmount: Doubled delivery fee (2x standard, 0 = disabled)
-  // - Otherwise: Standard delivery fee
-  const freeDeliveryAbove = Number(systemSettings?.freeDeliveryAboveAmount ?? 1000);
-  const doubleFeeBelow = Number(systemSettings?.doubleFeeBelowAmount ?? 500);
-  // Ordering toggle (28 Nov 2026) — admin can pause ordering from the admin
-  // panel. OFF = customers browse the menu but the Place Order button is
-  // disabled; the App also blocks the order server-side in
-  // handlePlaceOrderSubmit. Default ON.
+  // Delivery charge rule (21 Dec 2026): koi order free nahi — items
+  // subtotal Rs. 300 se kam ho to delivery Rs. 120, Rs. 300 ya zyada ho
+  // to Rs. 70. First order, bara order, raat, priority, range — kisi par
+  // bhi charge free/double/extra nahi hota. Site tax aur night surcharge
+  // bhi band hain taake total = items + delivery charge hi rahe
+  // (rider tip / voucher customer ki marzi se alag hain).
+  const isSmallOrder = hasFood && totalFoodItemsPrice > 0 && totalFoodItemsPrice < SMALL_ORDER_THRESHOLD_RS;
+  const finalDeliveryFee = hasFood ? deliveryFeeForSubtotal(totalFoodItemsPrice) : 0;
+  const siteTax = 0;
+  const nightSurcharge = 0;
   const orderingEnabled = systemSettings?.orderingEnabled !== false;
-  const priorityFee = Number(systemSettings?.priorityFee ?? 30);
   const tipOptions = (Array.isArray(systemSettings?.tipOptions) && systemSettings.tipOptions.length > 0
     ? systemSettings.tipOptions
     : [0, 50, 100, 200, 300]) as number[];
+  // Priority extra fee band hai — delivery charge sirf upar wala rule hai.
   const speedOptions = [
     { id: "standard" as const, label: "Standard", eta: "25–35 min", feeNote: "Standard", enabled: true },
-    { id: "priority" as const, label: "Priority", eta: "15–25 min", feeNote: `+Rs. ${priorityFee}`, enabled: systemSettings?.priorityEnabled !== false },
-  ].filter((o) => o.enabled);
-  const effectiveSpeed = speedOptions.some((o) => o.id === deliverySpeed) ? deliverySpeed : "standard";
+  ];
+  const effectiveSpeed = "standard" as const;
   const showDeliveryPreferences =
     systemSettings?.leaveAtDoorEnabled !== false ||
     systemSettings?.messageOnArrivalEnabled !== false ||
     systemSettings?.cutleryEnabled !== false;
   const easypaisaTitle = systemSettings?.easypaisaTitle || "Ghulam Murtaza";
   const easypaisaNumber = systemSettings?.easypaisaNumber || "03277004471";
-  const isFreeFoodDelivery = hasFood && totalFoodItemsPrice >= freeDeliveryAbove;
-  const isDoubleFee = hasFood && doubleFeeBelow > 0 && totalFoodItemsPrice < doubleFeeBelow;
-  // First-order FREE delivery (user decision 27 Nov 2026): a signed-in user
-  // with zero previous orders pays no delivery fee on their first order.
-  const isFirstOrderFree = isFirstOrderFreeDelivery === true && !!currentUser;
-  // NEW FEE STRUCTURE (user decision 27 Nov 2026, overrides the old Rs. 50):
-  // food delivery Rs. 70 — read from settings/delivery_config
-  // (foodDeliveryFee) with the App-passed deliveryFee prop as fallback.
-  const foodDeliveryFee =
-    Number(systemSettings?.foodDeliveryFee ?? 0) > 0
-      ? Number(systemSettings.foodDeliveryFee)
-      : deliveryFee > 0
-        ? deliveryFee
-        : 70;
-  const standardFee = foodDeliveryFee;
-  const baseDeliveryFee = !hasFood
-    ? 0
-    : isFirstOrderFree
-    ? 0
-    : isFreeFoodDelivery
-    ? 0
-    : isDoubleFee
-    ? standardFee * 2
-    : standardFee;
-  // Rider-range doubling (27 Nov 2026): beyond the admin-set rider range
-  // the delivery fee doubles — applied here to the (possibly below-Rs-500
-  // doubled) base, BEFORE Priority, exactly like App's saved food total
-  // (handlePlaceOrderSubmit). The App-passed deliveryFee prop is NOT
-  // pre-doubled any more, so this is the single x2.
-  const rangeAdjustedFee = isRiderRangeExceeded ? baseDeliveryFee * 2 : baseDeliveryFee;
-  // Delivery speed adjustment (admin-controlled): Priority +priorityFee
-  const speedFeeAdjustment =
-    !hasFood || effectiveSpeed === "standard"
-      ? 0
-      : priorityFee;
-  const finalDeliveryFee = isFirstOrderFree ? 0 : Math.max(0, rangeAdjustedFee + speedFeeAdjustment);
-
-  // Site tax (user decision 27 Nov 2026): flat Rs. 12 per order, from
-  // settings/delivery_config (siteTax, default 12). Still charged on free
-  // and first-order-free delivery; never doubled, never waived.
-  const siteTax = cartItems.length > 0 ? Number(systemSettings?.siteTax ?? 12) : 0;
-
-  // Night surcharge (user decision 27 Nov 2026, confirmed same day):
-  // +nightSurchargeAmount (default Rs. 30) from nightSurchargeStartHour
-  // (default 21:00 local time). Applies ON TOP of the final delivery fee,
-  // AFTER any below-500 doubling — but free delivery (subtotal >= 1000 or
-  // first order) waives the WHOLE delivery fee including the surcharge.
-  const nightSurchargeAmount = Number(systemSettings?.nightSurchargeAmount ?? 30);
-  const nightSurchargeStartHour = Number(systemSettings?.nightSurchargeStartHour ?? 21);
-  const isNightSurcharge =
-    hasFood &&
-    !isFirstOrderFree &&
-    !isFreeFoodDelivery &&
-    new Date().getHours() >= nightSurchargeStartHour;
-  const nightSurcharge = isNightSurcharge ? nightSurchargeAmount : 0;
 
   // Base total before any discounts (items + delivery + night surcharge + site tax + optional rider tip)
   const baseOrderTotal = totalFoodItemsPrice + finalDeliveryFee + nightSurcharge + siteTax + riderTip;
@@ -1551,12 +1495,12 @@ export default function CartDrawer({
                   />
                 )}
               </div>
-              {hasFood && isDoubleFee && (
+              {isSmallOrder && (
                 <div className="bg-amber-500/10 border border-amber-500/25 rounded-2xl p-3 text-[11px] text-amber-600 dark:text-amber-400 flex items-start gap-2.5">
                   <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
                   <div>
-                    <span className="font-extrabold block text-amber-600 dark:text-amber-300">Delivery Charges Doubled (Below Rs. {doubleFeeBelow})</span>
-                    Rs. {doubleFeeBelow} se kam order par delivery charges double hain. Add Rs. {doubleFeeBelow - totalFoodItemsPrice} more of delicious food to get standard delivery rate!
+                    <span className="font-extrabold block text-amber-600 dark:text-amber-300">Delivery charge Rs. 120 (order Rs. {SMALL_ORDER_THRESHOLD_RS} se kam hai)</span>
+                    Rs. {SMALL_ORDER_THRESHOLD_RS - totalFoodItemsPrice} ka aur khana add karein to delivery charge Rs. 70 ho jayega. {DELIVERY_FEE_RULE_TEXT}
                   </div>
                 </div>
               )}
@@ -1858,21 +1802,18 @@ export default function CartDrawer({
                 )}
 
                 <div className="flex justify-between">
-                  <span>Delivery / Service Fee:</span>
+                  <span>Delivery Charge:</span>
                   <span className="text-zinc-900 dark:text-zinc-100 font-extrabold">
-                    {finalDeliveryFee === 0 ? (
-                      <span className="text-emerald-600 dark:text-emerald-400 font-black">
-                        {isFirstOrderFree
-                          ? "FREE delivery — first order"
-                          : isFreeFoodDelivery
-                            ? `FREE (Order ≥ Rs. ${freeDeliveryAbove.toLocaleString()})`
-                            : "FREE (Home Service Booking)"}
-                      </span>
-                    ) : (
+                    {hasFood ? (
                       <span className="font-mono">Rs. {finalDeliveryFee}</span>
+                    ) : (
+                      <span className="font-mono">Rs. 0 (Home Service)</span>
                     )}
                   </span>
                 </div>
+                {hasFood && (
+                  <p className="text-[10.5px] leading-snug text-zinc-400 dark:text-zinc-500">{DELIVERY_FEE_RULE_TEXT}</p>
+                )}
                 {nightSurcharge > 0 && (
                   <div className="flex justify-between">
                     <span>Night Surcharge +Rs. {nightSurcharge}</span>

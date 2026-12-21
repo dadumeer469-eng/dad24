@@ -1,5 +1,5 @@
 import { Dish, SystemSettings, Banner, Order } from "../types";
-import { DELIVERY_FEE_RS, DELIVERY_TIME_TEXT, isOrderingOpenPKT, ORDERING_HOURS_TEXT } from "../config/siteConfig";
+import { DELIVERY_FEE_RS, DELIVERY_TIME_TEXT, isOrderingOpenPKT, ORDERING_HOURS_TEXT, deliveryFeeForSubtotal, SMALL_ORDER_THRESHOLD_RS } from "../config/siteConfig";
 
 export interface ShopProfile {
   name: string;
@@ -825,24 +825,21 @@ export function formatOrderId(id: string | undefined | null): string {
 
 export function calculateDeliveryFee(
   itemsSubtotal: number,
-  baseFeeInput?: number,
-  freeThresholdInput?: number,
-  doubleBelowInput?: number
-): { fee: number; isFree: boolean; isDoubledBelow500: boolean; freeThreshold: number } {
-  const configuredFree = Number(freeThresholdInput || 0);
-  const freeThreshold = configuredFree >= 500 ? configuredFree : 1000;
-  const baseFee = Number(baseFeeInput || 0) > 0 ? Number(baseFeeInput) : 70;
-
-  if (itemsSubtotal >= freeThreshold) {
-    return { fee: 0, isFree: true, isDoubledBelow500: false, freeThreshold };
-  }
-
-  // Admin-controlled: fee doubles below this subtotal (0 = doubling disabled)
-  const doubleBelow = Number(doubleBelowInput ?? 500);
-  const isDoubledBelow500 = doubleBelow > 0 && itemsSubtotal > 0 && itemsSubtotal < doubleBelow;
-  const fee = isDoubledBelow500 ? baseFee * 2 : baseFee;
-
-  return { fee: Math.round(fee), isFree: false, isDoubledBelow500, freeThreshold };
+  _baseFeeInput?: number,
+  _freeThresholdInput?: number,
+  _doubleBelowInput?: number
+): { fee: number; isFree: boolean; isDoubledBelow500: boolean; isSmallOrder: boolean; freeThreshold: number } {
+  // Rule (21 Dec 2026): koi free delivery nahi. Subtotal < Rs. 300 ->
+  // Rs. 120, Rs. 300 ya zyada -> Rs. 70. Purane admin free/double
+  // settings ab ignore hote hain taake har jagah ek hi charge lage.
+  const fee = deliveryFeeForSubtotal(itemsSubtotal);
+  return {
+    fee,
+    isFree: false,
+    isDoubledBelow500: false,
+    isSmallOrder: itemsSubtotal > 0 && itemsSubtotal < SMALL_ORDER_THRESHOLD_RS,
+    freeThreshold: SMALL_ORDER_THRESHOLD_RS,
+  };
 }
 
 export function sanitizeBanner(banner: Banner): Banner | null {

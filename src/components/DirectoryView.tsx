@@ -69,7 +69,7 @@ const DirectoryView: React.FC<DirectoryViewProps> = ({
             Looking for hotels in Dadu? No hotels are listed on Dadu Food yet —
             more Dadu hotels are joining soon. In the meantime, order food,
             groceries and medicines for home delivery across Dadu city in
-            25–35 minutes for a flat Rs 70 delivery fee. Pay by Cash on
+            25–35 minutes with a delivery charge of Rs 120 for orders below Rs 300 and Rs 70 for orders of Rs 300 or more (no free delivery). Pay by Cash on
             Delivery or Easypaisa. Food is served from 4:00 PM to 12:00 AM
             every day in Dadu city.
           </p>
@@ -77,8 +77,7 @@ const DirectoryView: React.FC<DirectoryViewProps> = ({
           <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
             The best restaurants in Dadu, in one place. Order food online from
             D Pizza Food — pizza, lava pizza, broast, BBQ, zinger burgers and
-            rolls delivered across Dadu city in 25–35 minutes for a flat Rs 70
-            delivery fee. Dadu mein khana order karein — pay by Cash on
+            rolls delivered across Dadu city in 25–35 minutes. Delivery charge on every order: Rs 120 below Rs 300, Rs 70 at Rs 300 or more — no free delivery. Dadu mein khana order karein — pay by Cash on
             Delivery or Easypaisa, and track your order live until it arrives.
             Food delivery Dadu families trust, served from 4:00 PM to 12:00 AM
             every day in Dadu city.
@@ -148,7 +147,7 @@ const DirectoryView: React.FC<DirectoryViewProps> = ({
                     </div>
                   </div>
                   <p className="text-xs text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
-                    Delivery in 25–35 min · Rs 70 delivery fee · Cash on
+                    Delivery in 25–35 min · Delivery Rs 120 (below Rs 300) / Rs 70 (Rs 300+) · Cash on
                     Delivery &amp; Easypaisa · 4:00 PM – 12:00 AM
                     {typeof dishCount === "number" && dishCount > 0
                       ? ` · ${dishCount} dishes on the menu`
@@ -202,8 +201,9 @@ const DirectoryView: React.FC<DirectoryViewProps> = ({
           Delivery in Dadu
         </h2>
         <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
-          Delivery takes 25–35 minutes across Dadu city for a flat Rs 70
-          delivery fee. Pay by Cash on Delivery or Easypaisa. Food hours:
+          Delivery takes 25–35 minutes across Dadu city. Delivery charge on
+          every order: Rs 120 if the order is below Rs 300, Rs 70 if it is
+          Rs 300 or more. There is no free delivery. Pay by Cash on Delivery or Easypaisa. Food hours:
           4:00 PM – 12:00 AM every day. Address: Station Road, Dadu, Sindh
           76200.
         </p>

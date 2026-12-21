@@ -61,7 +61,7 @@ export function syncPageSeo(input: SyncSeoInput): void {
     description = "Order atta, rice, cooking oil, tea, milk, snacks & household groceries online in Dadu City.";
   } else if (input.pageType === "pharmacy") {
     title = "Medicine & Pharmacy Delivery in Dadu | Dadu Food";
-    description = "Essential OTC medicines delivered to your doorstep in Dadu City for Rs. 30 delivery.";
+    description = "Essential OTC medicines delivered to your doorstep in Dadu City. Delivery charge Rs. 120 for orders below Rs. 300, Rs. 70 for Rs. 300 or more.";
   } else if (input.pageType === "restaurants") {
     title = "Restaurants in Dadu | Dadu Food";
     description = "Browse local restaurants in Dadu City delivering pizza, burgers, BBQ & rolls.";

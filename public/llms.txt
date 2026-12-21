@@ -11,7 +11,7 @@
 - Address: Station Road, Dadu, Sindh 76200, Pakistan
 - Food delivery hours: 12:00 PM - 11:00 PM, every day (Monday-Sunday)
 - Grocery and medicine orders: from the morning
-- Delivery fee: Rs 50 per order (food and grocery); Rs 30 for medicine-only orders
+- Delivery charge on every order: Rs 120 if the order is below Rs 300, Rs 70 if the order is Rs 300 or more. No free delivery.
 - Delivery time: 25-35 minutes
 - Payment: Cash on Delivery (COD) and Easypaisa only (no JazzCash, no card)
 - Delivery areas: Dadu city, Sindh, including Shahani Paro, Moro Road,

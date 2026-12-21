@@ -116,7 +116,7 @@ export const FAQS = [
   },
   {
     question: "How much is the delivery fee on Dadu Food?",
-    answer: "The delivery fee on Dadu Food is Rs 70 per order for food, Rs 100 for groceries, and Rs 30 for medicine-only orders, anywhere in Dadu city. Every order also carries a flat Rs 12 site tax. There are no hidden charges — the fee is shown clearly at checkout before you confirm your order.",
+    answer: "Delivery charge on every order: Rs 120 if the order is below Rs 300, and Rs 70 if the order is Rs 300 or more. There is no free delivery. The charge is shown clearly at checkout before you confirm your order.",
   },
   {
     question: "How can I pay for my Dadu Food order?",
@@ -144,7 +144,7 @@ export const FAQS = [
   },
   {
     question: "Is there a minimum order on Dadu Food?",
-    answer: "Dadu Food has no published minimum order amount, so you can order even a single dish or a single grocery item. The delivery fee is Rs 70 for food orders, Rs 100 for grocery orders, and Rs 30 for medicine-only orders, plus a flat Rs 12 site tax per order. The total, including the delivery fee, is shown before checkout.",
+    answer: "Dadu Food has no published minimum order amount, so you can order even a single dish or a single grocery item. Delivery charge on every order: Rs 120 if the order is below Rs 300, and Rs 70 if the order is Rs 300 or more. There is no free delivery. The total, including the delivery charge, is shown before checkout.",
   },
   {
     question: "How can I track my Dadu Food order?",
@@ -164,23 +164,23 @@ export const FAQS = [
   },
   {
     question: "Can I order pizza in Dadu on Dadu Food?",
-    answer: "Yes. Dadu Food delivers pizza in Dadu from Dadu Fast Food & Kitchen and Tasty Bites Dadu — freshly baked pizzas, along with zinger burgers, crispy broast, creamy pasta and loaded lasagna. Order pizza online in Dadu on dadufood.store and get it delivered hot in 25 to 35 minutes for Rs 70. Pay by Cash on Delivery or Easypaisa.",
+    answer: "Yes. Dadu Food delivers pizza in Dadu from Dadu Fast Food & Kitchen and Tasty Bites Dadu — freshly baked pizzas, along with zinger burgers, crispy broast, creamy pasta and loaded lasagna. Order pizza online in Dadu on dadufood.store and get it delivered hot in 25 to 35 minutes with a delivery charge of Rs 120 for orders below Rs 300 and Rs 70 for orders of Rs 300 or more. Pay by Cash on Delivery or Easypaisa.",
   },
   {
     question: "What food can I order in Dadu on Dadu Food?",
-    answer: "On Dadu Food you can order zinger burgers, chicken shawarma, BBQ, seekh kababs, pizza, creamy pasta, lasagna, grilled sandwiches and crispy broast from Dadu Fast Food & Kitchen, S M Bilal Hotel and Tasty Bites Dadu. All food is delivered hot across Dadu city in 25 to 35 minutes for Rs 70.",
+    answer: "On Dadu Food you can order zinger burgers, chicken shawarma, BBQ, seekh kababs, pizza, creamy pasta, lasagna, grilled sandwiches and crispy broast from Dadu Fast Food & Kitchen, S M Bilal Hotel and Tasty Bites Dadu. All food is delivered hot across Dadu city in 25 to 35 minutes with a delivery charge of Rs 120 for orders below Rs 300 and Rs 70 for orders of Rs 300 or more.",
   },
   {
     question: "Does Dadu Food deliver outside Dadu city?",
     answer: "No — Dadu Food delivers within Dadu city only, including Shahani Paro, Moro Road, Station Road, College Road, Makhdoom Bilawal Nagar, Civil Hospital Road, Degree College Road, New Bus Stand, Kacheri Road and Dadu City Center. If you are outside the city, the app will tell you delivery is not available when you enter your address.",
   },
   {
-    question: "How do I get free delivery on Dadu Food?",
-    answer: "There are two ways to get free delivery on Dadu Food. Your first order gets free delivery on anything — food, groceries or medicines. After that, any order of Rs 1,000 or more gets free delivery. Below Rs 1,000 the delivery fee is Rs 70 for food orders, Rs 100 for grocery orders, and Rs 30 for medicine-only orders.",
+    question: "Is delivery free on Dadu Food?",
+    answer: "There is no free delivery on Dadu Food. Delivery charge on every order: Rs 120 if the order is below Rs 300, and Rs 70 if the order is Rs 300 or more. There is no free delivery. This applies to food, grocery and medicine orders, including your first order.",
   },
   {
     question: "Is the delivery fee higher on small orders?",
-    answer: "Yes. Orders below Rs 500 carry double the delivery fee — Rs 140 instead of Rs 70 for food orders, Rs 200 instead of Rs 100 for grocery orders, and Rs 60 instead of Rs 30 for medicine-only orders. Orders of Rs 500 or more pay the normal fee, and orders of Rs 1,000 or more get free delivery. Your first order is always free delivery, whatever the total.",
+    answer: "Yes. Delivery charge on every order: Rs 120 if the order is below Rs 300, and Rs 70 if the order is Rs 300 or more. There is no free delivery.",
   },
   {
     question: "How do I pay with Easypaisa on Dadu Food?",
@@ -196,11 +196,11 @@ export const FAQS = [
   },
   {
     question: "Can I order groceries in the morning before restaurants open?",
-    answer: "Yes. Grocery and medicine orders can be placed from the morning, even though restaurants only start serving food at 4:00 PM. So you can order atta, rice, cooking oil, tea, milk and other groceries early in the day, and they are delivered in 25 to 35 minutes for the flat Rs 100 grocery delivery fee. Food orders are only accepted from 4:00 PM to 12:00 AM.",
+    answer: "Yes. Grocery and medicine orders can be placed from the morning, even though restaurants only start serving food at 4:00 PM. So you can order atta, rice, cooking oil, tea, milk and other groceries early in the day, and they are delivered in 25 to 35 minutes with a delivery charge of Rs 120 for orders below Rs 300 and Rs 70 for orders of Rs 300 or more. Food orders are only accepted from 4:00 PM to 12:00 AM.",
   },
   {
     question: "What medicines can I order on Dadu Food?",
-    answer: "Dadu Food's pharmacy lists 11 essential, commonly used over-the-counter medicines — the everyday medicines Dadu families need most. Browse the Medicine & Pharmacy section on dadufood.store, add what you need, and it is delivered to your home in 25 to 35 minutes for the lower Rs 30 medicine delivery fee. Pay by Cash on Delivery or Easypaisa. Medicine orders can be placed from the morning.",
+    answer: "Dadu Food's pharmacy lists 11 essential, commonly used over-the-counter medicines — the everyday medicines Dadu families need most. Browse the Medicine & Pharmacy section on dadufood.store, add what you need, and it is delivered to your home in 25 to 35 minutes with a delivery charge of Rs 120 for orders below Rs 300 and Rs 70 for orders of Rs 300 or more. Pay by Cash on Delivery or Easypaisa. Medicine orders can be placed from the morning.",
   },
   {
     question: "How can I become a Dadu Food rider?",
@@ -259,11 +259,11 @@ export const ROUTES = [
       sections: [
         {
           h2: "Order online from Dadu Fast Food & Kitchen in Dadu",
-          p: "Looking for chicken biryani Dadu or a crispy zinger burger Dadu? Dadu Fast Food & Kitchen serves freshly baked pizzas, zinger burgers and crispy broast across Dadu city, delivered hot in 25–35 minutes for Rs 70. Pay by Cash on Delivery or Easypaisa.",
+          p: "Looking for chicken biryani Dadu or a crispy zinger burger Dadu? Dadu Fast Food & Kitchen serves freshly baked pizzas, zinger burgers and crispy broast across Dadu city, delivered hot in 25–35 minutes with a delivery charge of Rs 120 for orders below Rs 300 and Rs 70 for orders of Rs 300 or more. Pay by Cash on Delivery or Easypaisa.",
         },
         {
           h2: "Delivery hours & payment",
-          p: "Food delivery runs daily from 4:00 PM to 12:00 AM. Delivery fee Rs 70. Pay by Cash on Delivery or Easypaisa. Address: Station Road, Dadu, Sindh 76200.",
+          p: "Food delivery runs daily from 4:00 PM to 12:00 AM. Delivery charge on every order: Rs 120 if the order is below Rs 300, and Rs 70 if the order is Rs 300 or more. There is no free delivery. Pay by Cash on Delivery or Easypaisa. Address: Station Road, Dadu, Sindh 76200.",
         },
       ],
     },
@@ -287,11 +287,11 @@ export const ROUTES = [
       sections: [
         {
           h2: "Order online from S M Bilal Hotel in Dadu",
-          p: "S M Bilal Hotel is the place for chicken karahi Dadu and BBQ Dadu — mutton karahi, seekh kababs and fresh tandoori naan, delivered hot across Dadu city in 25–35 minutes. Delivery is Rs 70 and you can pay by Cash on Delivery or Easypaisa.",
+          p: "S M Bilal Hotel is the place for chicken karahi Dadu and BBQ Dadu — mutton karahi, seekh kababs and fresh tandoori naan, delivered hot across Dadu city in 25–35 minutes. Delivery charge is Rs 120 for orders below Rs 300 and Rs 70 for orders of Rs 300 or more, and you can pay by Cash on Delivery or Easypaisa.",
         },
         {
           h2: "Delivery hours & payment",
-          p: "Food delivery runs daily from 4:00 PM to 12:00 AM. Delivery fee Rs 70. Pay by Cash on Delivery or Easypaisa. Address: Station Road, Dadu, Sindh 76200.",
+          p: "Food delivery runs daily from 4:00 PM to 12:00 AM. Delivery charge on every order: Rs 120 if the order is below Rs 300, and Rs 70 if the order is Rs 300 or more. There is no free delivery. Pay by Cash on Delivery or Easypaisa. Address: Station Road, Dadu, Sindh 76200.",
         },
       ],
     },
@@ -315,11 +315,11 @@ export const ROUTES = [
       sections: [
         {
           h2: "Order online from Tasty Bites Dadu in Dadu",
-          p: "Tasty Bites Dadu serves pizza in Dadu — creamy pastas, loaded lasagna, grilled sandwiches and fresh pizzas — along with chicken shawarma Dadu orders. Everything is delivered hot in 25–35 minutes for Rs 70, with Cash on Delivery or Easypaisa.",
+          p: "Tasty Bites Dadu serves pizza in Dadu — creamy pastas, loaded lasagna, grilled sandwiches and fresh pizzas — along with chicken shawarma Dadu orders. Everything is delivered hot in 25–35 minutes with a delivery charge of Rs 120 for orders below Rs 300 and Rs 70 for orders of Rs 300 or more, with Cash on Delivery or Easypaisa.",
         },
         {
           h2: "Delivery hours & payment",
-          p: "Food delivery runs daily from 4:00 PM to 12:00 AM. Delivery fee Rs 70. Pay by Cash on Delivery or Easypaisa. Address: Station Road, Dadu, Sindh 76200.",
+          p: "Food delivery runs daily from 4:00 PM to 12:00 AM. Delivery charge on every order: Rs 120 if the order is below Rs 300, and Rs 70 if the order is Rs 300 or more. There is no free delivery. Pay by Cash on Delivery or Easypaisa. Address: Station Road, Dadu, Sindh 76200.",
         },
       ],
     },
@@ -330,7 +330,7 @@ export const ROUTES = [
     path: "/grocery",
     title: "Grocery Delivery in Dadu | Dadu Food",
     description:
-      "Grocery delivery in Dadu — everyday items (currently locked), delivered in 25–35 min for Rs 100. Order from the morning. Cash on Delivery & Easypaisa. Call 03277004471",
+      "Grocery delivery in Dadu — everyday items (currently locked), delivered in 25–35 min; delivery charge Rs 120 below Rs 300, Rs 70 at Rs 300 or more. Order from the morning. Cash on Delivery & Easypaisa. Call 03277004471",
     canonical: `${ORIGIN}/grocery`,
     breadcrumb: "Grocery Delivery in Dadu",
     jsonLd: "standard",
@@ -343,7 +343,7 @@ export const ROUTES = [
         },
         {
           h2: "Delivery fee & payment",
-          p: "Delivery fee Rs 100 for grocery orders, delivered in 25–35 minutes. Pay by Cash on Delivery or Easypaisa. Address: Station Road, Dadu, Sindh 76200.",
+          p: "Delivery charge on every order: Rs 120 if the order is below Rs 300, and Rs 70 if the order is Rs 300 or more. There is no free delivery. Delivered in 25–35 minutes. Pay by Cash on Delivery or Easypaisa. Address: Station Road, Dadu, Sindh 76200.",
         },
       ],
     },
@@ -352,7 +352,7 @@ export const ROUTES = [
     path: "/pharmacy",
     title: "Medicine Delivery in Dadu | Dadu Food",
     description:
-      "Medicine delivery in Dadu — essential medicines delivered to your home for Rs 30. Cash on Delivery & Easypaisa. Order from the morning..",
+      "Medicine delivery in Dadu — essential medicines delivered to your home. Delivery charge on every order: Rs 120 if the order is below Rs 300, and Rs 70 if the order is Rs 300 or more. There is no free delivery. Cash on Delivery & Easypaisa. Order from the morning.",
     canonical: `${ORIGIN}/pharmacy`,
     breadcrumb: "Medicine Delivery in Dadu",
     jsonLd: "standard",
@@ -361,7 +361,7 @@ export const ROUTES = [
       sections: [
         {
           h2: "Medicine delivery in Dadu — essential medicines",
-          p: "Dadu Food has a Medicine & Pharmacy category, so you can order medicines and health products for home delivery in Dadu city. Medicine orders can be placed from the morning, and are delivered to your home for a Rs 30 medicine-only delivery fee.",
+          p: "Dadu Food has a Medicine & Pharmacy category, so you can order medicines and health products for home delivery in Dadu city. Medicine orders can be placed from the morning, and are delivered to your home with a delivery charge of Rs 120 for orders below Rs 300 and Rs 70 for orders of Rs 300 or more.",
         },
         {
           h2: "Payment & contact",
@@ -384,11 +384,11 @@ export const ROUTES = [
       sections: [
         {
           h2: "Restaurants in Dadu — order food online",
-          p: "Order food online in Dadu from Dadu Fast Food & Kitchen, S M Bilal Hotel and Tasty Bites Dadu. Dadu Fast Food & Kitchen serves freshly baked pizzas, zinger burgers and crispy broast; S M Bilal Hotel serves Dadu BBQ, mutton karahi, seekh kababs and fresh tandoori naan; Tasty Bites Dadu serves creamy pastas, loaded lasagna, grilled sandwiches and pizzas. Biryani, zinger burgers, pizza, karahi and BBQ are delivered hot across Dadu city in 25–35 minutes for Rs 70. Pay by Cash on Delivery or Easypaisa.",
+          p: "Order food online in Dadu from Dadu Fast Food & Kitchen, S M Bilal Hotel and Tasty Bites Dadu. Dadu Fast Food & Kitchen serves freshly baked pizzas, zinger burgers and crispy broast; S M Bilal Hotel serves Dadu BBQ, mutton karahi, seekh kababs and fresh tandoori naan; Tasty Bites Dadu serves creamy pastas, loaded lasagna, grilled sandwiches and pizzas. Biryani, zinger burgers, pizza, karahi and BBQ are delivered hot across Dadu city in 25–35 minutes with a delivery charge of Rs 120 for orders below Rs 300 and Rs 70 for orders of Rs 300 or more. Pay by Cash on Delivery or Easypaisa.",
         },
         {
           h2: "Delivery hours & payment",
-          p: "Food delivery runs daily from 4:00 PM to 12:00 AM. Delivery fee Rs 70. Pay by Cash on Delivery or Easypaisa. Address: Station Road, Dadu, Sindh 76200.",
+          p: "Food delivery runs daily from 4:00 PM to 12:00 AM. Delivery charge on every order: Rs 120 if the order is below Rs 300, and Rs 70 if the order is Rs 300 or more. There is no free delivery. Pay by Cash on Delivery or Easypaisa. Address: Station Road, Dadu, Sindh 76200.",
         },
       ],
     },
@@ -397,7 +397,7 @@ export const ROUTES = [
     path: "/hotels",
     title: "Hotels in Dadu — Order Food Online | Dadu Food",
     description:
-      "Hotels in Dadu — S M Bilal Hotel: BBQ, mutton karahi, seekh kababs & tandoori naan delivered in 25–35 min for Rs 70. More Dadu hotels joining soon.",
+      "Hotels in Dadu — S M Bilal Hotel: BBQ, mutton karahi, seekh kababs & tandoori naan delivered in 25–35 min with a delivery charge of Rs 120 for orders below Rs 300 and Rs 70 for orders of Rs 300 or more. More Dadu hotels joining soon.",
     canonical: `${ORIGIN}/hotels`,
     breadcrumb: "Hotels in Dadu",
     jsonLd: "standard",
@@ -406,7 +406,7 @@ export const ROUTES = [
       sections: [
         {
           h2: "Hotels in Dadu — S M Bilal Hotel",
-          p: "S M Bilal Hotel is the only hotel listed on Dadu Food so far. It serves Dadu BBQ, mutton karahi, seekh kababs and fresh tandoori naan, delivered hot across Dadu city in 25–35 minutes for Rs 70. Pay by Cash on Delivery or Easypaisa.",
+          p: "S M Bilal Hotel is the only hotel listed on Dadu Food so far. It serves Dadu BBQ, mutton karahi, seekh kababs and fresh tandoori naan, delivered hot across Dadu city in 25–35 minutes with a delivery charge of Rs 120 for orders below Rs 300 and Rs 70 for orders of Rs 300 or more. Pay by Cash on Delivery or Easypaisa.",
         },
         {
           h2: "More hotels joining soon",
@@ -432,7 +432,7 @@ export const ROUTES = [
       sections: [
         {
           h2: "About Dadu Food",
-          p: "Dadu Food is Dadu city's own food, grocery and medicine delivery service. Order food online in Dadu from local restaurants and get it delivered hot to your home in 25 to 35 minutes. Delivery fee Rs 70 for food orders and Rs 100 for grocery orders. Payment by Cash on Delivery (COD) or Easypaisa only. Food delivery hours: 4:00 PM to 12:00 AM, seven days a week. Address: Station Road, Dadu, Sindh 76200.",
+          p: "Dadu Food is Dadu city's own food, grocery and medicine delivery service. Order food online in Dadu from local restaurants and get it delivered hot to your home in 25 to 35 minutes. Delivery charge on every order: Rs 120 if the order is below Rs 300, and Rs 70 if the order is Rs 300 or more. There is no free delivery. Payment by Cash on Delivery (COD) or Easypaisa only. Food delivery hours: 4:00 PM to 12:00 AM, seven days a week. Address: Station Road, Dadu, Sindh 76200.",
         },
         {
           h2: "Our story",
@@ -520,7 +520,7 @@ export const ROUTES = [
       sections: [
         {
           h2: "Ordering, pricing & delivery fees",
-          p: "Customers must provide an active Pakistani mobile number (verified via SMS OTP) and a reachable address in Dadu City. All menu prices are listed in Pakistani Rupees (PKR). Standard delivery is Rs. 50; orders below Rs. 500 incur Rs. 100 delivery fee; orders of Rs. 1,000 or more receive free delivery. Final totals are shown clearly before placing your order.",
+          p: "Customers must provide an active Pakistani mobile number (verified via SMS OTP) and a reachable address in Dadu City. All menu prices are listed in Pakistani Rupees (PKR). Delivery charge on every order: Rs. 120 if the order is below Rs. 300, and Rs. 70 if the order is Rs. 300 or more. There is no free delivery. Final totals are shown clearly before placing your order.",
         },
         {
           h2: "Cancellations, payments & hours",
