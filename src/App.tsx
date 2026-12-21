@@ -458,7 +458,10 @@ export default function App() {
   };
 
   const initialDishes = dedupeById(
-    readCatalogForPaint<Dish[]>("menu", "dadu_cached_dishes", LOCAL_DISHES),
+    mergeOwnerFirst(
+      LOCAL_DISHES,
+      readCatalogForPaint<Dish[]>("menu", "dadu_cached_dishes", LOCAL_DISHES),
+    ),
   );
   const [dishes, setDishes] = useState<Dish[]>(() =>
     initialDishes.length > 0 ? initialDishes : LOCAL_DISHES,
@@ -1874,6 +1877,23 @@ export default function App() {
       // item, a product add inserts just that product. Falls through to
       // the full fetch only on Refresh, a bulk op, or >20 changes; if the
       // delta read fails, the cache is used as-is.
+      // Bundled dishes (e.g. a newly added restaurant) must survive every
+      // sync path: a 24h cache or a Firestore full fetch from before the
+      // restaurant was bundled would otherwise hide it until cache expiry.
+      // Admin-deleted bundled dishes (delta tombstones) stay deleted.
+      const deltaForTombstones = await getCatalogDelta();
+      const tombstoneIds = new Set(
+        Object.values(deltaForTombstones?.changes || {})
+          .filter((e) => e && e.c === "menu" && e.a === "delete")
+          .map((e) => e.id),
+      );
+      const bundledDishes = LOCAL_DISHES.filter(
+        (dish) => !tombstoneIds.has(dish.id),
+      );
+      const withBundled = (live: Dish[]) =>
+        dedupeById(mergeOwnerFirst(bundledDishes, live)).filter(
+          (dish) => !tombstoneIds.has(dish.id),
+        );
       const freshEntry = readFreshCatalogEntry<Dish[]>("menu");
       if (freshEntry) {
         const patched = await applyCatalogDelta<Dish>(
@@ -1882,9 +1902,16 @@ export default function App() {
           freshEntry.savedAt,
         );
         if (cancelled) return;
-        if (patched.mode === "cache") return;
+        if (patched.mode === "cache") {
+          const list = withBundled(freshEntry.data).sort(
+            (a, b) => (a.position || 0) - (b.position || 0),
+          );
+          setDishes(list);
+          setCachedData("dadu_cached_dishes", list);
+          return;
+        }
         if (patched.mode === "patched") {
-          const list = dedupeById([...patched.list]).sort(
+          const list = withBundled(patched.list).sort(
             (a, b) => (a.position || 0) - (b.position || 0),
           );
           setDishes(list);
@@ -1947,12 +1974,14 @@ export default function App() {
           snapshot.forEach((doc) => {
             list.push({ ...doc.data(), id: doc.id } as Dish);
           });
-          list.sort((a, b) => (a.position || 0) - (b.position || 0));
-          setDishes(list);
+          const mergedList = withBundled(list).sort(
+            (a, b) => (a.position || 0) - (b.position || 0),
+          );
+          setDishes(mergedList);
           setIsLoadingDishes(false);
-          setCachedData("dadu_cached_dishes", list);
-          writeCatalogCache("menu", list);
-          preloadImages(list.slice(0, 20).map((d) => d.imageUrl));
+          setCachedData("dadu_cached_dishes", mergedList);
+          writeCatalogCache("menu", mergedList);
+          preloadImages(mergedList.slice(0, 20).map((d) => d.imageUrl));
           // One-time menu data corrections (owner-approved): remove implausible
           // luxury items, fix the Biryani/Sada Roti descriptions, move steaks
           // out of the Tea & Chai category. Runs once per page load; after the
