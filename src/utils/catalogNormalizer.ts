@@ -1,5 +1,5 @@
 import { Dish, SystemSettings, Banner, Order } from "../types";
-import { DELIVERY_FEE_RS, DELIVERY_TIME_TEXT, isOrderingOpenPKT, ORDERING_HOURS_TEXT, deliveryFeeForSubtotal, SMALL_ORDER_THRESHOLD_RS } from "../config/siteConfig";
+import { DELIVERY_FEE_RS, DELIVERY_TIME_TEXT, isOrderingOpenPKT, nowMinutesPKT, ORDERING_HOURS_TEXT, deliveryFeeForSubtotal, SMALL_ORDER_THRESHOLD_RS } from "../config/siteConfig";
 
 export interface ShopProfile {
   name: string;
@@ -667,13 +667,15 @@ export function getShopOpenStatus(
   const specific = systemSettings?.restaurantStatuses?.[shopName];
   const globalStatus = systemSettings?.restaurantStatus;
 
-  // Zero-investment timing: site orders only 4 PM - 12 AM Pakistan time,
+  // Zero-investment timing: site orders 4 PM - 12 AM Pakistan time,
   // regardless of older per-shop hours stored in admin/Firestore.
+  // Owner exception (21 Dec 2026): Puff & Stuff Cafe raat 1 baje tak.
+  const isPuff = shopName.trim().toLowerCase() === "puff & stuff cafe";
   const openStr = "16:00";
-  const closeStr = "00:00";
+  const closeStr = isPuff ? "01:00" : "00:00";
   const openFormatted = formatTime12h(openStr) || "12:00 PM";
   const closeFormatted = formatTime12h(closeStr) || "11:00 PM";
-  const hoursText = ORDERING_HOURS_TEXT;
+  const hoursText = isPuff ? "4:00 PM – 1:00 AM" : ORDERING_HOURS_TEXT;
 
   const isClosed = Boolean(isClosedOverride);
 
@@ -697,7 +699,11 @@ export function getShopOpenStatus(
   const openMin = toMinutes(openStr);
   const closeMin = toMinutes(closeStr);
   if (openMin !== null && closeMin !== null) {
-    if (!isOrderingOpenPKT()) {
+    const nowMin = nowMinutesPKT();
+    const withinHours = isPuff
+      ? nowMin >= 16 * 60 || nowMin < 60 // 4 PM – 1 AM
+      : isOrderingOpenPKT();
+    if (!withinHours) {
       return {
         isOpen: false,
         label: "Closed",

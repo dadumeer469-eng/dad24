@@ -4997,10 +4997,17 @@ export default function App() {
     
   // --- RESTAURANT AVAILABILITY CHECK ---
   const checkIsRestaurantClosed = React.useCallback((restaurantName?: string) => {
-    // Site timing: orders only 4 PM - 12 AM Pakistan time.
-    if (!isOrderingOpenPKT()) return true;
     const fallbackName = "Dadu Fast Food & Kitchen";
     const nameToUse = restaurantName || fallbackName;
+    // Owner exception (21 Dec 2026): Puff & Stuff Cafe raat 1 baje tak;
+    // baaki site timing 4 PM - 12 AM Pakistan time.
+    if (nameToUse.trim().toLowerCase() === "puff & stuff cafe") {
+      const st = deliverySettings?.restaurantStatuses?.[nameToUse];
+      if (st?.isTemporarilyUnavailable) return true;
+      const nowMin = nowMinutesPKT();
+      return !(nowMin >= 16 * 60 || nowMin < 60);
+    }
+    if (!isOrderingOpenPKT()) return true;
 
     // Check specific restaurant status first
     if (
