@@ -173,7 +173,7 @@ function formatAddOnsSummary(selectedAddOns: any, quantity: number): string {
 }
 
 /**
- * Builds a SHORT, easy Sindhi (Roman) WhatsApp order message for the
+ * Builds a SHORT, easy Roman Urdu WhatsApp order message for the
  * restaurant: name, number, address, pin location, items and total only.
  * Restaurant staff found the old long English receipt hard to understand.
  */
@@ -225,10 +225,10 @@ export function buildWhatsAppText(
   const deliveryFee = Number(order?.deliveryFee || 0);
 
   const lines = [
-    "Assalamualaikum, naya order aayo aahe.",
-    customerName ? `Naalo: ${customerName}` : "",
+    "Assalamualaikum",
+    customerName ? `Naam: ${customerName}` : "",
     customerPhone ? `Number: ${customerPhone}` : "",
-    customerAddress ? `Pato: ${customerAddress}` : "",
+    customerAddress ? `Pata: ${customerAddress}` : "",
     mapsLocationUrl ? `Location: ${mapsLocationUrl}` : "",
     "",
     itemsText,

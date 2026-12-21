@@ -597,24 +597,9 @@ export default function FoodpandaHeader({
                 >
                   {(user.name || "D").charAt(0).toUpperCase()}
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  aria-label="Sign in menu"
-                  aria-expanded={showUserMenu}
-                  aria-haspopup="true"
-                  onClick={() => {
-                    setShowUserMenu(!showUserMenu);
-                    setShowNotifications(false);
-                  }}
-                  className="min-h-[44px] px-3.5 bg-white/15 hover:bg-white/25 text-white rounded-full transition-transform duration-180 active:scale-[0.97] active:brightness-110 cursor-pointer flex items-center gap-1.5 shrink-0"
-                >
-                  <User className="w-4 h-4 text-white" />
-                  <span className="hidden md:inline text-xs font-bold text-white">Sign In</span>
-                </button>
-              )}
+              ) : null}
 
-              {!user && showUserMenu && (
+              {false && !user && showUserMenu && (
                 <div className="absolute right-0 mt-2 bg-white dark:bg-[#14141A] border border-[#E6E6EE] dark:border-[#272733] text-[#14141A] dark:text-[#F5F5F8] rounded-2xl shadow-xl w-56 max-sm:fixed max-sm:top-16 max-sm:left-4 max-sm:right-4 max-sm:w-auto overflow-hidden z-50 animate-fade-in">
                   <div className="p-3.5 border-b border-[#E6E6EE] dark:border-[#272733] bg-[#F9F9FB] dark:bg-[#0B0B0F] flex flex-col items-start">
                     <span className="font-medium text-[10px] text-[#14141A] dark:text-white">Guest Options</span>

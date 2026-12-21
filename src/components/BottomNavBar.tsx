@@ -283,7 +283,8 @@ export default function BottomNavBar({
               </span>
             </motion.button>
 
-            {/* Account Tab */}
+            {/* Account Tab — hidden for guests; login only appears at order time */}
+            {!user ? <span className="flex flex-1" aria-hidden="true" /> : (
             <motion.button
               type="button"
               onClick={() => handleTabClick("account")}
@@ -297,6 +298,7 @@ export default function BottomNavBar({
                 {user ? (user.name?.split(" ")[0] || "Account") : "Profile"}
               </span>
             </motion.button>
+            )}
           </div>
         </div>
       </motion.nav>
