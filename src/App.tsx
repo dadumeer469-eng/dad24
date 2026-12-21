@@ -3470,7 +3470,7 @@ export default function App() {
       return;
     }
 
-    // Limit cart constraint: Max 2 different restaurants per order
+    // Limit cart constraint: sirf 1 restaurant per order (owner rule 21 Dec 2026)
     let itemRestaurant = dish.restaurantName || "Dadu Fast Food & Kitchen";
     const isDrink =
       dish.id.startsWith("drink_") ||
@@ -3508,14 +3508,20 @@ export default function App() {
     );
 
     if (
-      !isAlreadyInCart &&
+      !skipMixedCartCheck &&
       !currentRestaurants.includes(itemRestaurant) &&
-      currentRestaurants.length >= 2
+      currentRestaurants.length >= 1
     ) {
-      // Friendly in-app toast instead of the raw system alert (audit 28 Nov #8).
-      setToastNotification({
-        title: "Sirf 2 restaurants",
-        message: "Ek order mein zyada se zyada 2 restaurants se order kar sakte hain.",
+      // Ek waqt me sirf ek restaurant: dusre restaurant ka item add karne
+      // par purana cart clear karke naya shuru karne ki confirmation.
+      setMixedCartConfirm({
+        title: "Sirf ek restaurant",
+        message: `Aapke cart me pehle se ${currentRestaurants[0]} ke items hain. Ek order sirf ek restaurant se ho sakta hai. Purana cart clear karke ${itemRestaurant} se naya cart shuru karein?`,
+        confirmLabel: "Naya cart shuru karein",
+        onConfirm: () => {
+          setCartItems([]);
+          handleAddToCart(dish, quantityToAdd, options, true);
+        },
       });
       return;
     }
