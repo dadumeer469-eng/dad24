@@ -10,8 +10,9 @@ export interface LazyImageProps {
   fallbackSrc?: string;
 }
 
-const DEFAULT_FALLBACK =
-  "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=600&q=75&auto=format&fit=crop";
+// Local fallback: external Unsplash slow net par khud late aata tha, is liye
+// pic gayab lagti thi. Apni site ki pic foran cache se aati hai.
+const DEFAULT_FALLBACK = "/images/dishes/biryani.jpg";
 
 export const LazyImage: React.FC<LazyImageProps> = ({
   src,
@@ -50,6 +51,14 @@ export const LazyImage: React.FC<LazyImageProps> = ({
         />
       )}
       <img
+        ref={(el) => {
+          // Cache se aayi pic ka onLoad kabhi kabhi miss ho jata hai aur pic
+          // opacity-0 par atki rehti hai (gayab lagti hai) — complete check
+          // se foran show kar do.
+          if (el && el.complete && el.naturalWidth > 0 && !loaded) {
+            setLoaded(true);
+          }
+        }}
         src={imgSrc}
         alt={alt}
         loading={loading}
