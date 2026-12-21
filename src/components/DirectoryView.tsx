@@ -25,6 +25,15 @@ export const DIRECTORY_RESTAURANTS: DirectoryRestaurant[] = [
     dishKeywords: ["Lava Pizza", "Pizza", "Broast", "BBQ", "Zinger Burger"],
     imageUrl: "/images/d-pizza-food-hero.webp",
   },
+  {
+    name: "Puff & Stuff Cafe",
+    slug: "puff-stuff-cafe",
+    cuisines: ["Pizza", "BBQ", "Karahi", "Burgers"],
+    description:
+      "Pizza, BBQ tikka and kabab, chicken karahi and handi, biryani, burgers and rolls — open 4 PM to 12 AM.",
+    dishKeywords: ["Pizza", "Chicken Karahi", "BBQ", "Biryani", "Zinger Burger"],
+    imageUrl: "/images/puff-stuff-cafe-hero.webp",
+  },
 ];
 
 /** Professional hero image for a listed restaurant, looked up by name (case-insensitive).
@@ -76,8 +85,9 @@ const DirectoryView: React.FC<DirectoryViewProps> = ({
         ) : (
           <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
             The best restaurants in Dadu, in one place. Order food online from
-            D Pizza Food — pizza, lava pizza, broast, BBQ, zinger burgers and
-            rolls delivered across Dadu city in 25–35 minutes. Delivery charge on every order: Rs 120 below Rs 300, Rs 70 at Rs 300 or more — no free delivery. Dadu mein khana order karein — pay by Cash on
+            D Pizza Food and Puff &amp; Stuff Cafe — pizza, lava pizza, broast,
+            BBQ, chicken karahi, biryani, zinger burgers and rolls delivered
+            across Dadu city in 25–35 minutes. Delivery charge on every order: Rs 120 below Rs 300, Rs 70 at Rs 300 or more — no free delivery. Dadu mein khana order karein — pay by Cash on
             Delivery or Easypaisa, and track your order live until it arrives.
             Food delivery Dadu families trust, served from 4:00 PM to 12:00 AM
             every day in Dadu city.

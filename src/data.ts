@@ -12,6 +12,11 @@ export const DEFAULT_FOOD_CATEGORIES: FoodCategory[] = [
   { id: "cat_paratha", name: "Paratha", emoji: "🫓", subtitle: "Hot Parathas", color: "from-amber-600 to-orange-700", isAvailable: true, position: 8 },
   { id: "cat_sandwich", name: "Sandwich", emoji: "🥪", subtitle: "Grilled Sandwiches", color: "from-yellow-500 to-orange-500", isAvailable: true, position: 9 },
   { id: "cat_specials", name: "Specials", emoji: "⭐", subtitle: "Dadu Premium", color: "#D70F64", isAvailable: true, position: 10 },
+  { id: "cat_bbq", name: "BBQ", emoji: "🍢", subtitle: "Tikka & Kabab", color: "from-red-500 to-orange-600", isAvailable: true, position: 11 },
+  { id: "cat_karahi_handi", name: "Karahi & Handi", emoji: "🥘", subtitle: "Desi Karahi", color: "from-orange-600 to-red-700", isAvailable: true, position: 12 },
+  { id: "cat_rice_biryani", name: "Rice & Biryani", emoji: "🍚", subtitle: "Biryani & Rice", color: "from-amber-500 to-yellow-600", isAvailable: true, position: 13 },
+  { id: "cat_tandoori", name: "Tandoori", emoji: "🫓", subtitle: "Naan & Roti", color: "from-yellow-600 to-amber-700", isAvailable: true, position: 14 },
+  { id: "cat_drinks", name: "Drinks", emoji: "🥤", subtitle: "Cold & Hot", color: "from-teal-500 to-emerald-600", isAvailable: true, position: 15 },
 ];
 
 export const CHECKOUT_DRINKS: Dish[] = [
@@ -63,6 +68,7 @@ export const CHECKOUT_DRINKS: Dish[] = [
 
 export function getDefaultRestaurantImage(restaurantName?: string): string {
   const lower = String(restaurantName || "").toLowerCase();
+  if (lower.includes("puff")) return "/images/puff-stuff-cafe-hero.webp";
   if (lower.includes("pizza")) return "/images/dishes/pizza.jpg";
   if (lower.includes("bilal") || lower.includes("hotel") || lower.includes("biryani")) {
     return "/images/dishes/biryani.jpg";

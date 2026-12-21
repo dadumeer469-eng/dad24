@@ -132,10 +132,19 @@ export function resolveRestaurantWhatsAppNumber(
 
   const normalizedRestPhone = formatWhatsAppPhone(rawPhone);
   // Personal/platform number must never receive orders.
-  if (!normalizedRestPhone || normalizedRestPhone === "923277004471") {
+  if (normalizedRestPhone === "923277004471") {
     return "";
   }
-  return normalizedRestPhone;
+  if (normalizedRestPhone) {
+    return normalizedRestPhone;
+  }
+  // Code-level default for restaurants whose number is printed on their
+  // menu (21 Dec 2026: Puff & Stuff Cafe, 0314-2853133). Admin settings,
+  // when set, still win above. No other restaurant gets a fallback.
+  if (restaurantName.trim().toLowerCase() === "puff & stuff cafe") {
+    return "923142853133";
+  }
+  return "";
 }
 
 function resolveGoogleMapsLocationUrl(order: any): string {

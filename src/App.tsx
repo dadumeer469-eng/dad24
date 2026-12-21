@@ -354,6 +354,8 @@ const RESTAURANT_DEFAULT_HOURS: Record<string, { open: string; close: string }> 
   // dish ever surfaces from a Firestore fallback it must still be blocked
   // out of hours.
   "D Pizza Food": { open: "16:00", close: "02:00" },
+  // 21 Dec 2026: Puff & Stuff Cafe, 4pm–12am Pakistan time.
+  "Puff & Stuff Cafe": { open: "16:00", close: "00:00" },
 };
 const DEFAULT_FOOD_HOURS = { open: "09:00", close: "23:00" };
 
@@ -8177,6 +8179,9 @@ export default function App() {
           </a>
           <a href="/shop/d-pizza-food" onClick={(e) => { e.preventDefault(); handleRestaurantClick("D Pizza Food"); }} className="hover:text-[#D70F64] dark:hover:text-[#FF4D94] cursor-pointer min-h-[24px] inline-flex items-center">
             D Pizza Food
+          </a>
+          <a href="/shop/puff-stuff-cafe" onClick={(e) => { e.preventDefault(); handleRestaurantClick("Puff & Stuff Cafe"); }} className="hover:text-[#D70F64] dark:hover:text-[#FF4D94] cursor-pointer min-h-[24px] inline-flex items-center">
+            Puff &amp; Stuff Cafe
           </a>
         </div>
         <div className="pt-4 border-t border-[#E6E6EE] dark:border-[#272733] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
