@@ -25,7 +25,7 @@ interface FoodpandaRestaurantPageProps {
   bgImageUrl?: string;
   onBack: () => void;
   onOpenShop: (shopName: string) => void;
-  onAddToCart: (dish: Dish, quantity?: number) => void;
+  onAddToCart: (dish: Dish, quantity?: number, options?: { size?: string }) => void;
   cartItems: OrderItem[];
   cartCountTotal: number;
   cartPriceTotal: number;
@@ -55,6 +55,11 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   distanceDisplay,
 }) => {
   const [searchQuery, setSearchQuery] = useState("");
+  // Size option sheet: karahi/handi/pizza jaise items par Add dabane se
+  // pehle Half (½ kg) / Full (1 kg) type options price ke saath show hon,
+  // customer jo chune wahi price cart me jaye (owner instruction 21 Dec).
+  const [sizeDish, setSizeDish] = useState<Dish | null>(null);
+  const [selectedSize, setSelectedSize] = useState<string>("");
   const [activeCategory, setActiveCategory] = useState<string>(initialCategory || "All");
 
   const restaurantDishes = useMemo(() => {
@@ -251,20 +256,37 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
 
                     <div className="mt-3 flex items-center justify-between gap-2">
                       <div className="flex items-baseline gap-1.5">
-                        <span className="text-sm font-black text-slate-900">
-                          Rs. {displayPrice}
-                        </span>
-                        {dish.discountPrice && dish.discountPrice < dish.price && (
-                          <span className="text-[11px] font-bold text-slate-400 line-through">
-                            Rs. {dish.price}
+                        {dish.sizes && dish.sizes.length > 1 ? (
+                          <span className="text-[11px] font-black text-slate-900 leading-tight">
+                            {dish.sizes
+                              .map((sz) => `${sz.name} Rs. ${sz.price}`)
+                              .join("  ·  ")}
                           </span>
+                        ) : (
+                          <>
+                            <span className="text-sm font-black text-slate-900">
+                              Rs. {displayPrice}
+                            </span>
+                            {dish.discountPrice && dish.discountPrice < dish.price && (
+                              <span className="text-[11px] font-bold text-slate-400 line-through">
+                                Rs. {dish.price}
+                              </span>
+                            )}
+                          </>
                         )}
                       </div>
 
                       <button
                         type="button"
                         disabled={unavailable}
-                        onClick={() => onAddToCart(dish, 1)}
+                        onClick={() => {
+                          if (dish.sizes && dish.sizes.length > 1) {
+                            setSizeDish(dish);
+                            setSelectedSize(dish.sizes[0].name);
+                          } else {
+                            onAddToCart(dish, 1);
+                          }
+                        }}
                         className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
                           unavailable
                             ? "bg-slate-100 text-slate-400 cursor-not-allowed"
@@ -290,6 +312,53 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
           </div>
         )}
       </div>
+
+      {/* Size option sheet (Half ½ kg / Full 1 kg wagera, price ke saath) */}
+      {sizeDish && sizeDish.sizes && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50" onClick={() => setSizeDish(null)}>
+          <div
+            className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 pb-7 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-black text-slate-900">{sizeDish.name}</h3>
+            <p className="text-xs text-slate-500 mt-0.5">Size chunein — har size ka price saath likha hai</p>
+            <div className="mt-4 space-y-2">
+              {sizeDish.sizes.map((sz) => (
+                <button
+                  key={sz.name}
+                  type="button"
+                  onClick={() => setSelectedSize(sz.name)}
+                  className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl border-2 text-sm font-black transition-all ${
+                    selectedSize === sz.name
+                      ? "border-[#D70F64] bg-pink-50 text-slate-900"
+                      : "border-slate-200 text-slate-700"
+                  }`}
+                >
+                  <span>{sz.name}</span>
+                  <span>Rs. {sz.price}</span>
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onAddToCart(sizeDish, 1, { size: selectedSize });
+                setSizeDish(null);
+              }}
+              className="mt-4 w-full py-3.5 rounded-2xl bg-[#D70F64] hover:bg-[#b80c55] text-white font-black text-sm active:scale-[0.98] transition-all"
+            >
+              Cart me dalo — Rs. {sizeDish.sizes.find((sz) => sz.name === selectedSize)?.price}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSizeDish(null)}
+              className="mt-2 w-full py-2.5 rounded-2xl text-slate-500 font-bold text-sm"
+            >
+              Band karo
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Floating Cart Bar */}
       {cartCountTotal > 0 && (
