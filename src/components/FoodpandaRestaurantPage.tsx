@@ -293,7 +293,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
 
       {/* Floating Cart Bar */}
       {cartCountTotal > 0 && (
-        <div className="fixed bottom-4 left-4 right-4 z-40 max-w-lg mx-auto">
+        <div className="fixed bottom-[84px] lg:bottom-4 left-4 right-4 z-40 max-w-lg mx-auto">
           <button
             type="button"
             onClick={onViewCart}
