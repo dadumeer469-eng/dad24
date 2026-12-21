@@ -10,17 +10,23 @@ installAlertToastBridge();
 
 // Register PWA service worker with auto-update checks
 try {
-  registerSW({
+  const updateSW = registerSW({
     immediate: true,
+    // Naya deploy aate hi page khud fresh ho jaye — purana cached version
+    // (purane checkout sections waghera) user ko na dikhe.
+    onNeedRefresh() {
+      updateSW(true).catch(() => window.location.reload());
+    },
     onRegisteredSW(_swUrl, registration) {
       if (!registration) return;
       const checkUpdate = () => {
         registration.update().catch(() => {});
       };
+      checkUpdate();
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) checkUpdate();
       });
-      window.setInterval(checkUpdate, 5 * 60 * 1000);
+      window.setInterval(checkUpdate, 60 * 1000);
     },
   });
 } catch {
