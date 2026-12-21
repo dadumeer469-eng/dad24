@@ -3756,6 +3756,99 @@ export default function AdminPanel({
     };
   }, [orders, ridersSubset]);
 
+
+  // Aaj ki Report (owner instruction 21 Dec 2026): admin ko ek nazar me pata
+  // chale aaj naye user aaye ya nahi, order hua ya nahi. "Aaj" Pakistan time
+  // (Asia/Karachi) ke hisab se gina jata hai. createdAt har signup path par
+  // set hota hai (Google: Date, phone PIN: Date, custom OTP: ms number) —
+  // teeno formats aur Firestore Timestamp yahan parse hote hain.
+  const aajReport = useMemo(() => {
+    const parseMs = (v: any): number => {
+      if (!v) return 0;
+      if (typeof v === "number") return v < 1e12 ? v * 1000 : v;
+      if (typeof v === "string") {
+        const t = Date.parse(v);
+        return Number.isNaN(t) ? 0 : t;
+      }
+      if (typeof v?.toDate === "function") return v.toDate().getTime();
+      if (typeof v?.seconds === "number") return v.seconds * 1000;
+      if (v instanceof Date) return v.getTime();
+      return 0;
+    };
+    const pktDay = (ms: number) =>
+      new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Karachi",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date(ms));
+    const todayKey = pktDay(Date.now());
+    const isToday = (ms: number) => ms > 0 && pktDay(ms) === todayKey;
+    const fmtTime = (ms: number) =>
+      ms > 0
+        ? new Intl.DateTimeFormat("en-PK", {
+            timeZone: "Asia/Karachi",
+            day: "2-digit",
+            month: "short",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: true,
+          }).format(new Date(ms))
+        : "—";
+
+    const customers = allUsersList.filter(
+      (u: any) => !u.role || u.role === "buyer" || u.role === "customer",
+    );
+    const usersWithTime = customers
+      .map((u: any) => ({ user: u, ms: parseMs(u.createdAt) }))
+      .filter((x) => x.ms > 0)
+      .sort((a, b) => b.ms - a.ms);
+    const todayUsers = usersWithTime.filter((x) => isToday(x.ms));
+
+    const ordersWithTime = orders
+      .map((o: any) => ({ order: o, ms: parseMs(o.createdAt) }))
+      .sort((a, b) => b.ms - a.ms);
+    const todayOrdersList = ordersWithTime.filter(
+      (x) => isToday(x.ms) && x.order.status !== "cancelled",
+    );
+    const pendingOrders = orders.filter(
+      (o: any) =>
+        o.status !== "delivered" &&
+        o.status !== "completed" &&
+        o.status !== "cancelled",
+    ).length;
+
+    return {
+      todayNewUsers: todayUsers.length,
+      totalUsers: allUsersList.length,
+      totalCustomers: customers.length,
+      todayOrders: todayOrdersList.length,
+      totalOrders: orders.length,
+      todaySales: Math.round(
+        todayOrdersList.reduce(
+          (sum, x) => sum + Number(x.order.grandTotal || 0),
+          0,
+        ),
+      ),
+      pendingOrders,
+      lastOrderTime: ordersWithTime[0] ? fmtTime(ordersWithTime[0].ms) : "—",
+      lastUserTime: usersWithTime[0] ? fmtTime(usersWithTime[0].ms) : "—",
+      recentUsers: usersWithTime.slice(0, 5).map((x) => ({
+        name: x.user.name || "Naam nahi",
+        phone: x.user.phone || x.user.email || "—",
+        time: fmtTime(x.ms),
+        today: isToday(x.ms),
+      })),
+      recentOrders: ordersWithTime.slice(0, 5).map((x) => ({
+        name: x.order.userName || x.order.name || "Customer",
+        total: Math.round(Number(x.order.grandTotal || 0)),
+        time: fmtTime(x.ms),
+        status: x.order.status || "—",
+        today: isToday(x.ms),
+      })),
+    };
+  }, [orders, allUsersList]);
+
   const navGroups: Array<{
     label: string;
     items: Array<{
@@ -4804,6 +4897,81 @@ export default function AdminPanel({
 
           {activeSubTab === "analytics" && (
             <div className="space-y-6 animate-fade-in">
+              {/* Aaj ki Report — naye user / order aaya ya nahi, ek nazar me */}
+              <div className="bg-[#13161F] border border-[#E21B70]/25 rounded-2xl p-4 sm:p-5 space-y-4">
+                <div>
+                  <h3 className="text-base font-black text-white tracking-tight">
+                    Aaj ki Report
+                  </h3>
+                  <p className="text-xs text-zinc-400 mt-0.5">
+                    Aaj (Pakistan time) site par naye user aaye ya nahi, order hua ya nahi — sab yahan dikhta hai.
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="bg-[#0B0D12] border border-white/[0.06] rounded-xl p-3.5">
+                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-violet-400 block">Aaj ke Naye Users</span>
+                    <span className="text-2xl font-black text-white tabular-nums mt-1 block">{aajReport.todayNewUsers}</span>
+                    <span className="text-[11px] font-semibold text-zinc-500 mt-1 block">Kul users: {aajReport.totalUsers}</span>
+                  </div>
+                  <div className="bg-[#0B0D12] border border-white/[0.06] rounded-xl p-3.5">
+                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-sky-400 block">Aaj ke Orders</span>
+                    <span className="text-2xl font-black text-white tabular-nums mt-1 block">{aajReport.todayOrders}</span>
+                    <span className="text-[11px] font-semibold text-zinc-500 mt-1 block">Kul orders: {aajReport.totalOrders}</span>
+                  </div>
+                  <div className="bg-[#0B0D12] border border-white/[0.06] rounded-xl p-3.5">
+                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-400 block">Aaj ki Sales</span>
+                    <span className="text-2xl font-black text-white tabular-nums mt-1 block">Rs. {aajReport.todaySales.toLocaleString()}</span>
+                    <span className="text-[11px] font-semibold text-zinc-500 mt-1 block">Pending orders: {aajReport.pendingOrders}</span>
+                  </div>
+                  <div className="bg-[#0B0D12] border border-white/[0.06] rounded-xl p-3.5">
+                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-amber-400 block">Aakhri Activity</span>
+                    <span className="text-[11px] font-semibold text-zinc-300 mt-1.5 block">Aakhri order: {aajReport.lastOrderTime}</span>
+                    <span className="text-[11px] font-semibold text-zinc-300 mt-0.5 block">Aakhri naya user: {aajReport.lastUserTime}</span>
+                  </div>
+                </div>
+                {aajReport.todayNewUsers === 0 && (
+                  <p className="text-xs font-bold text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2.5">
+                    Aaj abhi tak koi naya user nahi aaya.
+                  </p>
+                )}
+                {aajReport.todayOrders === 0 && (
+                  <p className="text-xs font-bold text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2.5">
+                    Aaj abhi tak koi order nahi aaya.
+                  </p>
+                )}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                  <div className="bg-[#0B0D12] border border-white/[0.06] rounded-xl p-3.5">
+                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-violet-400 block mb-2">Recent Naye Users</span>
+                    {aajReport.recentUsers.length === 0 ? (
+                      <p className="text-xs text-zinc-500 font-semibold">Abhi tak koi user register nahi hua.</p>
+                    ) : (
+                      <ul className="space-y-1.5">
+                        {aajReport.recentUsers.map((u, i) => (
+                          <li key={i} className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-bold text-zinc-200 truncate">{u.name} <span className="text-zinc-500 font-semibold">{u.phone}</span></span>
+                            <span className={`shrink-0 font-semibold ${u.today ? "text-emerald-400" : "text-zinc-500"}`}>{u.today ? "Aaj · " : ""}{u.time}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <div className="bg-[#0B0D12] border border-white/[0.06] rounded-xl p-3.5">
+                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-sky-400 block mb-2">Recent Orders</span>
+                    {aajReport.recentOrders.length === 0 ? (
+                      <p className="text-xs text-zinc-500 font-semibold">Abhi tak koi order nahi aaya.</p>
+                    ) : (
+                      <ul className="space-y-1.5">
+                        {aajReport.recentOrders.map((o, i) => (
+                          <li key={i} className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-bold text-zinc-200 truncate">{o.name} <span className="text-zinc-500 font-semibold">Rs. {o.total.toLocaleString()} · {o.status}</span></span>
+                            <span className={`shrink-0 font-semibold ${o.today ? "text-emerald-400" : "text-zinc-500"}`}>{o.today ? "Aaj · " : ""}{o.time}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              </div>
               {/* Executive Command & Today's Live Snapshot Bar */}
               <div className="bg-[#13161F] border border-white/[0.08] rounded-2xl p-4 sm:p-5 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

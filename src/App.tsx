@@ -354,8 +354,8 @@ const RESTAURANT_DEFAULT_HOURS: Record<string, { open: string; close: string }> 
   // dish ever surfaces from a Firestore fallback it must still be blocked
   // out of hours.
   "D Pizza Food": { open: "16:00", close: "02:00" },
-  // 21 Dec 2026: Puff & Stuff Cafe, 4pm–12am Pakistan time.
-  "Puff & Stuff Cafe": { open: "16:00", close: "00:00" },
+  // 21 Dec 2026: Puff & Stuff Cafe, 4pm–1am Pakistan time (owner: raat 1 baje tak).
+  "Puff & Stuff Cafe": { open: "16:00", close: "01:00" },
 };
 const DEFAULT_FOOD_HOURS = { open: "09:00", close: "23:00" };
 
@@ -736,6 +736,12 @@ export default function App() {
 
   // Modal Openings
   const [isAuthOpen, setIsAuthOpen] = useState(false);
+  // Admin login seedha staff mode me khule (/admin route / footer link).
+  const [authInitialStaffMode, setAuthInitialStaffMode] = useState(false);
+  const openStaffLogin = () => {
+    setAuthInitialStaffMode(true);
+    setIsAuthOpen(true);
+  };
   const [isVerificationModalOpen, setIsVerificationModalOpen] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
   // Carroto deal popup — once per visit (sessionStorage `dadu_deal_seen`).
@@ -1682,6 +1688,9 @@ export default function App() {
     let unsubscribe = () => {};
     
     const initializeUser = async () => {
+      const isAdminRoute =
+        typeof window !== "undefined" &&
+        window.location.pathname.replace(/^\/+|\/+$/g, "") === "admin";
       const savedPhone = localStorage.getItem("dadu_user_phone");
       if (savedPhone) {
         let userData: any = null;
@@ -1712,7 +1721,15 @@ export default function App() {
           const finalProfile = { uid: userUid, ...userData } as UserProfile;
           setCurrentUser(finalProfile);
           setCachedData("dadu_cached_user", finalProfile);
-          if (finalProfile.role !== "admin" && finalProfile.role !== "staff") {
+          if (finalProfile.role === "admin" || finalProfile.role === "staff") {
+            if (isAdminRoute) setIsAdminConsoleOpen(true);
+          } else if (isAdminRoute) {
+            // /admin par buyer (jaise "meer") login hai — pehle console band
+            // ho kar home dikhta tha aur admin khulta hi nahi tha. Ab staff
+            // login khud khul jata hai; admin login hote hi panel khulega.
+            setIsAdminConsoleOpen(true);
+            openStaffLogin();
+          } else {
             setIsAdminConsoleOpen(false);
           }
         } else {
@@ -1734,7 +1751,12 @@ export default function App() {
                 };
           setCurrentUser(fallback);
           setCachedData("dadu_cached_user", fallback);
-          if (fallback.role !== "admin" && fallback.role !== "staff") {
+          if (fallback.role === "admin" || fallback.role === "staff") {
+            if (isAdminRoute) setIsAdminConsoleOpen(true);
+          } else if (isAdminRoute) {
+            setIsAdminConsoleOpen(true);
+            openStaffLogin();
+          } else {
             setIsAdminConsoleOpen(false);
           }
         }
@@ -1757,7 +1779,7 @@ export default function App() {
                 const liveProfile = { uid: userUid, ...docSnap.data() } as UserProfile;
                 setCurrentUser(liveProfile);
                 setCachedData("dadu_cached_user", liveProfile);
-                if (liveProfile.role !== "admin" && liveProfile.role !== "staff") {
+                if (liveProfile.role !== "admin" && liveProfile.role !== "staff" && !isAdminRoute) {
                   setIsAdminConsoleOpen(false);
                 }
               }
@@ -1770,7 +1792,12 @@ export default function App() {
       } else {
         setCurrentUser(null);
         localStorage.removeItem("dadu_cached_user");
-        setIsAdminConsoleOpen(false);
+        if (isAdminRoute) {
+          setIsAdminConsoleOpen(true);
+          openStaffLogin();
+        } else {
+          setIsAdminConsoleOpen(false);
+        }
       }
     };
     
@@ -5530,6 +5557,9 @@ export default function App() {
         onOpenAdmin={() => {
           if (currentUser?.role === "admin" || currentUser?.role === "staff") {
             setIsAdminConsoleOpen(true);
+          } else {
+            setIsAdminConsoleOpen(true);
+            openStaffLogin();
           }
         }}
         onLogout={handleLogout}
@@ -5671,7 +5701,11 @@ export default function App() {
 
       {isAuthOpen && (<AuthModal
         isOpen={isAuthOpen}
-        onClose={() => setIsAuthOpen(false)}
+        initialStaffMode={authInitialStaffMode}
+        onClose={() => {
+          setIsAuthOpen(false);
+          setAuthInitialStaffMode(false);
+        }}
         onAuthSuccess={async (phone, isStaffMode, password, verifiedFirebaseUid, customOtpVerified) => {
           const sanitizePhone = (phoneStr: string) => {
             let cleaned = phoneStr.replace(/\D/g, "");
@@ -5798,6 +5832,7 @@ export default function App() {
               setIsAdminConsoleOpen(true);
             }
             setIsAuthOpen(false);
+            setAuthInitialStaffMode(false);
             return;
           }
 
@@ -6686,7 +6721,7 @@ export default function App() {
             <div className="flex flex-col gap-3.5 w-full">
               <button
                 type="button"
-                onClick={() => setIsAuthOpen(true)}
+                onClick={openStaffLogin}
                 className="w-full bg-zinc-100 dark:bg-zinc-850 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-black py-3.5 px-4 rounded-2xl transition-[color,background-color,border-color,transform,opacity] duration-180 active:scale-[0.97] active:brightness-110 flex items-center justify-center gap-2 cursor-pointer text-xs uppercase tracking-wider border border-zinc-200/60 dark:border-zinc-750"
               >
                 Admin / Staff Login
@@ -8248,6 +8283,12 @@ export default function App() {
               <li>
                 <a href="/become-a-rider" onClick={(e) => { e.preventDefault(); navigateToInfoPage("become-a-rider"); }} className="flex min-h-[44px] items-center justify-between gap-2 py-2 hover:text-[#D70F64] dark:hover:text-[#FF4D94] active:scale-[0.98] transition-[color,transform] cursor-pointer">
                   Become a Delivery Rider
+                  <ChevronRight className="w-4 h-4 shrink-0 opacity-50" />
+                </a>
+              </li>
+              <li>
+                <a href="/admin" onClick={(e) => { e.preventDefault(); if (currentUser?.role === "admin" || currentUser?.role === "staff") { setIsAdminConsoleOpen(true); } else { setIsAdminConsoleOpen(true); openStaffLogin(); } }} className="flex min-h-[44px] items-center justify-between gap-2 py-2 hover:text-[#D70F64] dark:hover:text-[#FF4D94] active:scale-[0.98] transition-[color,transform] cursor-pointer">
+                  Admin Login
                   <ChevronRight className="w-4 h-4 shrink-0 opacity-50" />
                 </a>
               </li>

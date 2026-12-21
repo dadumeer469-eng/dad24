@@ -30,7 +30,7 @@ export const DIRECTORY_RESTAURANTS: DirectoryRestaurant[] = [
     slug: "puff-stuff-cafe",
     cuisines: ["Pizza", "BBQ", "Karahi", "Burgers"],
     description:
-      "Pizza, BBQ tikka and kabab, chicken karahi and handi, biryani, burgers and rolls — open 4 PM to 12 AM.",
+      "Pizza, BBQ tikka and kabab, chicken karahi and handi, biryani, burgers and rolls — open 4 PM to 1 AM.",
     dishKeywords: ["Pizza", "Chicken Karahi", "BBQ", "Biryani", "Zinger Burger"],
     imageUrl: "/images/puff-stuff-cafe-hero.webp",
   },

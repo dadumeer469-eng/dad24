@@ -51,6 +51,8 @@ interface AuthModalProps {
     customOtpVerified?: boolean
   ) => Promise<void> | void;
   onGoogleAuthSuccess?: (googleUser: GoogleAuthPayload) => Promise<void> | void;
+  // /admin route ya footer Admin Login se khule to seedha staff mode me khule.
+  initialStaffMode?: boolean;
 }
 
 declare global {
@@ -71,6 +73,7 @@ export default function AuthModal({
   onClose,
   onAuthSuccess,
   onGoogleAuthSuccess,
+  initialStaffMode = false,
 }: AuthModalProps) {
   const [step, setStep] = useState<PhoneAuthStep>("phone");
   const [phoneNumber, setPhoneNumber] = useState("");
@@ -82,7 +85,7 @@ export default function AuthModal({
   const [isLegacyMigration, setIsLegacyMigration] = useState(false);
 
   // Staff mode
-  const [isStaffMode, setIsStaffMode] = useState(false);
+  const [isStaffMode, setIsStaffMode] = useState(initialStaffMode);
   const [password, setPassword] = useState("");
 
   // Shared UI state
@@ -100,6 +103,9 @@ export default function AuthModal({
   useFocusTrap(dialogRef, isOpen, onClose);
 
   useEffect(() => {
+    if (isOpen) {
+      setIsStaffMode(initialStaffMode);
+    }
     if (!isOpen) {
       googleInFlightRef.current = false;
       setStep("phone");
@@ -114,7 +120,7 @@ export default function AuthModal({
       setGoogleLoading(false);
       setShowAltGoogleOption(false);
     }
-  }, [isOpen]);
+  }, [isOpen, initialStaffMode]);
 
   // Ensure Google Identity Services script is ready for seamless ID-token fallback
   useEffect(() => {
