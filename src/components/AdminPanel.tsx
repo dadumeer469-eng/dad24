@@ -562,6 +562,7 @@ export default function AdminPanel({
   const [showRestSettledHistory, setShowRestSettledHistory] = useState<boolean>(false);
 
   const [allUsersList, setAllUsersList] = useState<UserProfile[]>([]);
+  const [devicesList, setDevicesList] = useState<any[]>([]);
   const [vouchersList, setVouchersList] = useState<Voucher[]>([]);
   const [inspectingVoucherUser, setInspectingVoucherUser] = useState<UserProfile | null>(null);
   const [userSearchTerm, setUserSearchTerm] = useState("");
@@ -573,6 +574,21 @@ export default function AdminPanel({
   const [userFilterTab, setUserFilterTab] = useState<"new" | "active" | "blocked">("new");
   const [receiptModalOrder, setReceiptModalOrder] = useState<Order | null>(null);
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
+
+  // Visitor tracking: devices collection (site par aane wale, bina login
+  // bhi). Sirf recent 300 devices, lastVisitAt ke hisab se.
+  useEffect(() => {
+    const unsub = onSnapshot(
+      query(collection(db, "devices"), orderBy("lastVisitAt", "desc"), limit(300)),
+      (snap) => {
+        setDevicesList(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+      },
+      (err) => {
+        console.warn("Error subscribing to devices:", err);
+      }
+    );
+    return () => unsub();
+  }, []);
 
   // Realtime subscription to vouchers (bounded to prevent unbounded reads)
   useEffect(() => {
@@ -3805,6 +3821,34 @@ export default function AdminPanel({
       .sort((a, b) => b.ms - a.ms);
     const todayUsers = usersWithTime.filter((x) => isToday(x.ms));
 
+    // Login tracking (owner instruction 21 Dec 2026): jo customer login kare
+    // pata chale. Har user doc par lastLoginAt/lastLoginDevice hai, is liye
+    // ek user bar bar login kare to bhi ek hi dafa gina jata hai (unique).
+    // Staff/admin/rider customers me shamil nahi (customers filter upar hai).
+    const loginsWithTime = customers
+      .map((u: any) => ({ user: u, ms: parseMs(u.lastLoginAt) }))
+      .filter((x) => x.ms > 0)
+      .sort((a, b) => b.ms - a.ms);
+    const todayLogins = loginsWithTime.filter((x) => isToday(x.ms));
+
+    // Visitors (bina login bhi): ek device = ek visitor, din me kitni dafa
+    // bhi aaye aaj ek hi gina jayega (lastVisitAt aaj ka ho to).
+    const visitsWithTime = devicesList
+      .map((d: any) => ({ device: d, ms: parseMs(d.lastVisitAt) }))
+      .filter((x) => x.ms > 0)
+      .sort((a, b) => b.ms - a.ms);
+    const todayVisits = visitsWithTime.filter((x) => isToday(x.ms));
+    // Aaj ke visitors me se login wale: device par user link ho aur us user
+    // ka lastLoginAt bhi aaj ka ho.
+    const todayLoginUids = new Set(
+      todayLogins.map((x) => String((x.user as any).uid || "")),
+    );
+    const todayVisitorsLoggedIn = todayVisits.filter(
+      (x) =>
+        x.device.lastUserUid &&
+        todayLoginUids.has(String(x.device.lastUserUid)),
+    ).length;
+
     const ordersWithTime = orders
       .map((o: any) => ({ order: o, ms: parseMs(o.createdAt) }))
       .sort((a, b) => b.ms - a.ms);
@@ -3833,9 +3877,44 @@ export default function AdminPanel({
       pendingOrders,
       lastOrderTime: ordersWithTime[0] ? fmtTime(ordersWithTime[0].ms) : "—",
       lastUserTime: usersWithTime[0] ? fmtTime(usersWithTime[0].ms) : "—",
+      todayVisitors: todayVisits.length,
+      todayVisitorsLoggedIn,
+      todayVisitorsGuest: todayVisits.length - todayVisitorsLoggedIn,
+      recentVisitors: visitsWithTime.slice(0, 8).map((x) => ({
+        device:
+          typeof x.device.deviceName === "string" && x.device.deviceName
+            ? x.device.deviceName
+            : "Unknown Device",
+        user: x.device.lastUserName
+          ? `${x.device.lastUserName}${x.device.lastUserPhone ? ` ${x.device.lastUserPhone}` : ""}`
+          : "",
+        loggedInToday: Boolean(
+          x.device.lastUserUid &&
+            todayLoginUids.has(String(x.device.lastUserUid)),
+        ),
+        time: fmtTime(x.ms),
+        today: isToday(x.ms),
+      })),
+      todayLogins: todayLogins.length,
+      totalLoggedInUsers: loginsWithTime.length,
+      lastLoginTime: loginsWithTime[0] ? fmtTime(loginsWithTime[0].ms) : "—",
+      recentLogins: loginsWithTime.slice(0, 8).map((x) => ({
+        name: x.user.name || "Naam nahi",
+        phone: x.user.phone || x.user.email || "—",
+        device:
+          typeof x.user.lastLoginDevice === "string" && x.user.lastLoginDevice
+            ? x.user.lastLoginDevice
+            : "—",
+        time: fmtTime(x.ms),
+        today: isToday(x.ms),
+      })),
       recentUsers: usersWithTime.slice(0, 5).map((x) => ({
         name: x.user.name || "Naam nahi",
         phone: x.user.phone || x.user.email || "—",
+        device:
+          typeof x.user.lastLoginDevice === "string" && x.user.lastLoginDevice
+            ? x.user.lastLoginDevice
+            : "",
         time: fmtTime(x.ms),
         today: isToday(x.ms),
       })),
@@ -3847,7 +3926,7 @@ export default function AdminPanel({
         today: isToday(x.ms),
       })),
     };
-  }, [orders, allUsersList]);
+  }, [orders, allUsersList, devicesList]);
 
   const navGroups: Array<{
     label: string;
@@ -4907,7 +4986,7 @@ export default function AdminPanel({
                     Aaj (Pakistan time) site par naye user aaye ya nahi, order hua ya nahi — sab yahan dikhta hai.
                   </p>
                 </div>
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
                   <div className="bg-[#0B0D12] border border-white/[0.06] rounded-xl p-3.5">
                     <span className="text-[10.5px] font-bold uppercase tracking-wider text-violet-400 block">Aaj ke Naye Users</span>
                     <span className="text-2xl font-black text-white tabular-nums mt-1 block">{aajReport.todayNewUsers}</span>
@@ -4924,14 +5003,35 @@ export default function AdminPanel({
                     <span className="text-[11px] font-semibold text-zinc-500 mt-1 block">Pending orders: {aajReport.pendingOrders}</span>
                   </div>
                   <div className="bg-[#0B0D12] border border-white/[0.06] rounded-xl p-3.5">
+                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-teal-400 block">Aaj Site Par Aane Wale (Visitors)</span>
+                    <span className="text-2xl font-black text-white tabular-nums mt-1 block">{aajReport.todayVisitors}</span>
+                    <span className="text-[11px] font-semibold text-zinc-500 mt-1 block">Login kiya: {aajReport.todayVisitorsLoggedIn} · Bina login: {aajReport.todayVisitorsGuest}</span>
+                  </div>
+                  <div className="bg-[#0B0D12] border border-white/[0.06] rounded-xl p-3.5">
+                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-pink-400 block">Aaj Login Karne Wale Users</span>
+                    <span className="text-2xl font-black text-white tabular-nums mt-1 block">{aajReport.todayLogins}</span>
+                    <span className="text-[11px] font-semibold text-zinc-500 mt-1 block">Kul login karne wale users: {aajReport.totalLoggedInUsers}</span>
+                  </div>
+                  <div className="bg-[#0B0D12] border border-white/[0.06] rounded-xl p-3.5">
                     <span className="text-[10.5px] font-bold uppercase tracking-wider text-amber-400 block">Aakhri Activity</span>
                     <span className="text-[11px] font-semibold text-zinc-300 mt-1.5 block">Aakhri order: {aajReport.lastOrderTime}</span>
                     <span className="text-[11px] font-semibold text-zinc-300 mt-0.5 block">Aakhri naya user: {aajReport.lastUserTime}</span>
+                    <span className="text-[11px] font-semibold text-zinc-300 mt-0.5 block">Aakhri login: {aajReport.lastLoginTime}</span>
                   </div>
                 </div>
                 {aajReport.todayNewUsers === 0 && (
                   <p className="text-xs font-bold text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2.5">
                     Aaj abhi tak koi naya user nahi aaya.
+                  </p>
+                )}
+                {aajReport.todayVisitors === 0 && (
+                  <p className="text-xs font-bold text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2.5">
+                    Aaj abhi tak site par koi visitor nahi aaya.
+                  </p>
+                )}
+                {aajReport.todayLogins === 0 && (
+                  <p className="text-xs font-bold text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2.5">
+                    Aaj abhi tak kisi user ne login nahi kiya.
                   </p>
                 )}
                 {aajReport.todayOrders === 0 && (
@@ -4948,7 +5048,7 @@ export default function AdminPanel({
                       <ul className="space-y-1.5">
                         {aajReport.recentUsers.map((u, i) => (
                           <li key={i} className="flex items-center justify-between gap-2 text-xs">
-                            <span className="font-bold text-zinc-200 truncate">{u.name} <span className="text-zinc-500 font-semibold">{u.phone}</span></span>
+                            <span className="font-bold text-zinc-200 truncate">{u.name} <span className="text-zinc-500 font-semibold">{u.phone}{u.device ? ` · ${u.device}` : ""}</span></span>
                             <span className={`shrink-0 font-semibold ${u.today ? "text-emerald-400" : "text-zinc-500"}`}>{u.today ? "Aaj · " : ""}{u.time}</span>
                           </li>
                         ))}
@@ -4965,6 +5065,36 @@ export default function AdminPanel({
                           <li key={i} className="flex items-center justify-between gap-2 text-xs">
                             <span className="font-bold text-zinc-200 truncate">{o.name} <span className="text-zinc-500 font-semibold">Rs. {o.total.toLocaleString()} · {o.status}</span></span>
                             <span className={`shrink-0 font-semibold ${o.today ? "text-emerald-400" : "text-zinc-500"}`}>{o.today ? "Aaj · " : ""}{o.time}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <div className="bg-[#0B0D12] border border-white/[0.06] rounded-xl p-3.5">
+                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-pink-400 block mb-2">Recent Logins</span>
+                    {aajReport.recentLogins.length === 0 ? (
+                      <p className="text-xs text-zinc-500 font-semibold">Abhi tak kisi user ne login nahi kiya.</p>
+                    ) : (
+                      <ul className="space-y-1.5">
+                        {aajReport.recentLogins.map((u, i) => (
+                          <li key={i} className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-bold text-zinc-200 truncate">{u.name} <span className="text-zinc-500 font-semibold">{u.phone} · {u.device}</span></span>
+                            <span className={`shrink-0 font-semibold ${u.today ? "text-emerald-400" : "text-zinc-500"}`}>{u.today ? "Aaj · " : ""}{u.time}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <div className="bg-[#0B0D12] border border-white/[0.06] rounded-xl p-3.5">
+                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-teal-400 block mb-2">Recent Visitors</span>
+                    {aajReport.recentVisitors.length === 0 ? (
+                      <p className="text-xs text-zinc-500 font-semibold">Abhi tak koi visitor record nahi hua.</p>
+                    ) : (
+                      <ul className="space-y-1.5">
+                        {aajReport.recentVisitors.map((v, i) => (
+                          <li key={i} className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-bold text-zinc-200 truncate">{v.device} <span className="text-zinc-500 font-semibold">{v.user ? `· ${v.user} · ` : "· "}{v.loggedInToday ? "Login kiya" : "Bina login"}</span></span>
+                            <span className={`shrink-0 font-semibold ${v.today ? "text-emerald-400" : "text-zinc-500"}`}>{v.today ? "Aaj · " : ""}{v.time}</span>
                           </li>
                         ))}
                       </ul>

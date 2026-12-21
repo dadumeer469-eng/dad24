@@ -1,5 +1,6 @@
 import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
 import { db } from "../firebase";
+import { getLoginDeviceName } from "./deviceName";
 
 export const PIN_LENGTH = 4;
 export const PIN_MAX_ATTEMPTS = 5;
@@ -268,6 +269,7 @@ export async function createPhonePinAccount(params: {
         status: existing.status === "locked" ? "locked" : "verified",
         verified: true,
         lastLoginAt: Date.now(),
+        lastLoginDevice: getLoginDeviceName(),
       });
 
       return { phone, name: resolvedName };
@@ -294,6 +296,7 @@ export async function createPhonePinAccount(params: {
       pinLockedUntil: 0,
       createdAt: Date.now(),
       lastLoginAt: Date.now(),
+      lastLoginDevice: getLoginDeviceName(),
     });
 
     return { phone, name: cleanName };
@@ -393,6 +396,7 @@ export async function verifyPhonePinLogin(
       pinFailedAttempts: 0,
       pinLockedUntil: 0,
       lastLoginAt: Date.now(),
+      lastLoginDevice: getLoginDeviceName(),
     }).catch(() => {});
 
     return {

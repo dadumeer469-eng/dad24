@@ -79,6 +79,7 @@ import {
 } from "firebase/firestore";
 import type { Timestamp } from "firebase/firestore";
 import { db } from "../firebase";
+import { getLoginDeviceName } from "./deviceName";
 
 // ── Constants (must stay in sync with watcher/otpEngine.mjs) ──────────────
 
@@ -701,6 +702,9 @@ export async function verifyOtpCode(
       phone,
       status: "verified",
       verified: true,
+      // Login tracking (admin report): har login par time + device.
+      lastLoginAt: Date.now(),
+      lastLoginDevice: getLoginDeviceName(),
     };
     // createdAt only on FIRST creation — a repeat login leaves the
     // original account date untouched.

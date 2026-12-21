@@ -226,6 +226,7 @@ import {
 import { motion, AnimatePresence } from "motion/react";
 
 import FoodpandaRestaurantPage from "./components/FoodpandaRestaurantPage";
+import { getLoginDeviceName } from "./utils/deviceName";
 
 export function getDeviceId(): string {
   let id = localStorage.getItem("dadu_device_id");
@@ -450,6 +451,55 @@ export default function App() {
   const [splashProgress, setSplashProgress] = useState(0);
   const initialUser = getCachedData<UserProfile | null>("dadu_cached_user", null);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => initialUser);
+
+  // Visitor tracking (owner instruction 21 Dec 2026): site par sirf aane
+  // wala (bina login) bhi admin panel me dikhe. Maujooda deviceId + devices
+  // collection reuse hoti hai (rules pehle se create/update allow, admin
+  // read — rules change nahi chahiye). Background me, delay ke saath, taake
+  // site slow na ho; fail ho to khamoshi se ignore. Ek session me ek write
+  // guest ke liye, aur login user maloom ho jaye to ek aur link write.
+  useEffect(() => {
+    const uidKey = currentUser?.uid || "guest";
+    const sessionKey = `dadu_visit_recorded_${uidKey}`;
+    try {
+      if (sessionStorage.getItem(sessionKey)) return;
+    } catch {
+      return;
+    }
+    const timer = setTimeout(() => {
+      try {
+        sessionStorage.setItem(sessionKey, "1");
+      } catch {
+        // ignore
+      }
+      const pktDate = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Karachi",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date());
+      void setDoc(
+        doc(db, "devices", deviceId),
+        {
+          deviceName: getLoginDeviceName(),
+          lastVisitAt: Date.now(),
+          lastVisitDatePKT: pktDate,
+          visitCount: increment(1),
+          ...(currentUser
+            ? {
+                lastUserUid: currentUser.uid,
+                lastUserName: currentUser.name || "",
+                lastUserPhone: currentUser.phone || currentUser.email || "",
+                lastUserRole: currentUser.role || "buyer",
+              }
+            : {}),
+        },
+        { merge: true },
+      ).catch(() => {});
+    }, 2500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.uid]);
   const [theme, setTheme] = useState<"light" | "dark">("light");
 
   // Load saved theme on mount (Defaults to normal light mode unless user turned on dark mode)
@@ -1089,6 +1139,9 @@ export default function App() {
                 email: googleEmail || existingData.email || "",
                 name: existingData.name || gUser.displayName || "Dadu Customer",
                 status: existingData.status === "locked" ? "locked" : "verified",
+                // Login tracking (admin report): har login par time + device.
+                lastLoginAt: Date.now(),
+                lastLoginDevice: getLoginDeviceName(),
               },
               { merge: true }
             );
@@ -1106,6 +1159,8 @@ export default function App() {
               totalOrders: 0,
               isBlacklisted: false,
               createdAt: new Date(),
+              lastLoginAt: Date.now(),
+              lastLoginDevice: getLoginDeviceName(),
             };
             if (globalCoords) {
               newProfile.savedLocation = {
@@ -5896,6 +5951,9 @@ export default function App() {
             }
 
             const patch: Record<string, any> = {
+              // Login tracking (admin report): har login par time + device.
+              lastLoginAt: Date.now(),
+              lastLoginDevice: getLoginDeviceName(),
               // Custom OTP: write NOTHING here — the doc the modal created
               // is already {status: "verified", verified: true}; a merge
               // does not touch it, no fake UID is stored, and no status is
@@ -5934,6 +5992,8 @@ export default function App() {
               status: "verified",
               verified: true,
               createdAt: Date.now(),
+              lastLoginAt: Date.now(),
+              lastLoginDevice: getLoginDeviceName(),
             }).catch(() => {});
           } else {
             const newProfile: any = {
@@ -5948,6 +6008,8 @@ export default function App() {
               totalOrders: 0,
               isBlacklisted: false,
               createdAt: new Date(),
+              lastLoginAt: Date.now(),
+              lastLoginDevice: getLoginDeviceName(),
             };
             if (globalCoords) {
               newProfile.savedLocation = {
