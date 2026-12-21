@@ -682,7 +682,7 @@ export default function AdminPanel({
     deliverySettings?.easypaisaNumber || "03277004471",
   );
   const [whatsappNumberInput, setWhatsappNumberInput] = useState(
-    deliverySettings?.whatsappNumber || "923277004471",
+    deliverySettings?.whatsappNumber || "",
   );
   const [tipOptionsInput, setTipOptionsInput] = useState(
     (deliverySettings?.tipOptions || [0, 50, 100, 200, 300]).join(","),
@@ -839,7 +839,7 @@ export default function AdminPanel({
       // Sync Store Controls
       setEasypaisaTitleInput(deliverySettings.easypaisaTitle || "Ghulam Murtaza");
       setEasypaisaNumberInput(deliverySettings.easypaisaNumber || "03277004471");
-      setWhatsappNumberInput(deliverySettings.whatsappNumber || "923277004471");
+      setWhatsappNumberInput(deliverySettings.whatsappNumber || "");
       setTipOptionsInput((deliverySettings.tipOptions || [0, 50, 100, 200, 300]).join(","));
       setPriorityFeeInput(deliverySettings.priorityFee ?? 30);
       setFreeDeliveryAboveInput(deliverySettings.freeDeliveryAboveAmount ?? 1000);
@@ -2416,7 +2416,7 @@ export default function AdminPanel({
       await saveDeliveryConfigFields({
         easypaisaTitle: easypaisaTitleInput.trim() || "Ghulam Murtaza",
         easypaisaNumber: easypaisaNumberInput.trim() || "03277004471",
-        whatsappNumber: whatsappNumberInput.trim().replace(/[^0-9]/g, "") || "923277004471",
+        whatsappNumber: whatsappNumberInput.trim().replace(/[^0-9]/g, ""),
         tipOptions: tipOptionsInput.split(",").map((v) => Number(v.trim())).filter((n) => !isNaN(n) && n >= 0),
         priorityFee: Number(priorityFeeInput) || 0,
         freeDeliveryAboveAmount: Number(freeDeliveryAboveInput) || 1000,
@@ -4223,7 +4223,7 @@ export default function AdminPanel({
                       </div>
                       <div>
                         <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">WhatsApp / Support Number (country code ke saath, + ke baghair)</span>
-                        <input type="text" value={whatsappNumberInput} onChange={(e) => setWhatsappNumberInput(e.target.value)} placeholder="923277004471" className="w-full p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] transition text-xs" />
+                        <input type="text" value={whatsappNumberInput} onChange={(e) => setWhatsappNumberInput(e.target.value)} placeholder="Restaurant WhatsApp number" className="w-full p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] transition text-xs" />
                       </div>
                       <div>
                         <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Rider Tip Options (comma se alag, Rs.)</span>
@@ -5412,7 +5412,7 @@ export default function AdminPanel({
                           type="text"
                           value={restPhone}
                           onChange={(e) => setRestPhone(e.target.value)}
-                          placeholder="e.g. 03277004471"
+                          placeholder="e.g. 03XXXXXXXXX"
                           className="w-full p-3 glass-input border border-white/10 rounded-xl text-xs text-white outline-none text-white focus:border-[#E21B70]/60 transition"
                         />
                       </div>
@@ -7861,7 +7861,7 @@ export default function AdminPanel({
                         type="text"
                         value={restPhone}
                         onChange={(e) => setRestPhone(e.target.value)}
-                        placeholder="e.g. 03277004471"
+                        placeholder="e.g. 03XXXXXXXXX"
                         className="w-full p-3 glass-input border border-white/10 border border-white/10 rounded-xl text-xs text-white focus:border-[#E21B70]/60 outline-none"
                       />
                     </div>
@@ -7995,7 +7995,7 @@ export default function AdminPanel({
                       required
                       value={riderPhoneInput}
                       onChange={(e) => setRiderPhoneInput(e.target.value)}
-                      placeholder="e.g. 03277004471 or ali_rider"
+                      placeholder="e.g. 03XXXXXXXXX or ali_rider"
                       className="w-full p-3 glass-input border border-white/10 border border-white/10 rounded-xl text-white outline-none text-white focus:border-[#E21B70] transition"
                     />
                   </div>
@@ -10070,7 +10070,7 @@ export default function AdminPanel({
                     <textarea
                       value={seoDescription}
                       onChange={(e) => setSeoDescription(e.target.value)}
-                      placeholder="Order fresh pizza, burgers, biryani, BBQ, chai, and groceries online in Dadu City with 25-40 min delivery. Helpline: 03277004471."
+                      placeholder="Order fresh pizza, burgers, biryani, BBQ, chai, and groceries online in Dadu City with 25-40 min delivery."
                       className="w-full p-3 glass-input border border-white/10 rounded-2xl text-xs sm:text-sm outline-none text-white focus:border-[#E21B70] transition resize-none h-24"
                     />
                   </div>

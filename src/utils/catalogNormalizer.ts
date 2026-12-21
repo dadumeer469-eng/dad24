@@ -1,4 +1,5 @@
 import { Dish, SystemSettings, Banner, Order } from "../types";
+import { DELIVERY_FEE_RS, DELIVERY_TIME_TEXT, isOrderingOpenPKT, ORDERING_HOURS_TEXT } from "../config/siteConfig";
 
 export interface ShopProfile {
   name: string;
@@ -666,11 +667,13 @@ export function getShopOpenStatus(
   const specific = systemSettings?.restaurantStatuses?.[shopName];
   const globalStatus = systemSettings?.restaurantStatus;
 
-  const openStr = specific?.openingTime || globalStatus?.openingTime || "12:00";
-  const closeStr = specific?.closingTime || globalStatus?.closingTime || "23:00";
+  // Zero-investment timing: site orders only 4 PM - 12 AM Pakistan time,
+  // regardless of older per-shop hours stored in admin/Firestore.
+  const openStr = "16:00";
+  const closeStr = "00:00";
   const openFormatted = formatTime12h(openStr) || "12:00 PM";
   const closeFormatted = formatTime12h(closeStr) || "11:00 PM";
-  const hoursText = `${openFormatted} – ${closeFormatted}`;
+  const hoursText = ORDERING_HOURS_TEXT;
 
   const isClosed = Boolean(isClosedOverride);
 
@@ -694,13 +697,7 @@ export function getShopOpenStatus(
   const openMin = toMinutes(openStr);
   const closeMin = toMinutes(closeStr);
   if (openMin !== null && closeMin !== null) {
-    const now = new Date();
-    const nowMin = now.getHours() * 60 + now.getMinutes();
-    const withinHours =
-      closeMin > openMin
-        ? nowMin >= openMin && nowMin < closeMin
-        : nowMin >= openMin || nowMin < closeMin; // overnight range
-    if (!withinHours) {
+    if (!isOrderingOpenPKT()) {
       return {
         isOpen: false,
         label: "Closed",
@@ -720,7 +717,7 @@ export function getShopOpenStatus(
 
 const SHOP_DESCRIPTIONS: Record<string, { oneLineDescription: string; servesCuisine: string[] }> = {
   "d pizza food": {
-    oneLineDescription: "Lava pizza, crispy broast, BBQ tikka and zinger burgers in Dadu. Open 4 PM to 2 AM.",
+    oneLineDescription: "Lava pizza, crispy broast, BBQ tikka and zinger burgers in Dadu. Open 4 PM to 12 AM.",
     servesCuisine: ["Pizza", "Broast", "BBQ", "Rolls"],
   },
 };
@@ -775,20 +772,15 @@ export function getShopProfile(
 
   // Parse configured delivery fee honestly
   const configuredBaseFee =
-    systemSettings?.deliveryFee && systemSettings.deliveryFee > 0 ? systemSettings.deliveryFee : 70;
+    DELIVERY_FEE_RS;
   let deliveryFee = configuredBaseFee;
-  if (specific?.deliveryCharge) {
-    const parsed = parseInt(String(specific.deliveryCharge).replace(/[^0-9]/g, ""), 10);
-    if (!Number.isNaN(parsed) && parsed > 0) {
-      deliveryFee = parsed;
-    }
-  }
+  // Per-shop deliveryCharge ignored: one fee everywhere (siteConfig).
 
   // Only show minOrder when explicitly configured (> 0)
   const configuredMin = Number(specific?.minOrder || 0);
   const minOrder = configuredMin > 0 ? configuredMin : null;
 
-  const deliveryTime = specific?.deliveryTime?.trim() || "20–35 min";
+  const deliveryTime = DELIVERY_TIME_TEXT;
 
   const openStatus = getShopOpenStatus(shopName, systemSettings, false);
 

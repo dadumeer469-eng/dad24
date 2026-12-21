@@ -19,6 +19,7 @@ import {
   ShoppingBag,
 } from "lucide-react";
 import { UserProfile, Order } from "../types";
+import { ORDER_TRACKING_ENABLED } from "../config/siteConfig";
 import { formatOrderId } from "../utils/catalogNormalizer";
 import { RollingPrice } from "./CartMotionEffects";
 import { springSmooth, springSnappy, usePrefersReducedMotion } from "../utils/motion";
@@ -237,7 +238,7 @@ export default function MobileAccountDrawer({
               </div>
 
               {/* Active Placed Orders Tracker */}
-              {activeOrders.length > 0 && (
+              {ORDER_TRACKING_ENABLED && activeOrders.length > 0 && (
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[10.5px] uppercase font-black tracking-widest text-zinc-500 dark:text-zinc-400">
@@ -315,7 +316,7 @@ export default function MobileAccountDrawer({
                                     : "text-amber-600 dark:text-amber-400"
                                 }`}
                               >
-                                {isDone ? "Delivered" : isCancelled ? "Cancelled" : "Active"}
+                                {ORDER_TRACKING_ENABLED ? (isDone ? "Delivered" : isCancelled ? "Cancelled" : "Active") : ""}
                               </span>
                             </div>
                             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate font-medium">

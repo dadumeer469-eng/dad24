@@ -11,11 +11,11 @@ export type InfoPageSlug =
 
 export const DADU_FOOD_BUSINESS = {
   name: "Dadu Food",
-  tagline: "Fast food, biryani, grocery & medicine delivery in Dadu City, Sindh — delivered hot in 20–35 minutes.",
-  phone: "03277004471",
-  phoneDisplay: "0327-7004471",
-  openingHoursDisplay: "Daily 10:00 AM – 2:00 AM",
-  whatsapp: "923277004471",
+  tagline: "Fast food, pizza, burgers, BBQ & grocery delivery in Dadu City, Sindh — delivered hot in 25–35 minutes.",
+  phone: "",
+  phoneDisplay: "",
+  openingHoursDisplay: "Daily 4:00 PM – 12:00 AM",
+  whatsapp: "",
   email: "support@dadufood.pk",
   address: "Station Road, Dadu, Sindh 76200, Pakistan",
   url: "https://www.dadufood.store",
@@ -48,14 +48,14 @@ function setMetaContent(selector: string, content: string) {
 export function syncPageSeo(input: SyncSeoInput): void {
   if (typeof document === "undefined") return;
 
-  let title = input.adminSeoOverride?.siteTitle || "Food Delivery in Dadu | Dadu Food — 20–35 Min";
+  let title = input.adminSeoOverride?.siteTitle || "Food Delivery in Dadu | Dadu Food — 25–35 Min";
   let description =
     input.adminSeoOverride?.siteDescription ||
-    "Food delivery in Dadu, Sindh — biryani, pizza, zinger burgers, karahi & groceries delivered in 20–35 min. Cash on Delivery & Easypaisa.";
+    "Food delivery in Dadu, Sindh — pizza, zinger burgers, BBQ, rolls & groceries delivered in 25–35 min. Cash on Delivery & Easypaisa.";
 
   if (input.pageType === "shop" && input.shopName) {
     title = `${input.shopName} Menu & Delivery in Dadu | Dadu Food`;
-    description = `Order online from ${input.shopName} in Dadu City via Dadu Food. Fresh delivery in 20–35 minutes.`;
+    description = `Order online from ${input.shopName} in Dadu City via Dadu Food. Fresh delivery in 25–35 minutes.`;
   } else if (input.pageType === "grocery") {
     title = "Grocery Delivery in Dadu | Dadu Food Mart";
     description = "Order atta, rice, cooking oil, tea, milk, snacks & household groceries online in Dadu City.";
@@ -64,17 +64,17 @@ export function syncPageSeo(input: SyncSeoInput): void {
     description = "Essential OTC medicines delivered to your doorstep in Dadu City for Rs. 30 delivery.";
   } else if (input.pageType === "restaurants") {
     title = "Restaurants in Dadu | Dadu Food";
-    description = "Browse local restaurants in Dadu City delivering pizza, burgers, biryani, BBQ & karahi.";
+    description = "Browse local restaurants in Dadu City delivering pizza, burgers, BBQ & rolls.";
   } else if (input.pageType === "hotels") {
     title = "Hotels & Desi Food in Dadu | Dadu Food";
-    description = "Order desi karahi, biryani, and BBQ from popular hotels in Dadu City.";
+    description = "Order desi BBQ and fast food from popular hotels in Dadu City.";
   } else if (input.pageType === "info" && input.infoSlug) {
     const labelMap: Record<InfoPageSlug, string> = {
       about: "About Dadu Food",
       terms: "Terms & Conditions | Dadu Food",
       "privacy-policy": "Privacy Policy | Dadu Food",
       "refund-policy": "Refund & Cancellation Policy | Dadu Food",
-      contact: "Contact Dadu Food | 03277004471",
+      contact: "Contact Dadu Food",
       "partner-with-us": "Partner With Dadu Food",
       "become-a-rider": "Become a Rider | Dadu Food",
     };

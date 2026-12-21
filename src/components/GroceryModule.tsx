@@ -2,7 +2,8 @@ import React, { useMemo, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { springSnappy } from "../utils/motion";
 import { GroceryCategory, GroceryProduct, GroceryOrderItem } from "../types";
-import { Check, Package, Plus, Minus, ChevronDown, ChevronRight } from "lucide-react";
+import { Check, Package, Plus, Minus, ChevronDown, ChevronRight, Lock } from "lucide-react";
+import { GROCERY_LOCKED, GROCERY_LOCK_TEXT } from "../config/siteConfig";
 import useLazyBatchLoad from "../hooks/useLazyBatchLoad";
 import GroceryProductDetailModal from "./GroceryProductDetailModal";
 import { GROCERY_CATEGORY_VISUALS } from "../data/ownerGroceryCatalog";
@@ -374,7 +375,14 @@ export default function GroceryModule({
               {p.unit}
             </span>
           )}
-          {isOutOfStock ? (
+          {GROCERY_LOCKED ? (
+            <span className="absolute inset-0 z-10 bg-black/35 flex flex-col items-center justify-center gap-1 text-white" aria-label="Locked">
+              <span className="w-11 h-11 rounded-full bg-black/55 flex items-center justify-center shadow-lg">
+                <Lock className="w-5 h-5" strokeWidth={2.5} />
+              </span>
+              <span className="text-[10px] font-black uppercase tracking-wider bg-black/55 px-2.5 py-1 rounded-full">Locked</span>
+            </span>
+          ) : isOutOfStock ? (
             <span className="absolute bottom-2 right-2 z-10 text-[10px] font-semibold text-[#717185] px-2.5 py-1.5 rounded-full bg-white/95 dark:bg-[#14141A]/95 shadow-md">
               Out of stock
             </span>
@@ -456,6 +464,19 @@ export default function GroceryModule({
   return (
     <div className="bg-transparent dark:bg-[#0B0B0F] text-[#14141A] dark:text-[#F5F5F8] min-h-screen py-3 sm:py-4 transition-colors duration-200 animate-slide-screen">
       <div className="max-w-7xl mx-auto space-y-4 sm:space-y-5">
+        {GROCERY_LOCKED && (
+          <div className="px-4">
+            <div className="flex items-center gap-3 rounded-3xl bg-zinc-900 dark:bg-zinc-800 text-white px-4 py-3.5 shadow-md" role="status">
+              <span className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center shrink-0">
+                <Lock className="w-5 h-5" strokeWidth={2.5} />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-black leading-tight">Grocery abhi Locked hai</p>
+                <p className="text-xs text-white/75 font-medium leading-snug">Items dekh sakte hain, lekin order filhal band hai — {GROCERY_LOCK_TEXT}.</p>
+              </div>
+            </div>
+          </div>
+        )}
         {/* Banner carousel (grocery) / single banner (pharmacy).
             Existing site images only — no dailymartdadu.com images.
             No-clip pattern: outer overflow-x-auto, inner flex w-max px-4. */}
@@ -822,6 +843,7 @@ export default function GroceryModule({
         initialQuantity={selectedProduct ? getProductQuantityInCart(selectedProduct.id) : 0}
         onClose={() => setSelectedProduct(null)}
         onAddToCart={onAddToCart}
+        locked={GROCERY_LOCKED}
         onUpdateCartQuantity={onUpdateCartQuantity}
       />
     </div>

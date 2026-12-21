@@ -61,6 +61,12 @@ const OrderSuccessAnimation: React.FC<OrderSuccessAnimationProps> = ({
                 Rs. {Math.round(total).toLocaleString()}
               </span>
             </div>
+            {(order.items || []).map((i, idx) => (
+              <div key={idx} className="flex items-center justify-between text-[11px] text-slate-600">
+                <span className="truncate pr-2 font-medium">{i.quantity}x {i.name}</span>
+                <span className="font-bold shrink-0">Rs. {Math.round(i.price * i.quantity)}</span>
+              </div>
+            ))}
             {(order.deliveryAddress || order.userAddress || order.address) && (
               <div className="flex items-start gap-1.5 text-[11px] text-slate-600 pt-1.5 border-t border-slate-200/70">
                 <MapPin className="w-3.5 h-3.5 text-[#D70F64] shrink-0 mt-0.5" />
@@ -91,7 +97,7 @@ const OrderSuccessAnimation: React.FC<OrderSuccessAnimationProps> = ({
               onClick={onTrackOrder}
               className="w-full py-3.5 px-4 rounded-2xl bg-[#D70F64] hover:bg-[#b80c55] text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-pink-500/25 active:scale-[0.98] transition-all"
             >
-              Track Live Order
+              Mera Order Dekho
               <ArrowRight className="w-4 h-4" />
             </button>
             <button

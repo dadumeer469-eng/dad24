@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { GroceryProduct } from "../types";
-import { Minus, Plus, X, Check, ShoppingCart } from "lucide-react";
+import { Minus, Plus, X, Check, ShoppingCart, Lock } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 
@@ -18,6 +18,7 @@ interface GroceryProductDetailModalProps {
   onClose: () => void;
   onAddToCart: (product: GroceryProduct, quantity: number) => void;
   onUpdateCartQuantity?: (productId: string, quantity: number) => void;
+  locked?: boolean;
 }
 
 // Build the gallery URLs from the main imageUrl: insert -2 / -3 before
@@ -39,6 +40,7 @@ export default function GroceryProductDetailModal({
   onClose,
   onAddToCart,
   onUpdateCartQuantity,
+  locked = false,
 }: GroceryProductDetailModalProps) {
   const [quantity, setQuantity] = useState(1);
   const [activePhoto, setActivePhoto] = useState(0);
@@ -74,7 +76,7 @@ export default function GroceryProductDetailModal({
   const inCart = initialQuantity > 0;
 
   const handleAdd = () => {
-    if (isOutOfStock) return;
+    if (locked || isOutOfStock) return;
     if (inCart && onUpdateCartQuantity) {
       onUpdateCartQuantity(product.id, initialQuantity + quantity);
     } else {
@@ -194,7 +196,11 @@ export default function GroceryProductDetailModal({
                 <span className="text-base text-[#717185] line-through">Rs. {product.price}</span>
               )}
             </div>
-            {isOutOfStock ? (
+            {locked ? (
+              <div className="mt-2 w-full py-3 rounded-full bg-zinc-900 dark:bg-zinc-800 text-white text-center text-sm font-black flex items-center justify-center gap-2" role="status">
+                <Lock className="w-4 h-4" strokeWidth={2.5} /> Locked — order filhal band hai
+              </div>
+            ) : isOutOfStock ? (
               <div className="mt-2 w-full py-3 rounded-full bg-zinc-100 dark:bg-zinc-800 text-center text-sm font-bold text-[#717185]">
                 Out of stock
               </div>

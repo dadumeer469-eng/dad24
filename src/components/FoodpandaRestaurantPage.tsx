@@ -94,12 +94,8 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
     getDefaultRestaurantImage(restaurantName);
 
   const deliveryTime =
-    restaurantConfig?.deliveryTime || deliverySettings?.deliveryTimeText || "25-35 min";
-  const deliveryFee =
-    restaurantConfig?.deliveryFee ??
-    deliverySettings?.foodDeliveryFee ??
-    deliverySettings?.deliveryFee ??
-    70;
+    "25–35 min";
+  const deliveryFee = 70; // one fee everywhere (siteConfig)
 
   const getDishQtyInCart = (dishId: string) =>
     (cartItems || [])

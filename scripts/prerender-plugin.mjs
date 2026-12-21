@@ -114,9 +114,9 @@ function buildNoscript(route) {
             <div style="background-color: #E21B70; color: white; display: inline-block; padding: 12px 24px; border-radius: 16px; font-weight: 900; font-size: 24px; margin-bottom: 24px; letter-spacing: -0.5px;">DADU FOOD</div>
           </div>
           <h1 style="font-size: 24px; font-weight: 800; margin-bottom: 12px; color: #ffffff; text-align: center;">${escapeHtmlText(h1)}</h1>
-          <p style="font-size: 14px; color: #a1a1aa; line-height: 1.6; margin-bottom: 24px; text-align: center;">Please enable JavaScript to order online. You can also order directly on WhatsApp at 03277004471.</p>${sectionsHtml}${linksHtml}
+          <p style="font-size: 14px; color: #a1a1aa; line-height: 1.6; margin-bottom: 24px; text-align: center;">Please enable JavaScript to order online.</p>${sectionsHtml}${linksHtml}
 
-          <p style="font-size: 14px; color: #e4e4e7; line-height: 1.6; margin: 0 0 8px 0;">Website: <a href="${escapeAttr(route.canonical)}" style="color: #FF4D94;">${escapeHtmlText(route.canonical)}</a> &middot; Phone / WhatsApp: 03277004471 &middot; Email: support@dadufood.pk</p>
+          <p style="font-size: 14px; color: #e4e4e7; line-height: 1.6; margin: 0 0 8px 0;">Website: <a href="${escapeAttr(route.canonical)}" style="color: #FF4D94;">${escapeHtmlText(route.canonical)}</a> &middot; Email: support@dadufood.pk</p>
           <p style="font-size: 11px; color: #71717a; margin: 16px 0 0 0; text-align: center;">© 2026 DADU FOOD Delivery Services. All Rights Reserved.</p>
         </div>
       </div>

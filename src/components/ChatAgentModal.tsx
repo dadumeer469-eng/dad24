@@ -80,7 +80,7 @@ const LINE_BUSY =
 const ORDER_CLARIFY =
   "Maaf kijiye, order ki tafseel poori nahi hui — dobara batayein, main note kar loon ga.";
 const ORDER_PLACED =
-  "Order place ho gaya! Shukriya — aapka khana 20-35 minute mein pahunchega.";
+  "Order place ho gaya! Shukriya — aapka khana 25-35 minute mein pahunchega.";
 const ORDER_FAILED =
   "Maaf kijiye, order place nahi hua. Dobara koshish karein.";
 

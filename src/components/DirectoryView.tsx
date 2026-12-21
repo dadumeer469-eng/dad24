@@ -3,8 +3,8 @@ import React from "react";
 // Directory landing pages (/restaurants and /hotels) for Dadu Food.
 // REAL DATA ONLY — every restaurant, cuisine, description and dish keyword
 // below was supplied by the owner. No invented restaurants, prices, ratings
-// or hours. Delivery facts (20–35 min, Rs 50, COD & Easypaisa, 03277004471,
-// 12:00 PM – 11:00 PM, Station Road, Dadu) are the site's real facts.
+// or hours. Delivery facts (25–35 min, Rs 70, COD & Easypaisa,
+// 4:00 PM – 12:00 AM, Station Road, Dadu) are the site's real facts.
 
 export interface DirectoryRestaurant {
   name: string;
@@ -21,7 +21,7 @@ export const DIRECTORY_RESTAURANTS: DirectoryRestaurant[] = [
     slug: "d-pizza-food",
     cuisines: ["Pizza", "Broast", "BBQ", "Rolls"],
     description:
-      "Pizza, lava pizza, broast, BBQ and rolls — Dadu's late-night fast food, open 4 PM to 2 AM.",
+      "Pizza, lava pizza, broast, BBQ and rolls — Dadu's late-night fast food, open 4 PM to 12 AM.",
     dishKeywords: ["Lava Pizza", "Pizza", "Broast", "BBQ", "Zinger Burger"],
     imageUrl: "/images/d-pizza-food-hero.webp",
   },
@@ -69,18 +69,18 @@ const DirectoryView: React.FC<DirectoryViewProps> = ({
             Looking for hotels in Dadu? No hotels are listed on Dadu Food yet —
             more Dadu hotels are joining soon. In the meantime, order food,
             groceries and medicines for home delivery across Dadu city in
-            20–35 minutes for a flat Rs 70 delivery fee. Pay by Cash on
-            Delivery or Easypaisa. Food is served from 4:00 PM to 2:00 AM
+            25–35 minutes for a flat Rs 70 delivery fee. Pay by Cash on
+            Delivery or Easypaisa. Food is served from 4:00 PM to 12:00 AM
             every day in Dadu city.
           </p>
         ) : (
           <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
             The best restaurants in Dadu, in one place. Order food online from
             D Pizza Food — pizza, lava pizza, broast, BBQ, zinger burgers and
-            rolls delivered across Dadu city in 20–35 minutes for a flat Rs 70
+            rolls delivered across Dadu city in 25–35 minutes for a flat Rs 70
             delivery fee. Dadu mein khana order karein — pay by Cash on
             Delivery or Easypaisa, and track your order live until it arrives.
-            Food delivery Dadu families trust, served from 4:00 PM to 2:00 AM
+            Food delivery Dadu families trust, served from 4:00 PM to 12:00 AM
             every day in Dadu city.
           </p>
         )}
@@ -148,8 +148,8 @@ const DirectoryView: React.FC<DirectoryViewProps> = ({
                     </div>
                   </div>
                   <p className="text-xs text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
-                    Delivery in 20–35 min · Rs 50 delivery fee · Cash on
-                    Delivery &amp; Easypaisa · 12:00 PM – 11:00 PM
+                    Delivery in 25–35 min · Rs 70 delivery fee · Cash on
+                    Delivery &amp; Easypaisa · 4:00 PM – 12:00 AM
                     {typeof dishCount === "number" && dishCount > 0
                       ? ` · ${dishCount} dishes on the menu`
                       : ""}
@@ -202,19 +202,10 @@ const DirectoryView: React.FC<DirectoryViewProps> = ({
           Delivery in Dadu
         </h2>
         <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
-          Delivery takes 20–35 minutes across Dadu city for a flat Rs 50
+          Delivery takes 25–35 minutes across Dadu city for a flat Rs 70
           delivery fee. Pay by Cash on Delivery or Easypaisa. Food hours:
-          12:00 PM – 11:00 PM every day. Address: Station Road, Dadu, Sindh
-          76200. Call or WhatsApp us on{" "}
-          <a
-            href="https://wa.me/923277004471"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[#D70F64] dark:text-[#FF4D94] font-bold hover:underline"
-          >
-            03277004471
-          </a>
-          .
+          4:00 PM – 12:00 AM every day. Address: Station Road, Dadu, Sindh
+          76200.
         </p>
         <a
           href="/"

@@ -392,7 +392,7 @@ export default function GroceryCartDrawer({
   }
 
   const userCoins = getUserCoins(currentUser, systemSettings);
-  const isLoyaltyEnabledForGrocery = (systemSettings?.loyaltyEnabled !== false) && (systemSettings?.loyaltyAllowOnGrocery || false);
+  const isLoyaltyEnabledForGrocery = false && (systemSettings?.loyaltyEnabled !== false) && (systemSettings?.loyaltyAllowOnGrocery || false);
   const maxAllowedCoinsByAdmin = systemSettings?.loyaltyMaxSpendCoins ?? 50;
 
   const maxCoinsUsable = isLoyaltyEnabledForGrocery ? Math.min(
@@ -409,7 +409,7 @@ export default function GroceryCartDrawer({
 
   // Real-time Order Reward Calculation (from Admin Loyalty Settings)
   const loyaltyEarnVal = systemSettings?.loyaltyEarnCoins ?? 15;
-  const loyaltyEarnEnabled = (systemSettings?.loyaltyEnabled !== false) && (loyaltyEarnVal > 0);
+  const loyaltyEarnEnabled = false && (systemSettings?.loyaltyEnabled !== false) && (loyaltyEarnVal > 0);
   const loyaltyMinOrder = systemSettings?.loyaltyMinOrderForEarn ?? 100;
   const loyaltyEarnType = systemSettings?.loyaltyEarnType ?? "fixed";
 
@@ -630,7 +630,7 @@ export default function GroceryCartDrawer({
       if (canSilentlyReadGps) {
         try {
           const coords = await new Promise<{ latitude: number; longitude: number }>((resolve, reject) => {
-            const timer = setTimeout(() => reject(new Error("GPS timeout")), 2500);
+            const timer = setTimeout(() => reject(new Error("GPS timeout")), 700);
             navigator.geolocation.getCurrentPosition(
               (pos) => {
                 clearTimeout(timer);
@@ -640,7 +640,7 @@ export default function GroceryCartDrawer({
                 clearTimeout(timer);
                 reject(err);
               },
-              { enableHighAccuracy: false, timeout: 2400, maximumAge: 300000 }
+              { enableHighAccuracy: false, timeout: 650, maximumAge: 300000 }
             );
           });
           activeCoords = coords;

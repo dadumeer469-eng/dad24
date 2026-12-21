@@ -65,6 +65,7 @@ import {
   getRestaurantWhatsAppTargets,
   DEFAULT_FOOD_RESTAURANT,
 } from "./utils/whatsappOrder";
+import { isOrderingOpenPKT, DELIVERY_FEE_RS, GROCERY_LOCKED, ORDER_TRACKING_ENABLED } from "./config/siteConfig";
 import {
   clearSettingsCache,
   readSettingsCache,
@@ -468,8 +469,8 @@ export default function App() {
       deliveryFee: 70,
       restaurantStatus: {
         isTemporarilyUnavailable: false,
-        openingTime: "12:00",
-        closingTime: "23:00",
+        openingTime: "16:00",
+        closingTime: "00:00",
       },
     })
   );
@@ -482,7 +483,7 @@ export default function App() {
   // Firestore field is absent. The fields are declared on SystemSettings
   // (src/types.ts), so they are read directly from deliverySettings.
   const foodDeliveryFee =
-    typeof deliverySettings.foodDeliveryFee === "number" ? deliverySettings.foodDeliveryFee : 70;
+    DELIVERY_FEE_RS; // one fee everywhere, ignore stale admin values
   const groceryDeliveryFee =
     typeof deliverySettings.groceryDeliveryFee === "number" ? deliverySettings.groceryDeliveryFee : 100;
   const medicineDeliveryFee =
@@ -498,7 +499,7 @@ export default function App() {
   // Night = local time at/after the configured start hour (default 21:00),
   // until close at 11 PM. Uses the device's local time.
   const isNightSurchargeTime = () => new Date().getHours() >= nightSurchargeStartHour;
-  const deliveryTimeTextSetting = (deliverySettings.deliveryTimeText || "").trim();
+  const deliveryTimeTextSetting = "25–35 min"; // one time everywhere
   const voiceOrderEnabled = deliverySettings.voiceOrderEnabled !== false;
   const chatAgentEnabled = deliverySettings.chatAgentEnabled !== false;
   const DEFAULT_DELIVERY_AREAS = [
@@ -1058,7 +1059,7 @@ export default function App() {
         }
 
         if (existingData && (existingData.status === "blocked" || existingData.isBlacklisted)) {
-          throw new Error("This account has been restricted. Contact support at 03277004471.");
+          throw new Error("This account has been restricted. Please use the Contact page for support.");
         }
 
         // 4. Persist/merge Firestore profile in its own try/catch so a query hiccup never aborts saving.
@@ -3614,6 +3615,10 @@ export default function App() {
   };
 
   const handleAddToGroceryCart = (product: GroceryProduct, quantity = 1, skipMixedCartCheck: boolean = false) => {
+    if (GROCERY_LOCKED) {
+      setToastNotification({ title: "Grocery Locked", message: "Grocery items filhal locked hain — order jald shuru hoga." });
+      return;
+    }
     if (currentUser?.status === 'locked') {
       setIsVerificationModalOpen(true);
       return;
@@ -3825,6 +3830,10 @@ export default function App() {
     messageUponArrival?: boolean;
     cutlery?: boolean;
   }) => {
+    if (GROCERY_LOCKED) {
+      setToastNotification({ title: "Grocery Locked", message: "Grocery order filhal band hai — items locked hain." });
+      return;
+    }
     if (currentUser?.status === 'locked' || currentUser?.status === 'blocked') {
       setToastNotification({ title: "Account Restricted", message: "Verification pending or account blocked. Cannot place order." });
       return;
@@ -4439,56 +4448,10 @@ export default function App() {
         );
       }
 
-      // 1.2 Update Device Info
-      await setDoc(doc(db, "devices", deviceId), {
-        lastUserName: details.name,
-        lastUserPhone: details.phone,
-        lastActive: { seconds: Date.now() / 1000 }
-      }, { merge: true }).catch(() => {});
-
-      // 1.5 Update profile with new location & name
-      const profileRef = doc(db, "users", currentUser.uid);
-      const prevProfile = await getDoc(profileRef);
-      if (prevProfile.exists()) {
-        const data = prevProfile.data();
-        await setDoc(profileRef, {
-           ...data,
-           name: details.name,
-           totalOrders: (data.totalOrders || 0) + 1,
-           lastOrder: { seconds: Date.now() / 1000 },
-           savedLocation: details.location,
-           address: `${details.location.area}, ${details.location.street}`
-        }, { merge: true });
-      }
-
-      // 2. Clear customer cart
-      setCartItems([]);
-      setIsCartOpen(false);
-
-      let finalCoins = (currentUser.loyaltyCoins || 0);
-      if (details.coinsUsed) {
-        finalCoins = Math.max(0, finalCoins - details.coinsUsed);
-      }
-
-      // 3. Update ordersCount loyalty parameters
-      const updatedProfile = {
-        ...currentUser,
-        name: details.name,
-        phone: details.phone,
-        address: `${details.location.area}, ${details.location.street}`,
-        ordersCount: (currentUser.ordersCount || 0) + 1,
-        loyaltyCoins: finalCoins,
-      };
-      await setDoc(
-        doc(db, "users", currentUser.uid),
-        cleanObject(updatedProfile),
-      );
-      setCurrentUser(updatedProfile);
-
-      // 4. Trigger success animation overlay
-      setSuccessAnimationOrder(orderModel);
-      setIsSuccessAnimationOpen(true);
-
+      // WhatsApp FIRST: navigate the pre-opened tab immediately after the
+      // order save resolves. Device/profile bookkeeping below used to run
+      // (4 sequential Firestore round trips) before this, delaying WhatsApp
+      // by seconds on slow mobile data.
       // 5. Forward saved food order to each restaurant via pre-opened WhatsApp tabs
       if (details.orderType === "food") {
         if (details.whatsappTabs && details.whatsappTabs.length > 0) {
@@ -4547,6 +4510,54 @@ export default function App() {
       } else {
         closeWhatsappTabs();
       }
+
+      // 1.2/1.5/3. Device + profile bookkeeping in the background — the
+      // order is already saved and WhatsApp is already opening, so none of
+      // this may block the user.
+      void setDoc(doc(db, "devices", deviceId), {
+        lastUserName: details.name,
+        lastUserPhone: details.phone,
+        lastActive: { seconds: Date.now() / 1000 }
+      }, { merge: true }).catch(() => {});
+
+      let finalCoins = (currentUser.loyaltyCoins || 0);
+      if (details.coinsUsed) {
+        finalCoins = Math.max(0, finalCoins - details.coinsUsed);
+      }
+      const updatedProfile = {
+        ...currentUser,
+        name: details.name,
+        phone: details.phone,
+        address: `${details.location.area}, ${details.location.street}`,
+        ordersCount: (currentUser.ordersCount || 0) + 1,
+        loyaltyCoins: finalCoins,
+      };
+      setCurrentUser(updatedProfile);
+      void (async () => {
+        try {
+          const profileRef = doc(db, "users", currentUser.uid);
+          const prevProfile = await getDoc(profileRef);
+          const data = prevProfile.exists() ? prevProfile.data() : {};
+          await setDoc(profileRef, cleanObject({
+            ...data,
+            ...updatedProfile,
+            totalOrders: (data.totalOrders || 0) + 1,
+            lastOrder: { seconds: Date.now() / 1000 },
+            savedLocation: details.location,
+          }), { merge: true });
+        } catch {
+          // Non-critical bookkeeping; order already placed.
+        }
+      })();
+
+      // 2. Clear customer cart
+      setCartItems([]);
+      setIsCartOpen(false);
+
+      // 4. Trigger success animation overlay
+      setSuccessAnimationOrder(orderModel);
+      setIsSuccessAnimationOpen(true);
+
     } catch (err: any) {
       closeWhatsappTabs();
       console.error(err);
@@ -4934,6 +4945,8 @@ export default function App() {
     
   // --- RESTAURANT AVAILABILITY CHECK ---
   const checkIsRestaurantClosed = React.useCallback((restaurantName?: string) => {
+    // Site timing: orders only 4 PM - 12 AM Pakistan time.
+    if (!isOrderingOpenPKT()) return true;
     const fallbackName = "Dadu Fast Food & Kitchen";
     const nameToUse = restaurantName || fallbackName;
 
@@ -5020,7 +5033,15 @@ export default function App() {
     return false;
   }, [deliverySettings]);
   // Clean, normalized catalog (removes blocked shops/KFC/Home Services, fixes spelling/prices/photos/categories)
-  const catalogDishes = React.useMemo(() => normalizeCatalog(dishes), [dishes]);
+  const catalogDishes = React.useMemo(() => {
+    const all = normalizeCatalog(dishes);
+    // Hide band shops from the user panel only; admin still sees raw dishes.
+    const statuses = deliverySettings?.restaurantStatuses || {};
+    return all.filter((d) => {
+      const st: any = statuses[(d.restaurantName || "").trim()];
+      return !(st && (st.isTemporarilyUnavailable || st.isHiddenFromUsers));
+    });
+  }, [dishes, deliverySettings]);
 
   const normalizedFoodCategories = React.useMemo(
     () => normalizeFoodCategories(foodCategories, catalogDishes) as FoodCategory[],
@@ -5450,20 +5471,6 @@ export default function App() {
     (acc, item) => acc + item.quantity,
     0,
   );
-  // WhatsApp List card (audit 28 Nov #7): it used to send only a greeting,
-  // so the user had to type the whole list by hand. Now the message carries
-  // the actual cart (food + grocery, name × qty) when the cart is non-empty.
-  const whatsappOrderText = React.useMemo(() => {
-    const lines = ["Assalam-o-Alaikum Dadu Food! Mera WhatsApp order list ye hai:"];
-    for (const item of cartItems) {
-      if (item.quantity > 0) lines.push(`- ${item.name} x${item.quantity} — Rs. ${item.price * item.quantity}`);
-    }
-    for (const item of groceryCartItems) {
-      if (item.quantity > 0) lines.push(`- ${item.name} x${item.quantity} — Rs. ${item.price * item.quantity}`);
-    }
-    if (lines.length === 1) return lines[0];
-    return lines.join("\n");
-  }, [cartItems, groceryCartItems]);
   const cartPriceTotal = cartItems.reduce(
     (acc, item) => acc + item.price * item.quantity,
     0,
@@ -5709,7 +5716,7 @@ export default function App() {
               </div>
               <div className="p-6 sm:p-8 space-y-6">
                 <p className="text-zinc-300 font-medium leading-relaxed">
-                  Aapka account review mein hai. Kisi bhi madad ke liye 03277004471 par rabta karein.
+                  Aapka account review mein hai. Kisi bhi madad ke liye Contact page se rabta karein.
                 </p>
                 <button
                   onClick={() => setIsVerificationModalOpen(false)}
@@ -5889,7 +5896,7 @@ export default function App() {
           if (profileSnap.exists()) {
             const data = profileSnap.data();
             if (data.status === "blocked" || data.isBlacklisted) {
-              throw new Error("This account has been restricted. Contact support at 03277004471.");
+              throw new Error("This account has been restricted. Please use the Contact page for support.");
             }
             if (data.role === "admin" || data.role === "staff" || data.role === "rider") {
               throw new Error("Staff and riders must sign in using Staff Login.");
@@ -5997,7 +6004,7 @@ export default function App() {
         onClose={handleCloseDealPopup}
       />
 
-      {isTrackingModalOpen && activeTrackingOrder && (
+      {ORDER_TRACKING_ENABLED && isTrackingModalOpen && activeTrackingOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 sm:p-4 overflow-y-auto backdrop-blur-md">
           <div className="w-full max-w-md bg-transparent relative overflow-hidden my-auto max-h-[95vh] overflow-y-auto scrollbar-none rounded-3xl">
             <OrderTracker
@@ -6034,9 +6041,12 @@ export default function App() {
         order={successAnimationOrder}
         deliverySettings={deliverySettings}
         onTrackOrder={() => {
-          if (successAnimationOrder) {
+          if (ORDER_TRACKING_ENABLED && successAnimationOrder) {
             setActiveTrackingOrder(successAnimationOrder);
             setIsTrackingModalOpen(true);
+          } else {
+            setIsSuccessAnimationOpen(false);
+            setIsHistoryDrawerOpen(true);
           }
         }}
       />
@@ -6277,8 +6287,7 @@ export default function App() {
         </div>
         <h1 className="text-2xl font-black mb-3">Number Blocked</h1>
         <p className="text-zinc-400 mb-8 max-w-sm">
-          Aapka number block hai. Madad ke liye call karein:<br />
-          <strong className="text-white text-lg mt-2 inline-block">03277004471</strong>
+          Aapka number block hai. Madad ke liye Contact page se rabta karein.
         </p>
         <button
           onClick={handleLogout}
@@ -6327,9 +6336,6 @@ export default function App() {
 
   if (currentUser && currentUser.status === "blocked" && currentUser.role !== "admin") {
     const isRider = currentUser.role === "rider";
-    const contactText = isRider
-      ? `Salam Admin, Mera Rider Account (${currentUser.name || "Rider"} - ${currentUser.phone}) block ho gaya hai. Wajah: ${currentUser.blockReason || "No details"}. Kindly check karke unblock kardein.`
-      : `Salam Admin, Mera User Account (${currentUser.name || "User"} - ${currentUser.phone}) block ho gaya hai. Wajah: ${currentUser.blockReason || "No details"}. Kindly check karke unblock kardein.`;
 
     return (
       <div className="min-h-screen bg-[#09090b] text-zinc-100 flex items-center justify-center p-6 font-sans">
@@ -6360,18 +6366,9 @@ export default function App() {
 
           <div className="space-y-3.5 pt-2">
             <div className="text-xs font-semibold text-zinc-400 leading-normal">
-              Account ko unblock karwane ke liye niche diye gaye button pe click karke WhatsApp par rabta karein:
+              Account ko unblock karwane ke liye Contact page se rabta karein:
             </div>
             
-            <a
-              href={`https://wa.me/${deliverySettings?.whatsappNumber || "923277004471"}?text=${encodeURIComponent(contactText)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full bg-[#25D366] hover:bg-[#20ba5a] text-white font-black py-4.5 px-4 rounded-2xl transition-[color,background-color,border-color,transform,opacity] duration-180 active:scale-[0.97] active:brightness-110 flex items-center justify-center gap-2.5 cursor-pointer text-xs uppercase tracking-wider shadow-lg shadow-emerald-500/10"
-            >
-              <span>Contact on WhatsApp</span>
-              <span className="font-mono text-[10px] bg-white/20 px-2 py-0.5 rounded-md">03277004471</span>
-            </a>
           </div>
 
           <button
@@ -6478,7 +6475,7 @@ export default function App() {
   // Fee/time come from the same sources the catalog already uses:
   // foodDeliveryFee = delivery_config.foodDeliveryFee (default 70);
   // deliveryTimeTextSetting = delivery_config.deliveryTimeText (default
-  // "20–35 min" inside the components). The opening-time expression is the
+  // "25–35 min" inside the components). The opening-time expression is the
   // same one the catalog grid uses for each dish card.
   const carrotoDishRailProps = {
     dishes: finalDishes,
@@ -6492,7 +6489,7 @@ export default function App() {
       deliverySettings?.restaurantStatuses?.[
         restaurantName || "Dadu Fast Food & Kitchen"
       ]?.openingTime || deliverySettings?.restaurantStatus?.openingTime,
-    deliveryTimeText: deliveryTimeTextSetting || "20–35 min",
+    deliveryTimeText: deliveryTimeTextSetting || "25–35 min",
     foodDeliveryFee,
     isRiderRangeExceeded,
   };
@@ -6747,19 +6744,10 @@ export default function App() {
             <div className="w-full h-[1px] bg-zinc-150 dark:bg-zinc-800 my-1" />
 
             <p className="text-[11px] text-zinc-400 dark:text-zinc-500 font-bold leading-normal">
-              Order support ya help ke liye hamare WhatsApp helpline par rabta karen.
+              Order support ya help ke liye Contact page se rabta karen.
             </p>
 
             <div className="flex flex-col gap-3.5 w-full">
-              <a
-                href={`https://wa.me/${deliverySettings?.whatsappNumber || "923277004471"}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full bg-[#25D366] hover:bg-[#20ba5a] text-white font-black py-3.5 px-4 rounded-2xl shadow-lg active:scale-[0.97] active:brightness-110 transition-[color,background-color,border-color,transform,opacity] duration-180 flex items-center justify-center gap-2 cursor-pointer text-xs uppercase tracking-wider"
-              >
-                WhatsApp Helpline
-              </a>
-
               <button
                 type="button"
                 onClick={() => setIsAuthOpen(true)}
@@ -6950,7 +6938,7 @@ export default function App() {
                             Dadu<br />Mart
                           </span>
                           <span className="block text-[11px] font-medium text-[#6E6E80] dark:text-[#A1A1B2] mt-1 leading-snug">
-                            335 groceries
+                            {groceryProducts.length} groceries · Locked
                           </span>
                         </div>
                         <span className="mt-2 inline-flex w-7 h-7 rounded-full bg-[#D70F64] text-white items-center justify-center shrink-0 shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
@@ -6998,34 +6986,6 @@ export default function App() {
                       />
                     </motion.button>
 
-                    <motion.a
-                      href={`https://wa.me/${deliverySettings?.whatsappNumber || "923277004471"}?text=${encodeURIComponent(whatsappOrderText)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      variants={heroTile}
-                      className="min-h-[124px] text-left p-4 rounded-2xl bg-white dark:bg-[#14141A] border border-white dark:border-[#272733] hover:border-[#25D366]/60 shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-[color,background-color,border-color,transform,opacity] duration-180 cursor-pointer active:scale-[0.97] active:brightness-110 flex items-center justify-between gap-2 will-change-transform"
-                    >
-                      <div className="min-w-0 flex flex-col items-start self-stretch justify-between py-0.5">
-                        <div>
-                          <span className="block text-sm sm:text-[15px] font-semibold text-[#14141A] dark:text-white leading-tight">
-                            WhatsApp<br />List
-                          </span>
-                          <span className="block text-[11px] font-medium text-[#6E6E80] dark:text-[#A1A1B2] mt-1 leading-snug">
-                            Send list directly
-                          </span>
-                        </div>
-                        <span className="mt-2 inline-flex w-7 h-7 rounded-full bg-[#D70F64] text-white items-center justify-center shrink-0 shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
-                          <ArrowRight className="w-4 h-4" />
-                        </span>
-                      </div>
-                      <ShimmerImage
-                        src="/images/home/whatsapp-logo.jpg"
-                        alt="WhatsApp"
-                        className="w-[68px] h-[68px] sm:w-[96px] sm:h-[96px] rounded-2xl shrink-0"
-                        imgClassName="object-contain"
-                        loading="lazy"
-                      />
-                    </motion.a>
                     </motion.div>
                 </section>
 
@@ -7059,7 +7019,7 @@ export default function App() {
                 <PromoBannerCarousel
                   dishes={finalDishes}
                   foodDeliveryFee={foodDeliveryFee}
-                  deliveryTimeText={deliveryTimeTextSetting || "20–35 min"}
+                  deliveryTimeText={deliveryTimeTextSetting || "25–35 min"}
                   onSelectDish={setActiveDetailDish}
                 />
                 <DiscountedDishes {...carrotoDishRailProps} />
@@ -7072,7 +7032,7 @@ export default function App() {
                     const s = getShopOpenStatus(name, deliverySettings, checkIsRestaurantClosed(name));
                     return s.isOpen ? `Open · ${s.detail}` : `Closed · ${s.detail}`;
                   }}
-                  deliveryTimeText={deliveryTimeTextSetting || "20–35 min"}
+                  deliveryTimeText={deliveryTimeTextSetting || "25–35 min"}
                   foodDeliveryFee={foodDeliveryFee}
                   isRiderRangeExceeded={isRiderRangeExceeded}
                 />
@@ -7188,9 +7148,9 @@ export default function App() {
                     <OffersMarquee
                       items={[
                         "Free delivery over Rs. 1,000",
-                        `${deliveryTimeTextSetting || "20–35 min"} delivery`,
+                        `${deliveryTimeTextSetting || "25–35 min"} delivery`,
                         "Cash on Delivery & Easypaisa",
-                        "335 groceries in Dadu",
+                        `${groceryProducts.length} groceries in Dadu (locked)`,
                         `${finalDishes.length} dishes • ${uniqueRestaurants.length} ${uniqueRestaurants.length === 1 ? "restaurant" : "restaurants"}`,
                         "Station Road • College Road • Shahani Paro",
                         "Fresh, hot & fast — Dadu Food",
@@ -7454,7 +7414,7 @@ export default function App() {
                     o.status !== "completed" &&
                     o.status !== "cancelled",
                 );
-                if (!currentUser || activeUserOrders.length === 0) return null;
+                if (!ORDER_TRACKING_ENABLED || !currentUser || activeUserOrders.length === 0) return null;
 
                 return (
                   <div className="max-w-7xl mx-auto px-3 sm:px-4 mt-3 sm:mt-4 flex overflow-x-auto gap-3 sm:gap-4 pb-2 pr-3 scrollbar-none snap-x touch-pan-both overscroll-x-contain">
@@ -7698,7 +7658,7 @@ export default function App() {
                               : quickFilter === "fast_food"
                                 ? "Burgers & Fast Food"
                                 : quickFilter === "desi"
-                                  ? "Biryani & Karahi"
+                                  ? "BBQ & Desi"
                                   : quickFilter === "pizza"
                                     ? "Pizzas & Pasta"
                                     : "Chai & Sweets"
@@ -7708,7 +7668,7 @@ export default function App() {
                               : activeCategory
                             : selectedRestaurant}{" "}
                         <span className="text-sm font-semibold text-[#5A5A6B] dark:text-[#A3A3B5] tabular-nums">
-                          ({selectedRestaurant === "All Restaurants" && activeCategory === "All" && !searchQuery && quickFilter === "all" && !showFavoritesOnly ? `${uniqueRestaurants.length} kitchens` : `${filteredDishes.length} items`})
+                          ({selectedRestaurant === "All Restaurants" && activeCategory === "All" && !searchQuery && quickFilter === "all" && !showFavoritesOnly ? `${uniqueRestaurants.length} ${uniqueRestaurants.length === 1 ? "kitchen" : "kitchens"}` : `${filteredDishes.length} items`})
                         </span>
                       </h2>
                       <div className="flex items-center gap-2">
@@ -8031,17 +7991,17 @@ export default function App() {
                       About Dadu Food — Dadu City&apos;s Own Delivery Service
                     </h2>
                     <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
-                      Dadu Food is Dadu city&apos;s own food delivery in Dadu Sindh. Order biryani, zinger burgers,
-                      pizza, lava pizza, broast, BBQ and rolls from D Pizza Food, and get it delivered hot to your door in {deliveryTimeTextSetting || "20–35 minutes"}. When you place an online food order Dadu residents can trust, you pay a flat Rs {foodDeliveryFee} delivery fee and choose Cash on Delivery
+                      Dadu Food is Dadu city&apos;s own food delivery in Dadu Sindh. Order zinger burgers,
+                      pizza, lava pizza, broast, BBQ and rolls from D Pizza Food, and get it delivered hot to your door in {deliveryTimeTextSetting || "25–35 minutes"}. When you place an online food order Dadu residents can trust, you pay a flat Rs {foodDeliveryFee} delivery fee and choose Cash on Delivery
                       or Easypaisa — no hidden charges.
                     </p>
                     <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
-                      It is not just food. Our grocery delivery Dadu service brings 335 everyday grocery items in
+                      It is not just food. Our grocery delivery Dadu service brings everyday grocery items in
                       13 categories — atta, rice, cooking oil, tea, milk, spices and more — to your home from the
                       morning, and our medicine delivery Dadu service delivers essential medicines with a lower Rs 30
                       medicine-only delivery fee. We deliver across Dadu city, including Shahani Paro, Moro Road,
                       Station Road and College Road, and you can track every order live until it arrives. Food is
-                      served from 4:00 PM to 2:00 AM every day.{" "}
+                      served from 4:00 PM to 12:00 AM every day.{" "}
                       <a
                         href="/grocery"
                         onClick={(e) => {
@@ -8076,12 +8036,12 @@ export default function App() {
                     </h2>
                     <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                       Our food delivery in Dadu reaches every part of the city — Dadu Food home delivery brings hot
-                      meals, groceries and medicines to your door in {deliveryTimeTextSetting || "20–35 minutes"}. Dadu mein khana order karein —
+                      meals, groceries and medicines to your door in {deliveryTimeTextSetting || "25–35 minutes"}. Dadu mein khana order karein —
                       choose your meal, pay by Cash on Delivery or Easypaisa, and track it live until it arrives.
                       That is why families across the city call Dadu Food the best food delivery in Dadu.
                     </p>
                     <div className="grid grid-cols-4 gap-2 rounded-2xl bg-[#FFF0F5] dark:bg-[#2A101B] border border-[#E21B70]/15 px-2 py-3">
-                      <AnimatedCounter to={335} label="Groceries" />
+                      <AnimatedCounter to={groceryProducts.length} label="Groceries" />
                       <AnimatedCounter to={finalDishes.length} label="Dishes" />
                       <AnimatedCounter to={uniqueRestaurants.length} label="Restaurants" />
                       <AnimatedCounter to={35} suffix=" min" label="Max delivery" />
@@ -8300,14 +8260,9 @@ export default function App() {
             </p>
             <p>Hours: {DADU_FOOD_BUSINESS.openingHoursDisplay}</p>
             <p>
-              Helpline:{" "}
-              <a
-                href={`https://wa.me/${deliverySettings?.whatsappNumber || "923277004471"}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[#D70F64] dark:text-[#FF4D94] hover:underline font-bold min-h-[24px] inline-flex items-center"
-              >
-                {DADU_FOOD_BUSINESS.phoneDisplay} (Call / WhatsApp)
+              Support:{" "}
+              <a href="mailto:support@dadufood.pk" className="text-[#D70F64] dark:text-[#FF4D94] hover:underline font-bold min-h-[24px] inline-flex items-center">
+                support@dadufood.pk
               </a>
             </p>
             <p className="tabular-nums">Delivery: Food Rs. {foodDeliveryFee} · Grocery Rs. {groceryDeliveryFee} · Medicine Rs. {medicineDeliveryFee} · 2x below Rs. 500 · Free Rs. 1,000+ · Site Tax Rs. {siteTaxAmount} per order</p>

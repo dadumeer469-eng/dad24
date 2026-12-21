@@ -1021,7 +1021,7 @@ export default function AuthModal({
               </button>
 
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400 text-center">
-                PIN bhool gaye? Support 0327-7004471 par rabta karein ya Google se login karein.
+                PIN bhool gaye? Google se login karein ya Contact page se rabta karein.
               </p>
 
               <button

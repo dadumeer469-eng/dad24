@@ -1,6 +1,7 @@
 import React from "react";
 import { X, Clock, RotateCcw, Navigation, ShoppingBag, CheckCircle2, XCircle } from "lucide-react";
 import { Order } from "../types";
+import { ORDER_TRACKING_ENABLED } from "../config/siteConfig";
 
 interface OrderHistoryDrawerProps {
   isOpen: boolean;
@@ -117,7 +118,7 @@ const OrderHistoryDrawer: React.FC<OrderHistoryDrawerProps> = ({
               </div>
               <p className="text-sm font-black text-slate-800">No orders yet</p>
               <p className="text-xs text-slate-500 max-w-xs mx-auto">
-                Once you place a food or grocery order on Dadu Food, you can track and reorder it here.
+                Once you place an order on Dadu Food, what you ordered will show here.
               </p>
             </div>
           ) : (
@@ -138,7 +139,7 @@ const OrderHistoryDrawer: React.FC<OrderHistoryDrawerProps> = ({
                         {formatOrderDate(order.createdAt)}
                       </p>
                     </div>
-                    <span
+                    {ORDER_TRACKING_ENABLED && (<span
                       className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-black border ${st.cls}`}
                     >
                       {order.status === "delivered" || order.status === "completed" ? (
@@ -147,11 +148,11 @@ const OrderHistoryDrawer: React.FC<OrderHistoryDrawerProps> = ({
                         <XCircle className="w-3 h-3" />
                       ) : null}
                       {st.label}
-                    </span>
+                    </span>)}
                   </div>
 
                   <div className="space-y-1 border-t border-slate-100 pt-2.5">
-                    {(order.items || []).slice(0, 3).map((item, iIdx) => (
+                    {(order.items || []).map((item, iIdx) => (
                       <div
                         key={`${item.dishId || item.name}-${iIdx}`}
                         className="flex items-center justify-between text-xs"
@@ -164,11 +165,6 @@ const OrderHistoryDrawer: React.FC<OrderHistoryDrawerProps> = ({
                         </span>
                       </div>
                     ))}
-                    {(order.items || []).length > 3 && (
-                      <p className="text-[11px] font-bold text-slate-400">
-                        +{(order.items || []).length - 3} more items
-                      </p>
-                    )}
                   </div>
 
                   <div className="flex items-center justify-between pt-2 border-t border-slate-100">
@@ -182,7 +178,7 @@ const OrderHistoryDrawer: React.FC<OrderHistoryDrawerProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2">
-                      {st.isActive && (
+                      {ORDER_TRACKING_ENABLED && st.isActive && (
                         <button
                           type="button"
                           onClick={() => {

@@ -13,7 +13,7 @@
 // - Prices are the dish's own price / discountPrice; the fee is the
 //   foodDeliveryFee prop (App.tsx: delivery_config.foodDeliveryFee,
 //   default Rs 70) and the time is the deliveryTimeText prop (default
-//   "20–35 min"). Nothing invents "Rs 49" or any other fee/time.
+//   "25–35 min"). Nothing invents "Rs 49" or any other fee/time.
 // - No star rating is rendered anywhere: no ratings exist in the data.
 //   Trending cards show TRENDING badge + cuisines + time + fee + dish count.
 // - Closed-restaurant blocking is NOT done here: the "+" button only calls
@@ -80,7 +80,7 @@ export type CarrotoQuickFilter =
   | "pizza"
   | "chai_sweets";
 
-export const DEFAULT_DELIVERY_TIME_TEXT = "20–35 min";
+export const DEFAULT_DELIVERY_TIME_TEXT = "25–35 min";
 export const DEFAULT_FOOD_DELIVERY_FEE = 70;
 const DISH_PHOTO_FALLBACK = "/images/dishes/pizza.jpg";
 
@@ -964,7 +964,7 @@ export const QUICK_FILTER_CHIPS: {
   { id: "top_rated", label: "Featured", icon: Flame },
   { id: "under_300", label: "Under Rs. 300", icon: Zap },
   { id: "fast_food", label: "Burgers & Fast Food", icon: Sandwich },
-  { id: "desi", label: "Biryani & Karahi", icon: ChefHat },
+  { id: "desi", label: "BBQ & Desi", icon: ChefHat },
   { id: "pizza", label: "Pizzas & Pasta", icon: Pizza },
   { id: "chai_sweets", label: "Chai & Sweets", icon: Coffee },
 ];

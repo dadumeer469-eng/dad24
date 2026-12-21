@@ -849,19 +849,10 @@ export default function FoodDeliveryTracker({
 
             <div className="space-y-2 pt-2">
               <a
-                href="https://wa.me/923277004471"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full min-h-[44px] bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs py-3 px-4 rounded-2xl flex items-center justify-center gap-2 shadow-sm transition-transform duration-180 active:scale-[0.97] active:brightness-110"
+                href="mailto:support@dadufood.pk"
+                className="w-full min-h-[44px] bg-[#E21B70] hover:bg-[#C2145E] text-white font-extrabold text-xs py-3 px-4 rounded-2xl flex items-center justify-center gap-2 shadow-sm transition-transform duration-180 active:scale-[0.97] active:brightness-110"
               >
-                <span>WhatsApp Support (03277004471)</span>
-              </a>
-
-              <a
-                href="tel:03277004471"
-                className="w-full min-h-[44px] bg-[#E21B70] hover:bg-[#C2145E] text-white font-extrabold text-xs py-3 px-4 rounded-2xl flex items-center justify-center gap-2 shadow-sm transition-transform duration-180 active:scale-[0.97] active:brightness-110 relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100"
-              >
-                <span>Call Helpline</span>
+                <span>Email Support</span>
               </a>
             </div>
           </div>

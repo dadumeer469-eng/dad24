@@ -270,7 +270,7 @@ function toOtpError(err: unknown): OtpError {
   if (isPermissionError(err)) {
     return new OtpError(
       "permission",
-      "Database permission nahi mili. Dobara try karein — masla barqarar rahe to Dadu Food se rabta karein (03277004471)."
+      "Database permission nahi mili. Dobara try karein — masla barqarar rahe to Contact page se rabta karein."
     );
   }
   if (isNetworkError(err)) {

@@ -112,7 +112,7 @@ function mapFirestoreError(err: unknown): PinAuthError {
   if (code === "permission-denied") {
     return new PinAuthError(
       "permission",
-      "Database permission nahi mili. Dobara try karein ya 0327-7004471 par rabta karein."
+      "Database permission nahi mili. Dobara try karein ya Contact page se rabta karein."
     );
   }
   return new PinAuthError(
@@ -146,7 +146,7 @@ export async function lookupPhoneAccount(rawPhone: string): Promise<PhoneLookupR
     if (blacklistSnap.exists()) {
       throw new PinAuthError(
         "blacklisted",
-        "Yeh mobile number register nahi ho sakta. Support: 0327-7004471."
+        "Yeh mobile number register nahi ho sakta. Contact page se rabta karein."
       );
     }
 
@@ -164,7 +164,7 @@ export async function lookupPhoneAccount(rawPhone: string): Promise<PhoneLookupR
     if (data.status === "blocked" || data.isBlacklisted) {
       throw new PinAuthError(
         "blocked",
-        "Aapka account restrict hai. Madad ke liye 0327-7004471 par rabta karein."
+        "Aapka account restrict hai. Madad ke liye Contact page se rabta karein."
       );
     }
     if (data.role === "admin" || data.role === "staff" || data.role === "rider") {
@@ -232,7 +232,7 @@ export async function createPhonePinAccount(params: {
       if (existing.status === "blocked" || existing.isBlacklisted) {
         throw new PinAuthError(
           "blocked",
-          "Aapka account restrict hai. Madad ke liye 0327-7004471 par rabta karein."
+          "Aapka account restrict hai. Madad ke liye Contact page se rabta karein."
         );
       }
       if (existing.role === "admin" || existing.role === "staff" || existing.role === "rider") {
@@ -333,7 +333,7 @@ export async function verifyPhonePinLogin(
     if (data.status === "blocked" || data.isBlacklisted) {
       throw new PinAuthError(
         "blocked",
-        "Aapka account restrict hai. Madad ke liye 0327-7004471 par rabta karein."
+        "Aapka account restrict hai. Madad ke liye Contact page se rabta karein."
       );
     }
     if (data.role === "admin" || data.role === "staff" || data.role === "rider") {

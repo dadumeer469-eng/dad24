@@ -62,7 +62,7 @@ export default class ErrorBoundary extends Component<
               Kuch masla aa gaya hai
             </h1>
             <p className="text-sm text-[#5A5A6B] dark:text-[#A1A1B2] leading-relaxed">
-              Page reload karein — aapka cart aur account safe hai. Agar masla jari rahe to WhatsApp 03277004471 par rabta karein.
+              Page reload karein — aapka cart aur account safe hai. Agar masla jari rahe to Contact page se rabta karein.
             </p>
             {this.state.errorMessage && (
               <p className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 bg-zinc-50 dark:bg-zinc-900/70 rounded-xl px-3 py-2 break-words">

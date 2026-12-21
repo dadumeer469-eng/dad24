@@ -2730,14 +2730,7 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
       <footer className={`border-t py-4 text-xs mt-auto hidden sm:block ${t.header} ${t.muted}`}>
         <div className="max-w-6xl mx-auto px-6 flex items-center justify-between">
           <span>© 2026 Dadu Food Rider Portal</span>
-          <a
-            href="https://wa.me/923277004471"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-emerald-600 font-bold hover:underline"
-          >
-            WhatsApp Support · 03277004471
-          </a>
+          <span>Dadu Food Rider Portal</span>
         </div>
       </footer>
 

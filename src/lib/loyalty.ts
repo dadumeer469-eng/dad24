@@ -21,7 +21,7 @@ export async function awardLoyaltyCoinsForOrder(db: any, orderId: string) {
     const settingsSnap = await getDoc(doc(db, "settings", "delivery_config"));
     const settings = settingsSnap.exists() ? settingsSnap.data() : {};
 
-    const loyaltyEnabled = settings.loyaltyEnabled !== false;
+    const loyaltyEnabled = false; // bonus/coins OFF (zero-investment plan)
     if (!loyaltyEnabled) {
       console.log("Loyalty wallet system is disabled.");
       return;

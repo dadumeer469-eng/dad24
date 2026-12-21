@@ -189,7 +189,7 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
                 </p>
                 <p>
                   You can request account or data deletion at any time by contacting Dadu Food
-                  support at {DADU_FOOD_BUSINESS.phone}.
+                  support via our Contact page or email support@dadufood.pk.
                 </p>
               </div>
             </>
@@ -209,7 +209,7 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
                 </p>
                 <p>
                   If an item is missing, spilled, or incorrect, report it immediately via our
-                  Contact page or call {DADU_FOOD_BUSINESS.phone} within 30 minutes of delivery for
+                  Contact page within 30 minutes of delivery for
                   a quick replacement or Easypaisa / wallet refund.
                 </p>
               </div>
@@ -246,13 +246,13 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
                   ? "Grow your daily orders across Dadu City. Share your restaurant or store details below and our onboarding team will call you."
                   : page === "become-a-rider"
                   ? "Own a motorbike and know Dadu City streets well? Apply below to earn daily delivery payouts with flexible shifts."
-                  : `Need help with an order? Reach us at ${DADU_FOOD_BUSINESS.phone} or send a message below.`}
+                  : "Need help with an order? Send a message below and our team will get back to you."}
               </p>
 
               <div className="flex flex-wrap gap-3 text-xs font-bold text-slate-700 bg-slate-50 p-3.5 rounded-2xl border border-slate-200/70">
                 <span className="flex items-center gap-1.5">
                   <Phone className="w-4 h-4 text-[#D70F64]" />
-                  {DADU_FOOD_BUSINESS.phone}
+                  {DADU_FOOD_BUSINESS.email}
                 </span>
                 <span className="flex items-center gap-1.5">
                   <MapPin className="w-4 h-4 text-[#D70F64]" />

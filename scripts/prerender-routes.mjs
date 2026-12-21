@@ -12,7 +12,7 @@
 // Canonical host is ALWAYS https://www.dadufood.store (apex 308-redirects to
 // www; dadufood.vercel.app redirects to www). Never use another host here.
 //
-// Shop descriptions are oneLineDescription + " Delivery in 20–35 min." — the
+// Shop descriptions are oneLineDescription + " Delivery in 25–35 min." — the
 // same wording the shop intro copy in src/components/FoodpandaRestaurantPage.tsx
 // uses. (syncPageSeo builds the same string from the shop's configured
 // delivery time; if a shop's configured delivery time ever changes, update
@@ -23,8 +23,8 @@
 
 export const ORIGIN = "https://www.dadufood.store";
 export const OG_IMAGE = "https://www.dadufood.store/og-image.jpg";
-export const PHONE_INTL = "+923277004471";
-export const PHONE_DISPLAY = "03277004471";
+export const PHONE_INTL = "";
+export const PHONE_DISPLAY = "";
 
 // Best search keywords for Dadu Food (28 Nov 2026) — copied VERBATIM from
 // src/utils/seoManager.ts DADU_FOOD_KEYWORDS. Set as meta name="keywords" on
@@ -43,10 +43,9 @@ export function localBusinessNode() {
     "@id": `${ORIGIN}/#organization`,
     name: "Dadu Food",
     description:
-      "Fresh, hot food and daily groceries delivered fast across Dadu City in 20–35 minutes.",
+      "Fresh, hot food and daily groceries delivered fast across Dadu City in 25–35 minutes.",
     url: ORIGIN,
     image: OG_IMAGE,
-    telephone: PHONE_INTL,
     email: "support@dadufood.pk",
     geo: {
       "@type": "GeoCoordinates",
@@ -105,7 +104,7 @@ function breadcrumbNode(crumbName, canonical) {
 export const FAQS = [
   {
     question: "What is Dadu Food?",
-    answer: "Dadu Food is an online food delivery service for Dadu city, Sindh, Pakistan. You can order food from local restaurants, groceries, and medicines through one website, dadufood.store, and get them delivered to your home in 20 to 35 minutes.",
+    answer: "Dadu Food is an online food delivery service for Dadu city, Sindh, Pakistan. You can order food from local restaurants, groceries, and medicines through one website, dadufood.store, and get them delivered to your home in 25 to 35 minutes.",
   },
   {
     question: "Where does Dadu Food deliver?",
@@ -113,7 +112,7 @@ export const FAQS = [
   },
   {
     question: "What are Dadu Food's opening hours?",
-    answer: "Dadu Food delivers food from 12:00 PM to 11:00 PM every day, seven days a week. Grocery and medicine orders can be placed from the morning. Orders placed outside food hours will be accepted once the restaurants open at 12:00 PM.",
+    answer: "Dadu Food delivers food from 4:00 PM to 12:00 AM every day, seven days a week. Grocery and medicine orders can be placed from the morning. Orders placed outside food hours will be accepted once the restaurants open at 4:00 PM.",
   },
   {
     question: "How much is the delivery fee on Dadu Food?",
@@ -125,7 +124,7 @@ export const FAQS = [
   },
   {
     question: "How do I order food on Dadu Food?",
-    answer: "Open dadufood.store, allow location access, browse restaurants and menus, add dishes to your cart, and check out. Enter your name, phone number, and delivery address, choose Cash on Delivery or Easypaisa, and confirm. Your food will arrive in 20 to 35 minutes.",
+    answer: "Open dadufood.store, allow location access, browse restaurants and menus, add dishes to your cart, and check out. Enter your name, phone number, and delivery address, choose Cash on Delivery or Easypaisa, and confirm. Your food will arrive in 25 to 35 minutes.",
   },
   {
     question: "Which restaurants are on Dadu Food?",
@@ -141,7 +140,7 @@ export const FAQS = [
   },
   {
     question: "How long does Dadu Food delivery take?",
-    answer: "Dadu Food delivers most orders in 20 to 35 minutes from the time you confirm your order. Delivery time depends on the restaurant's preparation time and your distance from it. You can track your order live on the website after placing it.",
+    answer: "Dadu Food delivers most orders in 25 to 35 minutes from the time you confirm your order. Delivery time depends on the restaurant's preparation time and your distance from it. You can track your order live on the website after placing it.",
   },
   {
     question: "Is there a minimum order on Dadu Food?",
@@ -149,11 +148,11 @@ export const FAQS = [
   },
   {
     question: "How can I track my Dadu Food order?",
-    answer: "After placing your order on dadufood.store, you can track it live on the website. The order status shows when the restaurant accepts it, when the rider picks it up, and when it is on its way to you. You can also contact Dadu Food on WhatsApp at 03277004471.",
+    answer: "After placing your order on dadufood.store, you can track it live on the website. The order status shows when the restaurant accepts it, when the rider picks it up, and when it is on its way to you.",
   },
   {
     question: "How do I contact Dadu Food?",
-    answer: "You can contact Dadu Food by phone or WhatsApp on 03277004471. You can also order directly through the website, dadufood.store. For help with an order, a missing item, or a payment issue, message or call the same number during delivery hours.",
+    answer: "You can contact Dadu Food through the Contact page on dadufood.store or email support@dadufood.pk. For help with an order, a missing item, or a payment issue, message us during delivery hours.",
   },
   {
     question: "Dadu Food se khana kaise order karein?",
@@ -165,11 +164,11 @@ export const FAQS = [
   },
   {
     question: "Can I order pizza in Dadu on Dadu Food?",
-    answer: "Yes. Dadu Food delivers pizza in Dadu from Dadu Fast Food & Kitchen and Tasty Bites Dadu — freshly baked pizzas, along with zinger burgers, crispy broast, creamy pasta and loaded lasagna. Order pizza online in Dadu on dadufood.store and get it delivered hot in 20 to 35 minutes for Rs 70. Pay by Cash on Delivery or Easypaisa.",
+    answer: "Yes. Dadu Food delivers pizza in Dadu from Dadu Fast Food & Kitchen and Tasty Bites Dadu — freshly baked pizzas, along with zinger burgers, crispy broast, creamy pasta and loaded lasagna. Order pizza online in Dadu on dadufood.store and get it delivered hot in 25 to 35 minutes for Rs 70. Pay by Cash on Delivery or Easypaisa.",
   },
   {
     question: "What food can I order in Dadu on Dadu Food?",
-    answer: "On Dadu Food you can order chicken biryani, zinger burgers, chicken shawarma, chicken karahi, BBQ, seekh kababs, pizza, creamy pasta, lasagna, grilled sandwiches and crispy broast from Dadu Fast Food & Kitchen, S M Bilal Hotel and Tasty Bites Dadu. All food is delivered hot across Dadu city in 20 to 35 minutes for Rs 70.",
+    answer: "On Dadu Food you can order zinger burgers, chicken shawarma, BBQ, seekh kababs, pizza, creamy pasta, lasagna, grilled sandwiches and crispy broast from Dadu Fast Food & Kitchen, S M Bilal Hotel and Tasty Bites Dadu. All food is delivered hot across Dadu city in 25 to 35 minutes for Rs 70.",
   },
   {
     question: "Does Dadu Food deliver outside Dadu city?",
@@ -193,23 +192,23 @@ export const FAQS = [
   },
   {
     question: "How do I cancel my Dadu Food order?",
-    answer: "If your order has not started cooking yet, you can cancel it free of charge — message or call Dadu Food on WhatsApp at 03277004471 with your Order ID. If you already paid by Easypaisa, the amount is refunded within 24 hours. Once the kitchen has started preparing your food, the order can no longer be cancelled. If an item arrives missing, wrong, spilled or damaged, report it within 30 minutes on WhatsApp with your Order ID and a photo, and Dadu Food will replace it or refund it.",
+    answer: "If your order has not started cooking yet, you can cancel it free of charge — message Dadu Food via the Contact page with your Order ID. If you already paid by Easypaisa, the amount is refunded within 24 hours. Once the kitchen has started preparing your food, the order can no longer be cancelled. If an item arrives missing, wrong, spilled or damaged, report it within 30 minutes on WhatsApp with your Order ID and a photo, and Dadu Food will replace it or refund it.",
   },
   {
     question: "Can I order groceries in the morning before restaurants open?",
-    answer: "Yes. Grocery and medicine orders can be placed from the morning, even though restaurants only start serving food at 12:00 PM. So you can order atta, rice, cooking oil, tea, milk and other groceries early in the day, and they are delivered in 20 to 35 minutes for the flat Rs 100 grocery delivery fee. Food orders are only accepted from 12:00 PM to 11:00 PM.",
+    answer: "Yes. Grocery and medicine orders can be placed from the morning, even though restaurants only start serving food at 4:00 PM. So you can order atta, rice, cooking oil, tea, milk and other groceries early in the day, and they are delivered in 25 to 35 minutes for the flat Rs 100 grocery delivery fee. Food orders are only accepted from 4:00 PM to 12:00 AM.",
   },
   {
     question: "What medicines can I order on Dadu Food?",
-    answer: "Dadu Food's pharmacy lists 11 essential, commonly used over-the-counter medicines — the everyday medicines Dadu families need most. Browse the Medicine & Pharmacy section on dadufood.store, add what you need, and it is delivered to your home in 20 to 35 minutes for the lower Rs 30 medicine delivery fee. Pay by Cash on Delivery or Easypaisa. Medicine orders can be placed from the morning.",
+    answer: "Dadu Food's pharmacy lists 11 essential, commonly used over-the-counter medicines — the everyday medicines Dadu families need most. Browse the Medicine & Pharmacy section on dadufood.store, add what you need, and it is delivered to your home in 25 to 35 minutes for the lower Rs 30 medicine delivery fee. Pay by Cash on Delivery or Easypaisa. Medicine orders can be placed from the morning.",
   },
   {
     question: "How can I become a Dadu Food rider?",
-    answer: "Fill in the rider application form on the Become a Rider page on dadufood.store with your name, mobile number, vehicle type, your mohalla or area in Dadu, your preferred shift — morning, evening or full day — and whether your CNIC is available. There is no fee to apply. You need your own vehicle, a motorbike, electric bike or bicycle, a mobile phone for the rider panel, and good knowledge of Dadu city. Riders earn a payout for every order delivered and keep 100% of customer tips. You can also call or WhatsApp 03277004471 to ask first.",
+    answer: "Fill in the rider application form on the Become a Rider page on dadufood.store with your name, mobile number, vehicle type, your mohalla or area in Dadu, your preferred shift — morning, evening or full day — and whether your CNIC is available. There is no fee to apply. You need your own vehicle, a motorbike, electric bike or bicycle, a mobile phone for the rider panel, and good knowledge of Dadu city. Riders earn a payout for every order delivered and keep 100% of customer tips.",
   },
   {
     question: "How can I list my restaurant or shop on Dadu Food?",
-    answer: "Fill in the partner application form on the Partner With Us page on dadufood.store with your shop name, the owner or manager's name, your WhatsApp number and your shop address in Dadu. Dadu Food charges a simple 10% commission on each order — no upfront setup fee and no monthly fee, so you keep 90% of every order. The onboarding team will call you within 24 hours to confirm your menu, prices and hours, and your shop usually goes live within a day or two. You can also call or WhatsApp 03277004471.",
+    answer: "Fill in the partner application form on the Partner With Us page on dadufood.store with your shop name, the owner or manager's name, your WhatsApp number and your shop address in Dadu. Dadu Food charges a simple 10% commission on each order — no upfront setup fee and no monthly fee, so you keep 90% of every order. The onboarding team will call you within 24 hours to confirm your menu, prices and hours, and your shop usually goes live within a day or two.",
   },
 ];
 
@@ -230,9 +229,9 @@ export const ROUTES = [
   // coordinator in fix-B-seo.md.
   {
     path: "/",
-    title: "Food Delivery in Dadu | Dadu Food — 20–35 Min",
+    title: "Food Delivery in Dadu | Dadu Food — 25–35 Min",
     description:
-      "Food delivery in Dadu, Sindh — biryani, pizza, zinger burgers, karahi & groceries delivered in 20–35 min. Cash on Delivery & Easypaisa. Call 03277004471.",
+      "Food delivery in Dadu, Sindh — pizza, zinger burgers, BBQ, rolls & groceries delivered in 25–35 min. Cash on Delivery & Easypaisa..",
     canonical: `${ORIGIN}/`,
     breadcrumb: null,
     jsonLd: "home",
@@ -244,7 +243,7 @@ export const ROUTES = [
     path: "/shop/dadu-fast-food-kitchen",
     title: "Dadu Fast Food & Kitchen Menu & Online Delivery in Dadu | Dadu Food",
     description:
-      "Freshly baked pizzas, zinger burgers, crispy broast, and deals across Dadu. Delivery in 20–35 min.",
+      "Freshly baked pizzas, zinger burgers, crispy broast, and deals across Dadu. Delivery in 25–35 min.",
     canonical: `${ORIGIN}/shop/dadu-fast-food-kitchen`,
     breadcrumb: "Dadu Fast Food & Kitchen",
     jsonLd: "shop",
@@ -260,11 +259,11 @@ export const ROUTES = [
       sections: [
         {
           h2: "Order online from Dadu Fast Food & Kitchen in Dadu",
-          p: "Looking for chicken biryani Dadu or a crispy zinger burger Dadu? Dadu Fast Food & Kitchen serves freshly baked pizzas, zinger burgers and crispy broast across Dadu city, delivered hot in 20–35 minutes for Rs 70. Pay by Cash on Delivery or Easypaisa.",
+          p: "Looking for chicken biryani Dadu or a crispy zinger burger Dadu? Dadu Fast Food & Kitchen serves freshly baked pizzas, zinger burgers and crispy broast across Dadu city, delivered hot in 25–35 minutes for Rs 70. Pay by Cash on Delivery or Easypaisa.",
         },
         {
           h2: "Delivery hours & payment",
-          p: "Food delivery runs daily from 12:00 PM to 11:00 PM. Delivery fee Rs 70. Pay by Cash on Delivery or Easypaisa. Call or WhatsApp 03277004471. Address: Station Road, Dadu, Sindh 76200.",
+          p: "Food delivery runs daily from 4:00 PM to 12:00 AM. Delivery fee Rs 70. Pay by Cash on Delivery or Easypaisa. Address: Station Road, Dadu, Sindh 76200.",
         },
       ],
     },
@@ -273,7 +272,7 @@ export const ROUTES = [
     path: "/shop/s-m-bilal-hotel",
     title: "S M Bilal Hotel Menu & Online Delivery in Dadu | Dadu Food",
     description:
-      "Dadu BBQ, mutton karahi, seekh kababs, and fresh tandoori naan. Delivery in 20–35 min.",
+      "Dadu BBQ, mutton karahi, seekh kababs, and fresh tandoori naan. Delivery in 25–35 min.",
     canonical: `${ORIGIN}/shop/s-m-bilal-hotel`,
     breadcrumb: "S M Bilal Hotel",
     jsonLd: "shop",
@@ -288,11 +287,11 @@ export const ROUTES = [
       sections: [
         {
           h2: "Order online from S M Bilal Hotel in Dadu",
-          p: "S M Bilal Hotel is the place for chicken karahi Dadu and BBQ Dadu — mutton karahi, seekh kababs and fresh tandoori naan, delivered hot across Dadu city in 20–35 minutes. Delivery is Rs 70 and you can pay by Cash on Delivery or Easypaisa.",
+          p: "S M Bilal Hotel is the place for chicken karahi Dadu and BBQ Dadu — mutton karahi, seekh kababs and fresh tandoori naan, delivered hot across Dadu city in 25–35 minutes. Delivery is Rs 70 and you can pay by Cash on Delivery or Easypaisa.",
         },
         {
           h2: "Delivery hours & payment",
-          p: "Food delivery runs daily from 12:00 PM to 11:00 PM. Delivery fee Rs 70. Pay by Cash on Delivery or Easypaisa. Call or WhatsApp 03277004471. Address: Station Road, Dadu, Sindh 76200.",
+          p: "Food delivery runs daily from 4:00 PM to 12:00 AM. Delivery fee Rs 70. Pay by Cash on Delivery or Easypaisa. Address: Station Road, Dadu, Sindh 76200.",
         },
       ],
     },
@@ -301,7 +300,7 @@ export const ROUTES = [
     path: "/shop/tasty-bites-dadu",
     title: "Tasty Bites Dadu Menu & Online Delivery in Dadu | Dadu Food",
     description:
-      "Creamy pastas, loaded lasagna, grilled sandwiches, and pizzas in Dadu. Delivery in 20–35 min.",
+      "Creamy pastas, loaded lasagna, grilled sandwiches, and pizzas in Dadu. Delivery in 25–35 min.",
     canonical: `${ORIGIN}/shop/tasty-bites-dadu`,
     breadcrumb: "Tasty Bites Dadu",
     jsonLd: "shop",
@@ -316,11 +315,11 @@ export const ROUTES = [
       sections: [
         {
           h2: "Order online from Tasty Bites Dadu in Dadu",
-          p: "Tasty Bites Dadu serves pizza in Dadu — creamy pastas, loaded lasagna, grilled sandwiches and fresh pizzas — along with chicken shawarma Dadu orders. Everything is delivered hot in 20–35 minutes for Rs 70, with Cash on Delivery or Easypaisa.",
+          p: "Tasty Bites Dadu serves pizza in Dadu — creamy pastas, loaded lasagna, grilled sandwiches and fresh pizzas — along with chicken shawarma Dadu orders. Everything is delivered hot in 25–35 minutes for Rs 70, with Cash on Delivery or Easypaisa.",
         },
         {
           h2: "Delivery hours & payment",
-          p: "Food delivery runs daily from 12:00 PM to 11:00 PM. Delivery fee Rs 70. Pay by Cash on Delivery or Easypaisa. Call or WhatsApp 03277004471. Address: Station Road, Dadu, Sindh 76200.",
+          p: "Food delivery runs daily from 4:00 PM to 12:00 AM. Delivery fee Rs 70. Pay by Cash on Delivery or Easypaisa. Address: Station Road, Dadu, Sindh 76200.",
         },
       ],
     },
@@ -331,7 +330,7 @@ export const ROUTES = [
     path: "/grocery",
     title: "Grocery Delivery in Dadu | Dadu Food",
     description:
-      "Grocery delivery in Dadu — 297 items in 13 categories, delivered in 20–35 min for Rs 100. Order from the morning. Cash on Delivery & Easypaisa. Call 03277004471",
+      "Grocery delivery in Dadu — everyday items (currently locked), delivered in 25–35 min for Rs 100. Order from the morning. Cash on Delivery & Easypaisa. Call 03277004471",
     canonical: `${ORIGIN}/grocery`,
     breadcrumb: "Grocery Delivery in Dadu",
     jsonLd: "standard",
@@ -339,12 +338,12 @@ export const ROUTES = [
       h1: "Grocery Delivery in Dadu",
       sections: [
         {
-          h2: "Grocery delivery in Dadu — 297 items in 13 categories",
+          h2: "Grocery delivery in Dadu — everyday items (currently locked)",
           p: "Dadu Food delivers groceries across Dadu city — 297 grocery items in 13 categories, including atta, rice, cooking oil, tea, milk, spices, snacks, personal care, cleaning products and household items. Grocery orders can be placed from the morning.",
         },
         {
           h2: "Delivery fee & payment",
-          p: "Delivery fee Rs 100 for grocery orders, delivered in 20–35 minutes. Pay by Cash on Delivery or Easypaisa. Call or WhatsApp 03277004471. Address: Station Road, Dadu, Sindh 76200.",
+          p: "Delivery fee Rs 100 for grocery orders, delivered in 25–35 minutes. Pay by Cash on Delivery or Easypaisa. Address: Station Road, Dadu, Sindh 76200.",
         },
       ],
     },
@@ -353,7 +352,7 @@ export const ROUTES = [
     path: "/pharmacy",
     title: "Medicine Delivery in Dadu | Dadu Food",
     description:
-      "Medicine delivery in Dadu — 11 medicines delivered to your home for Rs 30. Cash on Delivery & Easypaisa. Order from the morning. Call 03277004471.",
+      "Medicine delivery in Dadu — essential medicines delivered to your home for Rs 30. Cash on Delivery & Easypaisa. Order from the morning..",
     canonical: `${ORIGIN}/pharmacy`,
     breadcrumb: "Medicine Delivery in Dadu",
     jsonLd: "standard",
@@ -361,12 +360,12 @@ export const ROUTES = [
       h1: "Medicine Delivery in Dadu",
       sections: [
         {
-          h2: "Medicine delivery in Dadu — 11 medicines",
+          h2: "Medicine delivery in Dadu — essential medicines",
           p: "Dadu Food has a Medicine & Pharmacy category, so you can order medicines and health products for home delivery in Dadu city. Medicine orders can be placed from the morning, and are delivered to your home for a Rs 30 medicine-only delivery fee.",
         },
         {
           h2: "Payment & contact",
-          p: "Pay by Cash on Delivery or Easypaisa. Call or WhatsApp 03277004471. Address: Station Road, Dadu, Sindh 76200.",
+          p: "Pay by Cash on Delivery or Easypaisa. Address: Station Road, Dadu, Sindh 76200.",
         },
       ],
     },
@@ -376,7 +375,7 @@ export const ROUTES = [
     path: "/restaurants",
     title: "Restaurants in Dadu — Order Food Online | Dadu Food",
     description:
-      "Restaurants in Dadu — order food online from Dadu Fast Food & Kitchen, S M Bilal Hotel & Tasty Bites Dadu. Biryani, pizza, karahi & BBQ in 20–35 min, Rs 70.",
+      "Restaurants in Dadu — order food online from Dadu Fast Food & Kitchen, S M Bilal Hotel & Tasty Bites Dadu. Biryani, pizza, karahi & BBQ in 25–35 min, Rs 70.",
     canonical: `${ORIGIN}/restaurants`,
     breadcrumb: "Restaurants in Dadu",
     jsonLd: "standard",
@@ -385,11 +384,11 @@ export const ROUTES = [
       sections: [
         {
           h2: "Restaurants in Dadu — order food online",
-          p: "Order food online in Dadu from Dadu Fast Food & Kitchen, S M Bilal Hotel and Tasty Bites Dadu. Dadu Fast Food & Kitchen serves freshly baked pizzas, zinger burgers and crispy broast; S M Bilal Hotel serves Dadu BBQ, mutton karahi, seekh kababs and fresh tandoori naan; Tasty Bites Dadu serves creamy pastas, loaded lasagna, grilled sandwiches and pizzas. Biryani, zinger burgers, pizza, karahi and BBQ are delivered hot across Dadu city in 20–35 minutes for Rs 70. Pay by Cash on Delivery or Easypaisa.",
+          p: "Order food online in Dadu from Dadu Fast Food & Kitchen, S M Bilal Hotel and Tasty Bites Dadu. Dadu Fast Food & Kitchen serves freshly baked pizzas, zinger burgers and crispy broast; S M Bilal Hotel serves Dadu BBQ, mutton karahi, seekh kababs and fresh tandoori naan; Tasty Bites Dadu serves creamy pastas, loaded lasagna, grilled sandwiches and pizzas. Biryani, zinger burgers, pizza, karahi and BBQ are delivered hot across Dadu city in 25–35 minutes for Rs 70. Pay by Cash on Delivery or Easypaisa.",
         },
         {
           h2: "Delivery hours & payment",
-          p: "Food delivery runs daily from 12:00 PM to 11:00 PM. Delivery fee Rs 70. Pay by Cash on Delivery or Easypaisa. Call or WhatsApp 03277004471. Address: Station Road, Dadu, Sindh 76200.",
+          p: "Food delivery runs daily from 4:00 PM to 12:00 AM. Delivery fee Rs 70. Pay by Cash on Delivery or Easypaisa. Address: Station Road, Dadu, Sindh 76200.",
         },
       ],
     },
@@ -398,7 +397,7 @@ export const ROUTES = [
     path: "/hotels",
     title: "Hotels in Dadu — Order Food Online | Dadu Food",
     description:
-      "Hotels in Dadu — S M Bilal Hotel: BBQ, mutton karahi, seekh kababs & tandoori naan delivered in 20–35 min for Rs 70. More Dadu hotels joining soon.",
+      "Hotels in Dadu — S M Bilal Hotel: BBQ, mutton karahi, seekh kababs & tandoori naan delivered in 25–35 min for Rs 70. More Dadu hotels joining soon.",
     canonical: `${ORIGIN}/hotels`,
     breadcrumb: "Hotels in Dadu",
     jsonLd: "standard",
@@ -407,11 +406,11 @@ export const ROUTES = [
       sections: [
         {
           h2: "Hotels in Dadu — S M Bilal Hotel",
-          p: "S M Bilal Hotel is the only hotel listed on Dadu Food so far. It serves Dadu BBQ, mutton karahi, seekh kababs and fresh tandoori naan, delivered hot across Dadu city in 20–35 minutes for Rs 70. Pay by Cash on Delivery or Easypaisa.",
+          p: "S M Bilal Hotel is the only hotel listed on Dadu Food so far. It serves Dadu BBQ, mutton karahi, seekh kababs and fresh tandoori naan, delivered hot across Dadu city in 25–35 minutes for Rs 70. Pay by Cash on Delivery or Easypaisa.",
         },
         {
           h2: "More hotels joining soon",
-          p: "More hotels in Dadu are joining Dadu Food soon. If you run a hotel in Dadu, list your hotel with us — apply at /partner-with-us or call or WhatsApp 03277004471. Food delivery runs daily from 12:00 PM to 11:00 PM. Address: Station Road, Dadu, Sindh 76200.",
+          p: "More hotels in Dadu are joining Dadu Food soon. If you run a hotel in Dadu, list your hotel with us — apply at /partner-with-us. Food delivery runs daily from 4:00 PM to 12:00 AM. Address: Station Road, Dadu, Sindh 76200.",
         },
       ],
     },
@@ -424,7 +423,7 @@ export const ROUTES = [
     path: "/about",
     title: "About Us — Dadu's Trusted Food Delivery | Dadu Food",
     description:
-      "Learn how Dadu Food connects Dadu City households with trusted local restaurants and daily groceries from 12:00 PM to 11:00 PM.",
+      "Learn how Dadu Food connects Dadu City households with trusted local restaurants and daily groceries from 4:00 PM to 12:00 AM.",
     canonical: `${ORIGIN}/about`,
     breadcrumb: "About Us — Dadu's Trusted Food Delivery",
     jsonLd: "standard",
@@ -433,7 +432,7 @@ export const ROUTES = [
       sections: [
         {
           h2: "About Dadu Food",
-          p: "Dadu Food is Dadu city's own food, grocery and medicine delivery service. Order food online in Dadu from local restaurants and get it delivered hot to your home in 20 to 35 minutes. Delivery fee Rs 70 for food orders and Rs 100 for grocery orders. Payment by Cash on Delivery (COD) or Easypaisa only. Food delivery hours: 12:00 PM to 11:00 PM, seven days a week. Call or WhatsApp 03277004471. Address: Station Road, Dadu, Sindh 76200.",
+          p: "Dadu Food is Dadu city's own food, grocery and medicine delivery service. Order food online in Dadu from local restaurants and get it delivered hot to your home in 25 to 35 minutes. Delivery fee Rs 70 for food orders and Rs 100 for grocery orders. Payment by Cash on Delivery (COD) or Easypaisa only. Food delivery hours: 4:00 PM to 12:00 AM, seven days a week. Address: Station Road, Dadu, Sindh 76200.",
         },
         {
           h2: "Our story",
@@ -444,22 +443,22 @@ export const ROUTES = [
   },
   {
     path: "/contact",
-    title: "Contact Dadu Food Helpline (03277004471) | Dadu Food",
+    title: "Contact Dadu Food | Dadu Food",
     description:
-      "Reach Dadu Food support on Station Road, Dadu or call/WhatsApp 03277004471 daily between 12:00 PM and 11:00 PM.",
+      "Reach Dadu Food support on Station Road, Dadu or email support@dadufood.pk daily between 4:00 PM and 12:00 AM.",
     canonical: `${ORIGIN}/contact`,
-    breadcrumb: "Contact Dadu Food Helpline (03277004471)",
+    breadcrumb: "Contact Dadu Food",
     jsonLd: "standard",
     noscript: {
       h1: "Contact Dadu Food",
       sections: [
         {
           h2: "Customer support — Dadu Food helpline",
-          p: "Need help with an order, refund, or partnership? Our local Dadu support team is here daily. Call or WhatsApp the helpline at 03277004471 between 12:00 PM and 11:00 PM, or email support@dadufood.pk.",
+          p: "Need help with an order, refund, or partnership? Our local Dadu support team is here daily. Email support@dadufood.pk between 4:00 PM and 12:00 AM, or use the Contact page.",
         },
         {
           h2: "Office address",
-          p: "Dadu Food, Station Road, Dadu, Sindh 76200, Pakistan. Food delivery runs from 12:00 PM to 11:00 PM every day; grocery and medicine orders can be placed from the morning.",
+          p: "Dadu Food, Station Road, Dadu, Sindh 76200, Pakistan. Food delivery runs from 4:00 PM to 12:00 AM every day; grocery and medicine orders can be placed from the morning.",
         },
       ],
     },
@@ -481,7 +480,7 @@ export const ROUTES = [
         },
         {
           h2: "How to join",
-          p: "Fill in the application form with your restaurant or shop name, the owner or manager's name, your WhatsApp number and your shop address in Dadu. Our onboarding manager will call you within 24 hours to confirm your menu, prices and opening hours. Your kitchen usually goes live within a day or two of your call. You can also call or WhatsApp our helpline at 03277004471.",
+          p: "Fill in the application form with your restaurant or shop name, the owner or manager's name, your WhatsApp number and your shop address in Dadu. Our onboarding manager will call you within 24 hours to confirm your menu, prices and opening hours. Your kitchen usually goes live within a day or two of your call.",
         },
       ],
     },
@@ -503,7 +502,7 @@ export const ROUTES = [
         },
         {
           h2: "What you need",
-          p: "Your own vehicle — a motorbike (70cc or 125cc), an electric bike or a bicycle — in good working condition, a mobile phone for the rider panel, your CNIC available for verification, and good knowledge of Dadu city. Fill in the application form and our fleet supervisor in Dadu will contact you shortly. You can also call or WhatsApp our helpline at 03277004471.",
+          p: "Your own vehicle — a motorbike (70cc or 125cc), an electric bike or a bicycle — in good working condition, a mobile phone for the rider panel, your CNIC available for verification, and good knowledge of Dadu city. Fill in the application form and our fleet supervisor in Dadu will contact you shortly.",
         },
       ],
     },
@@ -525,7 +524,7 @@ export const ROUTES = [
         },
         {
           h2: "Cancellations, payments & hours",
-          p: "You may cancel an order from your Order Tracker before the kitchen marks it as Preparing or Dispatched. We accept Cash on Delivery (COD) and Easypaisa. Dadu Food serves Dadu city, Sindh, and food delivery runs from 12:00 PM to 11:00 PM every day. Grocery and medicine orders can be placed from the morning.",
+          p: "You may cancel an order from your Order Tracker before the kitchen marks it as Preparing or Dispatched. We accept Cash on Delivery (COD) and Easypaisa. Dadu Food serves Dadu city, Sindh, and food delivery runs from 4:00 PM to 12:00 AM every day. Grocery and medicine orders can be placed from the morning.",
         },
       ],
     },
@@ -547,7 +546,7 @@ export const ROUTES = [
         },
         {
           h2: "Data sharing & your rights",
-          p: "Your delivery address and phone number are shared only with the assigned restaurant and rider fulfilling your active order. We never sell customer contact numbers to third parties. To request account or data deletion, contact our helpline at 03277004471 or email support@dadufood.pk.",
+          p: "Your delivery address and phone number are shared only with the assigned restaurant and rider fulfilling your active order. We never sell customer contact numbers to third parties. To request account or data deletion, email support@dadufood.pk.",
         },
       ],
     },
@@ -569,7 +568,7 @@ export const ROUTES = [
         },
         {
           h2: "Missing, wrong, or damaged items",
-          p: "If an item is missing, spilled, or incorrect upon delivery, report it within 30 minutes via WhatsApp at 03277004471 with your unique Order ID and a quick photo. We will arrange an immediate replacement or full item refund.",
+          p: "If an item is missing, spilled, or incorrect upon delivery, report it within 30 minutes via the Contact page with your unique Order ID and a quick photo. We will arrange an immediate replacement or full item refund.",
         },
       ],
     },
@@ -623,7 +622,6 @@ export function buildJsonLd(route) {
       description: s.oneLineDescription,
       url: route.canonical,
       image: OG_IMAGE,
-      telephone: PHONE_INTL,
       servesCuisine: s.servesCuisine,
       priceRange: "Rs. 80 – Rs. 2,500",
       openingHours: "Mo-Su 12:00-23:00",

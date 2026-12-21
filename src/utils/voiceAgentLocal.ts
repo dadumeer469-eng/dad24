@@ -316,7 +316,7 @@ export function createLocalVoiceAgent(menu: LocalMenuItem[], orders: LocalOrder[
       return "Special Offers سیکشن میں موجودہ آفرز دیکھ سکتے ہیں۔ کوئی بھی آفر ہو، وہ وہیں نظر آئے گی۔";
     }
     if (hasAny(tokens, ["number", "rabta", "contact", "نمبر", "رابطہ", "phone", "call"])) {
-      return "آپ سیدھا 03277004471 پر کال کر سکتے ہیں۔";
+      return "آپ ویب سائٹ کے Contact page سے رابطہ کر سکتے ہیں۔";
     }
     return null;
   }

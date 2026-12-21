@@ -1,5 +1,4 @@
 import { SystemSettings } from "../types";
-import { formatOrderId } from "./catalogNormalizer";
 
 export const DEFAULT_FOOD_RESTAURANT = "Dadu Fast Food & Kitchen";
 
@@ -101,9 +100,11 @@ function pickConfigPhone(config: any): string | undefined {
 }
 
 /**
- * Looks up the restaurant's WhatsApp number from deliverySettings.restaurantStatuses[restaurantName]
- * (checking whatsapp, whatsappNumber, then phone), falling back to deliverySettings.whatsappNumber.
- * Returns "" if neither is configured.
+ * Looks up ONLY the restaurant's own WhatsApp number from
+ * deliverySettings.restaurantStatuses[restaurantName] (checking whatsapp,
+ * whatsappNumber, then phone). There is deliberately NO platform/personal
+ * fallback: if the restaurant has no number configured, returns "" and no
+ * WhatsApp tab opens.
  */
 export function resolveRestaurantWhatsAppNumber(
   restaurantName: string,
@@ -129,11 +130,11 @@ export function resolveRestaurantWhatsAppNumber(
   }
 
   const normalizedRestPhone = formatWhatsAppPhone(rawPhone);
-  if (normalizedRestPhone) {
-    return normalizedRestPhone;
+  // Personal/platform number must never receive orders.
+  if (!normalizedRestPhone || normalizedRestPhone === "923277004471") {
+    return "";
   }
-
-  return formatWhatsAppPhone(deliverySettings?.whatsappNumber);
+  return normalizedRestPhone;
 }
 
 function resolveGoogleMapsLocationUrl(order: any): string {
@@ -172,25 +173,21 @@ function formatAddOnsSummary(selectedAddOns: any, quantity: number): string {
 }
 
 /**
- * Builds the readable WhatsApp receipt/order text containing customer name, phone,
- * address, Google Maps location link, ordered items with variants/add-ons/notes,
- * delivery preferences, and total bill.
+ * Builds a SHORT, easy Sindhi (Roman) WhatsApp order message for the
+ * restaurant: name, number, address, pin location, items and total only.
+ * Restaurant staff found the old long English receipt hard to understand.
  */
 export function buildWhatsAppText(
   order: any,
   restaurantName?: string,
   itemFilter?: (item: any) => boolean,
 ): string {
-  const orderIdShort = formatOrderId(order?.id).replace(/^#/, "");
-  const customerName = order?.userName || order?.name || "Valued Customer";
+  const customerName = order?.userName || order?.name || "";
   const customerPhone = order?.userPhone || order?.phone || "";
   const customerAddress =
-    order?.deliveryAddress || order?.userAddress || order?.address || "Dadu Address";
+    order?.deliveryAddress || order?.userAddress || order?.address || "";
   const mapsLocationUrl = resolveGoogleMapsLocationUrl(order);
   const allItems: any[] = Array.isArray(order?.items) ? order.items : [];
-  const createdAtFormatted = formatOrderDateTime(
-    order?.createdAt || order?.date || order?.timestamp || order?.updatedAt,
-  );
 
   let filteredItems = allItems;
   if (itemFilter) {
@@ -203,110 +200,47 @@ export function buildWhatsAppText(
     );
     filteredItems = matched.length > 0 ? matched : allItems;
   }
+  const isSubset = filteredItems.length < allItems.length;
 
-  const distinctRestaurants = Array.from(
-    new Set(
-      allItems
-        .map((it: any) => (it?.restaurantName || DEFAULT_FOOD_RESTAURANT).trim())
-        .filter(Boolean),
-    ),
-  );
-  const isMultiRestaurantSubset = Boolean(
-    (restaurantName || itemFilter) &&
-      (distinctRestaurants.length > 1 || filteredItems.length < allItems.length),
-  );
-
-  const filteredSubtotal = filteredItems.reduce(
-    (sum: number, it: any) => sum + Number(it?.price || 0) * Number(it?.quantity || 1),
-    0,
-  );
-
-  const itemsListText = filteredItems
+  const itemsText = filteredItems
     .map((it: any) => {
       const qty = Number(it?.quantity || 1);
       const lineTotal = Number(it?.price || 0) * qty;
-      const showRestTag = !restaurantName && distinctRestaurants.length > 1 && it?.restaurantName;
-      const mainLine = `• *${qty}x ${it.name}* - Rs. ${lineTotal}${
-        it.selectedSize ? ` (${it.selectedSize})` : ""
-      }${it.selectedFlavor ? ` (${it.selectedFlavor})` : ""}${
-        showRestTag ? ` [${it.restaurantName}]` : ""
-      }`;
-      const details: string[] = [];
-      const addOnsSummary = formatAddOnsSummary(it?.selectedAddOns, qty);
-      if (addOnsSummary) {
-        details.push(`   + Add-ons: ${addOnsSummary}`);
-      }
-      const itemNote = (it?.specialInstructions || it?.notes || "").trim();
-      if (itemNote) {
-        details.push(`   📝 Note: ${itemNote}`);
-      }
-      return details.length > 0 ? `${mainLine}\n${details.join("\n")}` : mainLine;
+      const sizeFlavor = [it.selectedSize, it.selectedFlavor].filter(Boolean).join(", ");
+      const addOns = formatAddOnsSummary(it?.selectedAddOns, qty);
+      const note = (it?.specialInstructions || it?.notes || "").trim();
+      const extra = [sizeFlavor, addOns ? `+ ${addOns}` : "", note].filter(Boolean).join(" | ");
+      return `${qty} x ${it.name}${extra ? ` (${extra})` : ""} - Rs. ${lineTotal}`;
     })
     .join("\n");
 
-  const preferenceParts: string[] = [];
-  if (order?.isScheduled && order?.scheduledTime) {
-    preferenceParts.push(`⏰ *Scheduled Time:* ${order.scheduledTime}`);
-  }
-  if (order?.deliverySpeed === "priority") {
-    preferenceParts.push("⚡ *Delivery Speed:* Priority");
-  }
-  const deliveryNotes: string[] = [];
-  if (order?.leaveAtDoor) deliveryNotes.push("Leave at door");
-  if (order?.messageUponArrival) deliveryNotes.push("Message on arrival");
-  if (order?.cutlery) deliveryNotes.push("Include cutlery");
-  if (deliveryNotes.length > 0) {
-    preferenceParts.push(`📌 *Instructions:* ${deliveryNotes.join(", ")}`);
-  }
-  const preferencesBlock = preferenceParts.length > 0 ? `${preferenceParts.join("\n")}\n` : "";
+  const itemsSubtotal = filteredItems.reduce(
+    (sum: number, it: any) => sum + Number(it?.price || 0) * Number(it?.quantity || 1),
+    0,
+  );
+  const total = isSubset
+    ? itemsSubtotal
+    : Number(order?.grandTotal || 0) ||
+      itemsSubtotal + Number(order?.deliveryFee || 0);
+  const deliveryFee = Number(order?.deliveryFee || 0);
 
-  const vDisc = order?.voucher?.discountAmount || 0;
-  const cDisc = order?.coinsUsed || 0;
-  const riderTip = Number(order?.riderTip || 0);
-  const headerLine = restaurantName
-    ? `🧾 *${restaurantName}* 🍽️`
-    : `🧾 *DADU FOOD & GROCERY RECEIPT* 🛍️`;
-
-  const totalsBlock = isMultiRestaurantSubset
-    ? `💵 *Items Subtotal:* Rs. ${filteredSubtotal}`
-    : `💵 *Items Subtotal:* Rs. ${order?.totalPrice ?? filteredSubtotal}
-🛵 *Delivery Fee:* Rs. ${order?.deliveryFee || 0}
-${riderTip > 0 ? `🙏 *Rider Tip:* Rs. ${riderTip}\n` : ""}${
-        vDisc > 0 ? `🎟️ *Voucher Discount:* -Rs. ${vDisc}\n` : ""
-      }${
-        cDisc > 0 ? `🪙 *Loyalty Coins Discount:* -Rs. ${cDisc}\n` : ""
-      }💰 *GRAND TOTAL (Cash to Pay):* *Rs. ${order?.grandTotal || 0}*`;
-
-  const paymentLabel =
-    order?.paymentMethod === "COD" || order?.paymentMethod === "cod"
-      ? "Cash On Delivery (COD)"
-      : order?.paymentMethod || "COD";
-
-  return `${headerLine}
-━━━━━━━━━━━━━━━━━━━━━
-🆔 *Order ID:* #${orderIdShort}
-📅 *Date:* ${createdAtFormatted}
-👤 *Customer:* ${customerName}
-📞 *Phone:* ${customerPhone}
-📍 *Address:* ${customerAddress}
-${mapsLocationUrl ? `🗺️ *Location (Map):* ${mapsLocationUrl}\n` : ""}${
-    order?.riderName ? `🛵 *Rider:* ${order.riderName}\n` : ""
-  }${order?.riderPhone ? `📱 *Rider Contact:* ${order.riderPhone}\n` : ""}${preferencesBlock}
-🛒 *ORDER ITEMS:*
--------------------------------------
-${itemsListText}
-
--------------------------------------
-${totalsBlock}
-💳 *Payment:* ${paymentLabel}
-━━━━━━━━━━━━━━━━━━━━━
-JazakAllah for ordering with Dadu Food! 🙏
-For help or inquiries, contact us on WhatsApp.`;
+  const lines = [
+    "Assalamualaikum, naya order aayo aahe.",
+    customerName ? `Naalo: ${customerName}` : "",
+    customerPhone ? `Number: ${customerPhone}` : "",
+    customerAddress ? `Pato: ${customerAddress}` : "",
+    mapsLocationUrl ? `Location: ${mapsLocationUrl}` : "",
+    "",
+    itemsText,
+    "",
+    `Kul paisa: Rs. ${total}${!isSubset && deliveryFee > 0 ? ` (delivery Rs. ${deliveryFee} samet)` : ""}`,
+  ];
+  return lines.filter((line, i) => line !== "" || lines[i - 1] !== "").join("\n").trim();
 }
 
 /**
  * Returns WhatsApp forwarding targets for every distinct food restaurant in an order
- * that has either a restaurant-specific phone/whatsapp or a platform fallback whatsappNumber.
+ * that has a restaurant-specific phone/whatsapp configured.
  */
 export function getRestaurantWhatsAppTargets(
   order: any,
