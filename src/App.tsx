@@ -104,7 +104,7 @@ import {
 import type { VoiceOrder, VoiceOrderResult } from "./components/VoiceOrderModal";
 const VoiceOrderModal = React.lazy(() => import("./components/VoiceOrderModal"));
 const ChatAgentModal = React.lazy(() => import("./components/ChatAgentModal"));
-import IncomingCallModal from "./components/IncomingCallModal";
+const IncomingCallModal = React.lazy(() => import("./components/IncomingCallModal"));
 import { listenIncomingCalls, type CallDoc } from "./utils/webrtcCall";
 import {
   bindCallAudioUnlock,
@@ -112,8 +112,8 @@ import {
   showIncomingCallNotification,
 } from "./utils/callRingtone";
 import { primeAudio } from "./utils/primeAudio";
-import OrderTracker from "./components/OrderTracker";
-import AuthModal from "./components/AuthModal";
+const OrderTracker = React.lazy(() => import("./components/OrderTracker"));
+const AuthModal = React.lazy(() => import("./components/AuthModal"));
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
 // Staff-only panels load on demand so the first paint stays fast for customers
 const AdminPanel = React.lazy(() => import("./components/AdminPanel"));
@@ -124,8 +124,8 @@ const RiderPanel = React.lazy(() => import("./components/RiderPanel"));
 const MapLocationPickerModal = React.lazy(() => import("./components/MapLocationPickerModal"));
 const CartDrawer = React.lazy(() => import("./components/CartDrawer"));
 const GroceryCartDrawer = React.lazy(() => import("./components/GroceryCartDrawer"));
-import FoodDetailModal from "./components/FoodDetailModal";
-import DealPopupModal from "./components/DealPopupModal";
+const FoodDetailModal = React.lazy(() => import("./components/FoodDetailModal"));
+const DealPopupModal = React.lazy(() => import("./components/DealPopupModal"));
 const GroceryModule = React.lazy(() => import("./components/GroceryModule"));
 import DirectoryView, { DIRECTORY_RESTAURANTS, getDirectoryImageUrl } from "./components/DirectoryView";
 import {
@@ -136,12 +136,12 @@ import {
   TrendingNow,
   FilterChipsRow,
 } from "./components/CarrotoHome";
-import OrderSuccessAnimation from "./components/OrderSuccessAnimation";
+const OrderSuccessAnimation = React.lazy(() => import("./components/OrderSuccessAnimation"));
 const OrderHistoryDrawer = React.lazy(() => import("./components/OrderHistoryDrawer"));
-import OrderChat from "./components/OrderChat";
+const OrderChat = React.lazy(() => import("./components/OrderChat"));
 import BottomNavBar from "./components/BottomNavBar";
 import ScrollProgress from "./components/ScrollProgress";
-import MobileAccountDrawer from "./components/MobileAccountDrawer";
+const MobileAccountDrawer = React.lazy(() => import("./components/MobileAccountDrawer"));
 import { LazyImage } from "./components/LazyImage";
 import DaduLogoLoader from "./components/DaduLogoLoader";
 import OpeningSplash from "./components/OpeningSplash";
@@ -1839,7 +1839,7 @@ export default function App() {
 
     let animationFrameId: number;
     const startTime = performance.now();
-    const duration = 1700;
+    const duration = 800;
 
     const updateProgress = (currentTime: number) => {
       const elapsed = currentTime - startTime;
@@ -1956,7 +1956,7 @@ export default function App() {
             patched.mode === "patched" ? patched.readAt : Date.now(),
           );
           setIsLoadingDishes(false);
-          preloadImages(list.slice(0, 20).map((d) => d.imageUrl));
+          preloadImages(list.slice(0, 4).map((d) => d.imageUrl));
           return;
         }
         // mode "full" — fall through to the full fetch below.
@@ -1981,7 +1981,7 @@ export default function App() {
           setIsLoadingDishes(false);
           setCachedData("dadu_cached_dishes", mergedList);
           writeCatalogCache("menu", mergedList);
-          preloadImages(mergedList.slice(0, 20).map((d) => d.imageUrl));
+          preloadImages(mergedList.slice(0, 4).map((d) => d.imageUrl));
           // One-time menu data corrections (owner-approved): remove implausible
           // luxury items, fix the Biryani/Sada Roti descriptions, move steaks
           // out of the Tea & Chai category. Runs once per page load; after the
@@ -2379,13 +2379,14 @@ export default function App() {
         setIsLoadingGrocery(false);
       }
     };
-    fetchGroceryCategories();
+    const groceryCatTimer = window.setTimeout(fetchGroceryCategories, 3000); // food home pehle paint, grocery baad me
     const handleVisibility = () => {
       if (!document.hidden) fetchGroceryCategories();
     };
     document.addEventListener("visibilitychange", handleVisibility);
     return () => {
       cancelled = true;
+      window.clearTimeout(groceryCatTimer);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [catalogRefreshTick]);
@@ -2457,7 +2458,7 @@ export default function App() {
             patched.mode === "patched" ? patched.readAt : Date.now(),
           );
           setIsLoadingGrocery(false);
-          preloadImages(list.slice(0, 20).map((prod) => prod.imageUrl));
+          /* grocery locked: images preload nahi, slow net par bandwidth bache */
           return;
         }
         // mode "full" — fall through to the full fetch below.
@@ -2491,7 +2492,7 @@ export default function App() {
         setCachedData("dadu_cached_grocery_products", displayList);
         writeCatalogCache("groceryProducts", displayList);
         setIsLoadingGrocery(false);
-        preloadImages(displayList.slice(0, 20).map((p) => p.imageUrl));
+        /* grocery locked: images preload nahi */
         // Seed the 297 owner grocery items once if any are missing from Firestore.
         if (!grocerySeedAttemptedRef.current) {
           grocerySeedAttemptedRef.current = true;
@@ -2576,13 +2577,14 @@ export default function App() {
         console.warn("Grocery delivery config notice:", handleFirestoreError(err));
       }
     };
-    fetchGroceryDeliveryConfig();
+    const groceryCfgTimer = window.setTimeout(fetchGroceryDeliveryConfig, 3000);
     const handleVisibility = () => {
       if (!document.hidden) fetchGroceryDeliveryConfig();
     };
     document.addEventListener("visibilitychange", handleVisibility);
     return () => {
       cancelled = true;
+      window.clearTimeout(groceryCfgTimer);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [catalogRefreshTick]);
@@ -5510,7 +5512,7 @@ export default function App() {
         </Suspense>
       )}
 
-      <MobileAccountDrawer
+      {isMobileAccountOpen && (<MobileAccountDrawer
         isOpen={isMobileAccountOpen}
         onClose={() => setIsMobileAccountOpen(false)}
         user={currentUser}
@@ -5533,7 +5535,7 @@ export default function App() {
         onLogout={handleLogout}
         theme={theme}
         onToggleTheme={handleToggleTheme}
-      />
+      />)}
 
       {isSettingsModalOpen && (
         <Suspense fallback={null}>
@@ -5667,7 +5669,7 @@ export default function App() {
       {/* Google sign-in completion (shared by the AuthModal callback AND the
           redirect-result pickup below). Creates/links the Firestore user profile. */}
 
-      <AuthModal
+      {isAuthOpen && (<AuthModal
         isOpen={isAuthOpen}
         onClose={() => setIsAuthOpen(false)}
         onAuthSuccess={async (phone, isStaffMode, password, verifiedFirebaseUid, customOtpVerified) => {
@@ -5906,9 +5908,9 @@ export default function App() {
           setIsAuthOpen(false);
         }}
         onGoogleAuthSuccess={handleGoogleUser}
-      />
+      />)}
 
-      <FoodDetailModal
+      {activeDetailDish && (<FoodDetailModal
         dish={activeDetailDish}
         onClose={() => setActiveDetailDish(null)}
         onAddToCart={handleAddToCart}
@@ -5919,13 +5921,13 @@ export default function App() {
               )
             : false
         }
-      />
+      />)}
 
       {/* Carroto-style featured-deal popup — once per visit (see the
           featuredDealPopupDish memo). No AnimatePresence wrapper needed
           here: DealPopupModal owns its own AnimatePresence + portal,
           exactly like FoodDetailModal. */}
-      <DealPopupModal
+      {showDealPopup && featuredDealPopupDish !== null && (<DealPopupModal
         open={showDealPopup && featuredDealPopupDish !== null}
         imageUrl={featuredDealPopupDish?.imageUrl ?? ""}
         title={featuredDealPopupDish?.name ?? ""}
@@ -5936,7 +5938,7 @@ export default function App() {
           handleAddToCart(featuredDealPopupDish, 1);
         }}
         onClose={handleCloseDealPopup}
-      />
+      />)}
 
       {ORDER_TRACKING_ENABLED && isTrackingModalOpen && activeTrackingOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 sm:p-4 overflow-y-auto backdrop-blur-md">
@@ -5969,7 +5971,7 @@ export default function App() {
         </Suspense>
       )}
 
-      <OrderSuccessAnimation
+      {isSuccessAnimationOpen && (<OrderSuccessAnimation
         isOpen={isSuccessAnimationOpen}
         onClose={() => setIsSuccessAnimationOpen(false)}
         order={successAnimationOrder}
@@ -5983,7 +5985,7 @@ export default function App() {
             setIsHistoryDrawerOpen(true);
           }
         }}
-      />
+      />)}
 
       <AnimatePresence>
       {toastNotification && (
@@ -6778,7 +6780,7 @@ export default function App() {
                 <section className="max-w-7xl mx-auto px-3.5 sm:px-4 pt-2 pb-1">
                   {/* Hero banner with subtle scroll-linked depth parallax */}
                   <HeroParallaxBanner
-                    src="/images/home/hero-banner.jpg"
+                    src="/images/home/hero-banner.webp"
                     alt="Dadu Food — Fast Delivery, 25–35 min, COD & EasyPaisa"
                   />
                     {/* MUNCHI — heavy, prominent chat agent card (user 28 Nov 13:39:

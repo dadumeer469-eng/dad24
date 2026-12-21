@@ -86,9 +86,20 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globIgnores: ['**/AdminPanel-*.js','**/RiderPanel-*.js','**/leaflet-*.js','**/leaflet-*.css','**/AdminVoucherManager-*.js','**/UserVoucherInspectorModal-*.js'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           navigateFallbackDenylist: [/^\/api\//, /^\/__\//],
           runtimeCaching: [
+            {
+              // Dish/restaurant images: pehli dafa ke baad cache se, slow net par dobara download nahi
+              urlPattern: /\/images\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'dadu-images',
+                expiration: { maxEntries: 250, maxAgeSeconds: 60 * 60 * 24 * 30 },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
@@ -142,19 +153,8 @@ export default defineConfig(() => {
       // chunk; Vite warned about chunks over 500 kB). Each vendor chunk is
       // cached independently and only downloaded when actually imported.
       chunkSizeWarningLimit: 500,
-      rollupOptions: {
-        output: {
-          manualChunks: (id) => {
-            if (id.includes('node_modules')) {
-              if (id.includes('firebase')) return 'firebase';
-              if (id.includes('leaflet')) return 'leaflet';
-              if (id.includes('framer-motion') || id.includes('/motion/'))
-                return 'motion';
-            }
-            return undefined;
-          },
-        },
-      },
+      // manualChunks nahi: natural splitting se leaflet/database sirf
+      // lazy chunks (map/admin) me jate hain, first load par nahi.
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

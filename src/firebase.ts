@@ -7,8 +7,6 @@ import {
   persistentLocalCache,
   persistentMultipleTabManager,
 } from "firebase/firestore";
-import { getStorage } from "firebase/storage";
-import { getAnalytics, isSupported } from "firebase/analytics";
 import appletConfig from "../firebase-applet-config.json";
 
 // Silence verbose Firebase network warnings in restricted environments
@@ -28,21 +26,9 @@ const firebaseConfig = {
 // Initialize Firebase App
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 
-// Initialize Analytics safely (only if supported and measurementId is present)
-let analytics: any = null;
-if (firebaseConfig.measurementId && typeof window !== "undefined") {
-  isSupported().then((supported) => {
-    if (supported) {
-      try {
-        analytics = getAnalytics(app);
-      } catch (e) {
-        console.warn("Analytics initialization skipped:", e);
-      }
-    }
-  }).catch(() => {
-    // Ignore analytics check failures in restricted iframe/sandbox environments
-  });
-}
+// Analytics/Storage initial load par nahi: customer phone par sirf Auth+Firestore
+// chahiye, is se firebase chunk chhota rehta hai (speed, 21 Dec 2026).
+const analytics: any = null;
 
 // Persistent IndexedDB multi-tab local cache cuts repeat Firestore reads dramatically
 // while keeping auto-detect long-polling for restricted networks.
@@ -71,7 +57,7 @@ if (typeof window !== "undefined") {
     // Fallback to default in-memory/session persistence if storage is restricted
   });
 }
-const storage = getStorage(app);
+const storage: any = null; // admin upload use nahi karta tha; chunk halka rakho
 
 // Graceful FireStore Error Mapper for diagnostics
 export function handleFirestoreError(err: any): string {
