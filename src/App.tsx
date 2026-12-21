@@ -102,9 +102,30 @@ import {
   viewTransition,
 } from "./utils/motion";
 import type { VoiceOrder, VoiceOrderResult } from "./components/VoiceOrderModal";
-const VoiceOrderModal = React.lazy(() => import("./components/VoiceOrderModal"));
-const ChatAgentModal = React.lazy(() => import("./components/ChatAgentModal"));
-const IncomingCallModal = React.lazy(() => import("./components/IncomingCallModal"));
+
+// Chunk-load retry: after a new deploy, an old cached page may ask for a
+// chunk file that no longer exists ("Failed to fetch dynamically imported
+// module"). Reload once to pick up the fresh page instead of crashing.
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+) {
+  return React.lazy(async () => {
+    try {
+      return await factory();
+    } catch (err) {
+      const key = "dadu_chunk_reload";
+      if (!sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key, "1");
+        window.location.reload();
+        return new Promise<never>(() => {});
+      }
+      throw err;
+    }
+  });
+}
+const VoiceOrderModal = lazyWithRetry(() => import("./components/VoiceOrderModal"));
+const ChatAgentModal = lazyWithRetry(() => import("./components/ChatAgentModal"));
+const IncomingCallModal = lazyWithRetry(() => import("./components/IncomingCallModal"));
 import { listenIncomingCalls, type CallDoc } from "./utils/webrtcCall";
 import {
   bindCallAudioUnlock,
@@ -112,21 +133,21 @@ import {
   showIncomingCallNotification,
 } from "./utils/callRingtone";
 import { primeAudio } from "./utils/primeAudio";
-const OrderTracker = React.lazy(() => import("./components/OrderTracker"));
-const AuthModal = React.lazy(() => import("./components/AuthModal"));
+const OrderTracker = lazyWithRetry(() => import("./components/OrderTracker"));
+const AuthModal = lazyWithRetry(() => import("./components/AuthModal"));
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
 // Staff-only panels load on demand so the first paint stays fast for customers
-const AdminPanel = React.lazy(() => import("./components/AdminPanel"));
-const RiderPanel = React.lazy(() => import("./components/RiderPanel"));
+const AdminPanel = lazyWithRetry(() => import("./components/AdminPanel"));
+const RiderPanel = lazyWithRetry(() => import("./components/RiderPanel"));
 // Map components load on demand (Leaflet ~148 KB): they only render after
 // a user action, and each returns null while closed, so lazy-loading is
 // safe — the map chunk downloads on first open, not on first paint.
-const MapLocationPickerModal = React.lazy(() => import("./components/MapLocationPickerModal"));
-const CartDrawer = React.lazy(() => import("./components/CartDrawer"));
-const GroceryCartDrawer = React.lazy(() => import("./components/GroceryCartDrawer"));
-const FoodDetailModal = React.lazy(() => import("./components/FoodDetailModal"));
-const DealPopupModal = React.lazy(() => import("./components/DealPopupModal"));
-const GroceryModule = React.lazy(() => import("./components/GroceryModule"));
+const MapLocationPickerModal = lazyWithRetry(() => import("./components/MapLocationPickerModal"));
+const CartDrawer = lazyWithRetry(() => import("./components/CartDrawer"));
+const GroceryCartDrawer = lazyWithRetry(() => import("./components/GroceryCartDrawer"));
+const FoodDetailModal = lazyWithRetry(() => import("./components/FoodDetailModal"));
+const DealPopupModal = lazyWithRetry(() => import("./components/DealPopupModal"));
+const GroceryModule = lazyWithRetry(() => import("./components/GroceryModule"));
 import DirectoryView, { DIRECTORY_RESTAURANTS, getDirectoryImageUrl } from "./components/DirectoryView";
 import {
   CategoryIconRow,
@@ -136,21 +157,21 @@ import {
   TrendingNow,
   FilterChipsRow,
 } from "./components/CarrotoHome";
-const OrderSuccessAnimation = React.lazy(() => import("./components/OrderSuccessAnimation"));
-const OrderHistoryDrawer = React.lazy(() => import("./components/OrderHistoryDrawer"));
-const OrderChat = React.lazy(() => import("./components/OrderChat"));
+const OrderSuccessAnimation = lazyWithRetry(() => import("./components/OrderSuccessAnimation"));
+const OrderHistoryDrawer = lazyWithRetry(() => import("./components/OrderHistoryDrawer"));
+const OrderChat = lazyWithRetry(() => import("./components/OrderChat"));
 import BottomNavBar from "./components/BottomNavBar";
 import ScrollProgress from "./components/ScrollProgress";
-const MobileAccountDrawer = React.lazy(() => import("./components/MobileAccountDrawer"));
+const MobileAccountDrawer = lazyWithRetry(() => import("./components/MobileAccountDrawer"));
 import { LazyImage } from "./components/LazyImage";
 import DaduLogoLoader from "./components/DaduLogoLoader";
 import OpeningSplash from "./components/OpeningSplash";
 import { FlyToCartLayer, HeroParallaxBanner, triggerFlyToCart } from "./components/CartMotionEffects";
 import NetworkStatusBanner from "./components/NetworkStatusBanner";
-const CustomerSettingsModal = React.lazy(() =>
+const CustomerSettingsModal = lazyWithRetry(() =>
   import("./components/CustomerSettingsModal").then((m) => ({ default: m.CustomerSettingsModal })),
 );
-const InfoPagesView = React.lazy(() =>
+const InfoPagesView = lazyWithRetry(() =>
   import("./components/InfoPagesView").then((m) => ({ default: m.InfoPagesView })),
 );
 import useLazyBatchLoad from "./hooks/useLazyBatchLoad";
@@ -400,6 +421,7 @@ function isDishClosedNow(dish: {
 }
 
 export default function App() {
+  React.useEffect(() => { sessionStorage.removeItem("dadu_chunk_reload"); }, []);
   useMemoryMonitor("App");
   // Reduced motion: every hero / view / loading animation below collapses
   // to its instant final state when the OS asks for reduced motion.
