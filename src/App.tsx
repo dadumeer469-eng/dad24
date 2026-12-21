@@ -65,7 +65,7 @@ import {
   getRestaurantWhatsAppTargets,
   DEFAULT_FOOD_RESTAURANT,
 } from "./utils/whatsappOrder";
-import { isOrderingOpenPKT, DELIVERY_FEE_RS, GROCERY_LOCKED, ORDER_TRACKING_ENABLED, deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, DELIVERY_FEE_RULE_SHORT } from "./config/siteConfig";
+import { isOrderingOpenPKT, nowMinutesPKT, DELIVERY_FEE_RS, GROCERY_LOCKED, ORDER_TRACKING_ENABLED, deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, DELIVERY_FEE_RULE_SHORT } from "./config/siteConfig";
 import {
   clearSettingsCache,
   readSettingsCache,
@@ -358,7 +358,7 @@ const RESTAURANT_DEFAULT_HOURS: Record<string, { open: string; close: string }> 
 const DEFAULT_FOOD_HOURS = { open: "09:00", close: "23:00" };
 
 function isWithinHours(openStr: string, closeStr: string, now = new Date()): boolean {
-  const current = now.getHours() * 60 + now.getMinutes();
+  const current = nowMinutesPKT(now); // Pakistan time, not device time
   const [openH, openM] = openStr.split(":").map(Number);
   const [closeH, closeM] = closeStr.split(":").map(Number);
   const open = openH * 60 + openM;
@@ -4870,14 +4870,10 @@ export default function App() {
       if (isTemporarilyUnavailable) return true;
 
       if (openingTime && closingTime) {
-        const now = new Date();
-        const currentHour = now.getHours();
-        const currentMinute = now.getMinutes();
+        const currentAbsolute = nowMinutesPKT(); // Pakistan time, not device time
 
         const [openH, openM] = openingTime.split(":").map(Number);
         const [closeH, closeM] = closingTime.split(":").map(Number);
-
-        const currentAbsolute = currentHour * 60 + currentMinute;
         const openAbsolute = openH * 60 + openM;
         const closeAbsolute = closeH * 60 + closeM;
 
@@ -4903,9 +4899,7 @@ export default function App() {
       deliverySettings?.storeOpeningTime &&
       deliverySettings?.storeClosingTime
     ) {
-      const now = new Date();
-      const currentHour = now.getHours();
-      const currentMinute = now.getMinutes();
+      const currentAbsolute = nowMinutesPKT(); // Pakistan time, not device time
 
       const [openH, openM] = deliverySettings.storeOpeningTime
         .split(":")
@@ -4913,8 +4907,6 @@ export default function App() {
       const [closeH, closeM] = deliverySettings.storeClosingTime
         .split(":")
         .map(Number);
-
-      const currentAbsolute = currentHour * 60 + currentMinute;
       const openAbsolute = openH * 60 + openM;
       const closeAbsolute = closeH * 60 + closeM;
 
@@ -4968,14 +4960,10 @@ export default function App() {
       }
 
       if (isAvailable !== false && dish.openingTime && dish.closingTime) {
-        const now = new Date();
-        const currentHour = now.getHours();
-        const currentMinute = now.getMinutes();
+        const currentAbsolute = nowMinutesPKT(); // Pakistan time, not device time
         
         const [openH, openM] = dish.openingTime.split(":").map(Number);
         const [closeH, closeM] = dish.closingTime.split(":").map(Number);
-        
-        const currentAbsolute = currentHour * 60 + currentMinute;
         const openAbsolute = openH * 60 + openM;
         const closeAbsolute = closeH * 60 + closeM;
         
