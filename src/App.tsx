@@ -7916,6 +7916,73 @@ export default function App() {
                     )}
                   </div>
                 </div>
+                {/* Home dish feed (owner instruction 21 Dec): Foodpanda ki
+                    tarah home page par hi saare items scroll karte hue
+                    dikhte jayen — customer ko store par click karne ka
+                    pata na ho to bhi items nazar aayen, site khali na lage.
+                    Sirf default home view par; filter/search par upar wala
+                    catalog grid hi kaam karta hai. Infinite batch loading
+                    wahi visibleFoodDishes/observer istemal karta hai. */}
+                {selectedRestaurant === "All Restaurants" && activeCategory === "All" && !searchQuery && quickFilter === "all" && !showFavoritesOnly && filteredDishes.length > 0 && (
+                  <section className="max-w-7xl mx-auto px-3.5 sm:px-4 mt-6">
+                    <h2 className="text-base sm:text-lg font-semibold tracking-tight text-[#111118] dark:text-[#F5F5F8] mb-1">
+                      Saare Items{" "}
+                      <span className="text-sm font-semibold text-[#5A5A6B] dark:text-[#A3A3B5] tabular-nums">
+                        ({filteredDishes.length} items)
+                      </span>
+                    </h2>
+                    <p className="text-[11px] sm:text-xs font-medium text-[#6E6E80] dark:text-[#A1A1B2] mb-3">
+                      Neeche scroll karte jao, items dikhte jayenge — jo pasand aaye Add kar do
+                    </p>
+                    <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
+                      {visibleFoodDishes.map((dish, idx) => {
+                        const dishRestaurantName =
+                          dish.restaurantName || "Dadu Fast Food & Kitchen";
+                        const isRestaurantClosed =
+                          checkIsRestaurantClosed(dishRestaurantName);
+                        const openingTime =
+                          deliverySettings?.restaurantStatuses?.[
+                            dishRestaurantName
+                          ]?.openingTime ||
+                          deliverySettings?.restaurantStatus?.openingTime;
+                        const isFavorite = favoriteDishIdSet.has(dish.id);
+                        const cartItem = cartItemByDishId.get(dish.id);
+                        const quantityInCart = cartItem ? cartItem.quantity : 0;
+                        return (
+                          <DashboardMenuItemCard
+                            key={`home-feed-${dish.id}`}
+                            dish={dish}
+                            idx={idx}
+                            isRestaurantClosed={isRestaurantClosed}
+                            openingTime={openingTime}
+                            isFavorite={isFavorite}
+                            quantityInCart={quantityInCart}
+                            onToggleFavorite={toggleFavorite}
+                            onSelectDetail={setActiveDetailDish}
+                            onAddToCart={handleAddToCart}
+                            onUpdateCartQuantity={handleUpdateCartQuantity}
+                          />
+                        );
+                      })}
+                      {foodBatchHasMore && (
+                        <div
+                          ref={foodBatchObserverRef}
+                          className="col-span-full flex items-center justify-center gap-2 py-4"
+                          aria-hidden="true"
+                        >
+                          <span className="text-xs font-semibold text-[#5A5A6B] dark:text-[#A3A3B5]">
+                            Aur items aa rahe hain…
+                          </span>
+                        </div>
+                      )}
+                      {!foodBatchHasMore && (
+                        <p className="col-span-full text-center text-[11px] font-semibold text-[#5A5A6B] dark:text-[#A3A3B5] py-2">
+                          Saare {filteredDishes.length} items dikh gaye
+                        </p>
+                      )}
+                    </div>
+                  </section>
+                )}
               </main>
 
                 {/* About Dadu Food — homepage copy (SEO: real local keywords, no FAQ section) */}
