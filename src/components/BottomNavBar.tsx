@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
-import { motion, useAnimationControls } from "motion/react";
-import { springSnappy, usePrefersReducedMotion } from "../utils/motion";
+import React from "react";
+import { motion } from "motion/react";
+import { springSnappy } from "../utils/motion";
 import { Utensils, ShoppingBasket, Search, ShoppingBag, User, LogIn, ChevronRight } from "lucide-react";
 import { RollingPrice } from "./CartMotionEffects";
 
@@ -39,35 +39,15 @@ export default function BottomNavBar({
 }: BottomNavBarProps) {
   const currentCartCount = activeModule === "grocery" ? groceryCartCount : cartCount;
   const currentCartTotal = activeModule === "grocery" ? groceryCartTotal : cartTotal;
-  const [cartPulse, setCartPulse] = useState(0);
-  const reducedMotion = usePrefersReducedMotion();
-  const cartBarControls = useAnimationControls();
-
-  useEffect(() => {
-    const onLanded = () => setCartPulse((p) => p + 1);
-    window.addEventListener("dadu-cart-landed", onLanded);
-    return () => window.removeEventListener("dadu-cart-landed", onLanded);
-  }, []);
-
-  // Urti tasveer cart par utre to banner halka uchhle. Pehle key badal kar
-  // poora banner remount hota tha, jis se RollingPrice ka odometer roll
-  // toot jata tha (total seedha nayi qeemat par kud jata tha). Ab wahi
-  // banner controls se uchhalta hai, total saath ghum kar badalta hai.
-  // Pehla item aate hi banner neeche se spring ke saath ubhre.
-  const cartBarVisible = !hideFloatingCart && currentCartCount > 0;
-  useEffect(() => {
-    if (!cartBarVisible || reducedMotion) return;
-    cartBarControls.start({ opacity: 1, y: 0, scale: 1, transition: springSnappy });
-  }, [cartBarVisible, reducedMotion, cartBarControls]);
-
-  useEffect(() => {
-    if (cartPulse === 0 || reducedMotion) return;
-    cartBarControls.start({
-      scale: [1, 1.045, 0.995, 1],
-      y: [0, -3, 0, 0],
-      transition: { duration: 0.42, ease: [0.22, 1, 0.36, 1] },
-    });
-  }, [cartPulse, reducedMotion, cartBarControls]);
+  // Cart banner jaan boojh kar saada (plain) div hai: koi motion
+  // opacity/transform nahi. Pehle banner motion controls se ubharta tha aur
+  // dusra item add hone par pulse animation usi controls par chal kar
+  // entrance ko beech me kaat deti thi — Facebook WebView me banner
+  // invisible reh jata tha lekin usi jagah click ho jata tha (user report
+  // 22 Dec). Ab banner cart hote hi foran paint hota hai, kabhi gayab
+  // nahi hota; uchhal sirf andar wale count badge par hai
+  // (animate-cart-pop, key=count). Fly-to-cart ka nishana
+  // data-cart-target se waisa hi milta hai.
 
   const handleTabClick = (tab: "food" | "grocery" | "search" | "account") => {
     if (tab === "food") {
@@ -115,11 +95,9 @@ export default function BottomNavBar({
     <>
       {/* Foodpanda Sticky Floating View-Cart Bar above Mobile Bottom Nav */}
       {!hideFloatingCart && currentCartCount > 0 && (
-        <motion.div
+        <div
           data-cart-target="mobile"
-          initial={reducedMotion ? false : { opacity: 0, y: 18 }}
-          animate={cartBarControls}
-          className="fixed bottom-[84px] left-3 right-3 z-40 lg:hidden will-change-transform"
+          className="fixed bottom-[94px] left-3 right-3 z-[45] lg:hidden"
         >
           {activeModule === "grocery" ? (
             <div className="w-full min-h-[48px] btn-pink text-white px-3 py-2 rounded-2xl shadow-lg flex items-center justify-between gap-2">
@@ -156,7 +134,7 @@ export default function BottomNavBar({
               onClick={onOpenCart}
               className="w-full min-h-[48px] btn-pink text-white px-4 py-2.5 rounded-2xl shadow-lg flex items-center justify-between gap-2 cursor-pointer transition-[color,background-color,border-color,transform,opacity] duration-180 active:scale-[0.97] active:brightness-110 relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-[opacity,transform] after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100"
             >
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <span
                   key={currentCartCount}
                   className="animate-cart-pop bg-white/20 px-2 py-0.5 rounded-lg text-xs font-black tabular-nums flex items-center gap-1"
@@ -164,15 +142,15 @@ export default function BottomNavBar({
                   <ShoppingBag className="w-3.5 h-3.5" />
                   {currentCartCount}
                 </span>
-                <span className="text-xs font-medium tracking-tight">View Your Cart</span>
+                <span className="text-xs font-medium tracking-tight truncate">View Your Cart</span>
               </div>
-              <div className="flex items-center gap-1 font-mono text-xs font-black tabular-nums">
+              <div className="flex items-center gap-1 font-mono text-xs font-black tabular-nums shrink-0 whitespace-nowrap">
                 {currentCartTotal > 0 && <RollingPrice value={currentCartTotal} prefix="Rs. " />}
                 <ChevronRight className="w-4 h-4" />
               </div>
             </button>
           )}
-        </motion.div>
+        </div>
       )}
 
       {/* Floating pill-dock Bottom Navigation (matches the user's mockup

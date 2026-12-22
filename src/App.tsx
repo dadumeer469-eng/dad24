@@ -7007,7 +7007,7 @@ export default function App() {
 
 
   return (
-    <div className="min-h-screen bg-[#f7f4ee] dark:bg-[#0B0B0F] text-[#1f1b16] dark:text-[#F5F5F8] relative pb-28 md:pb-12 flex flex-col font-sans overflow-x-clip">
+    <div className="min-h-screen bg-[#f7f4ee] dark:bg-[#0B0B0F] text-[#1f1b16] dark:text-[#F5F5F8] relative pb-40 lg:pb-12 flex flex-col font-sans overflow-x-clip">
       {appUpdate && <AppUpdateBanner info={appUpdate} />}
       {/* Ordering paused banner (28 Nov 2026) — admin toggle in
           settings/delivery_config. Menu/site stay fully visible; only

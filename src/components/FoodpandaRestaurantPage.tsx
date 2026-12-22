@@ -14,7 +14,6 @@ import {
 import {
   AnimatePresence,
   motion,
-  useAnimationControls,
   useDragControls,
   useMotionValueEvent,
   useScroll,
@@ -234,27 +233,10 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
     });
   };
 
-  /* ---- Basket banner: urti tasveer utre to halka uchhle, total ghume. ---- */
-  const basketControls = useAnimationControls();
-  const [basketPulse, setBasketPulse] = useState(0);
-  useEffect(() => {
-    const onLanded = () => setBasketPulse((p) => p + 1);
-    window.addEventListener("dadu-cart-landed", onLanded);
-    return () => window.removeEventListener("dadu-cart-landed", onLanded);
-  }, []);
-  const basketVisible = cartCountTotal > 0;
-  useEffect(() => {
-    if (!basketVisible || reducedMotion) return;
-    basketControls.start({ opacity: 1, y: 0, scale: 1, transition: springSnappy });
-  }, [basketVisible, reducedMotion, basketControls]);
-  useEffect(() => {
-    if (basketPulse === 0 || reducedMotion) return;
-    basketControls.start({
-      scale: [1, 1.045, 0.995, 1],
-      y: [0, -3, 0, 0],
-      transition: { duration: 0.42, ease: [0.22, 1, 0.36, 1] },
-    });
-  }, [basketPulse, reducedMotion, basketControls]);
+  /* ---- Basket banner saada (plain) div hai, motion controls nahi:
+     dusra item add hone par pulse animation entrance ko kaat kar banner
+     ko Facebook WebView me invisible kar deti thi (click phir bhi hota
+     tha). Uchhal sirf count badge par hai (animate-cart-pop). ---- */
 
   const openBadge = (compact: boolean) => (
     <span
@@ -405,7 +387,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-28">
+    <div className="min-h-screen bg-slate-50 pb-40 lg:pb-24">
       {/* Restaurant Hero Banner — scroll par tasveer dheere sikudti/parallax
           hoti hai, back+naam+Band badge upar hat jate hain aur neeche wali
           search+category patti sab se upar chipak jati hai. */}
@@ -747,18 +729,16 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
       {/* Floating Cart Bar — urti tasveer ka nishana yahi hai
           (data-cart-target), utarne par uchhalta hai, total ghumta hai. */}
       {cartCountTotal > 0 && (
-        <motion.div
+        <div
           data-cart-target="mobile"
-          initial={reducedMotion ? false : { opacity: 0, y: 18 }}
-          animate={basketControls}
-          className="fixed bottom-[84px] lg:bottom-4 left-4 right-4 z-40 max-w-lg mx-auto will-change-transform"
+          className="fixed bottom-[94px] lg:bottom-4 left-4 right-4 z-[45] max-w-lg mx-auto"
         >
           <button
             type="button"
             onClick={onViewCart}
             className="w-full min-h-[52px] py-3.5 px-5 rounded-2xl bg-[#D70F64]/95 backdrop-blur-md border border-white/25 hover:bg-[#b80c55] text-white shadow-xl shadow-pink-600/30 flex items-center justify-between font-black text-sm active:scale-[0.98] transition-[background-color,transform] duration-180 cursor-pointer"
           >
-            <span className="inline-flex items-center gap-2">
+            <span className="inline-flex items-center gap-2 min-w-0">
               <span
                 key={cartCountTotal}
                 className="animate-cart-pop w-6 h-6 rounded-lg bg-white/20 flex items-center justify-center text-xs tabular-nums"
@@ -768,9 +748,11 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               <ShoppingBag className="w-4 h-4" />
               View Basket
             </span>
-            <RollingPrice value={cartPriceTotal} prefix="Rs. " />
+            <span className="shrink-0 whitespace-nowrap tabular-nums">
+              <RollingPrice value={cartPriceTotal} prefix="Rs. " />
+            </span>
           </button>
-        </motion.div>
+        </div>
       )}
     </div>
   );
