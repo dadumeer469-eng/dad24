@@ -810,6 +810,8 @@ export default function AdminPanel({
   const [restPhone, setRestPhone] = useState("");
   const [restMinOrder, setRestMinOrder] = useState("");
   const [restDeliveryCharge, setRestDeliveryCharge] = useState("");
+  const [restDeliveryFeeSmall, setRestDeliveryFeeSmall] = useState("");
+  const [restDeliveryFeeStandard, setRestDeliveryFeeStandard] = useState("");
   const [restLat, setRestLat] = useState("");
   const [restLng, setRestLng] = useState("");
   const [isRestaurantMapPickerOpen, setIsRestaurantMapPickerOpen] = useState(false);
@@ -927,6 +929,8 @@ export default function AdminPanel({
         setRestPhone(specificStatus.phone || "");
         setRestMinOrder(specificStatus.minOrder?.toString() || "");
         setRestDeliveryCharge(specificStatus.deliveryCharge || "");
+        setRestDeliveryFeeSmall(specificStatus.deliveryFeeSmallOrder?.toString() || "");
+        setRestDeliveryFeeStandard(specificStatus.deliveryFeeStandard?.toString() || "");
         setRestLat(specificStatus.coords?.lat?.toString() || "");
         setRestLng(specificStatus.coords?.lng?.toString() || "");
         setRestCommissionEnabled(specificStatus.commissionEnabled || false);
@@ -943,6 +947,8 @@ export default function AdminPanel({
         setRestPhone("");
         setRestMinOrder("");
         setRestDeliveryCharge("");
+        setRestDeliveryFeeSmall("");
+        setRestDeliveryFeeStandard("");
         setRestLat("");
         setRestLng("");
         setRestCommissionEnabled(false);
@@ -2660,6 +2666,11 @@ export default function AdminPanel({
           phone: restPhone || currentRestaurantConfig.phone || "",
           minOrder: restMinOrder ? String(restMinOrder) : (currentRestaurantConfig.minOrder || null),
           deliveryCharge: restDeliveryCharge || currentRestaurantConfig.deliveryCharge || "",
+          // Har restaurant ka apna delivery charge — khali chhoro to
+          // siteConfig default lagta hai (Zavii/D Pizza Rs. 120/70,
+          // Puff & Stuff Rs. 200/150).
+          deliveryFeeSmallOrder: restDeliveryFeeSmall ? Number(restDeliveryFeeSmall) : null,
+          deliveryFeeStandard: restDeliveryFeeStandard ? Number(restDeliveryFeeStandard) : null,
           deliveryTime: restDeliveryTime || currentRestaurantConfig.deliveryTime || "",
           tagline: restTagline || currentRestaurantConfig.tagline || "",
           coords: (restLat && restLng ? { lat: parseFloat(restLat), lng: parseFloat(restLng) } : null) || currentRestaurantConfig.coords || null,
@@ -6044,19 +6055,33 @@ export default function AdminPanel({
                             type="number"
                             value={restMinOrder}
                             onChange={(e) => setRestMinOrder(e.target.value)}
-                            placeholder="e.g. 300"
+                            placeholder="e.g. 400 (kam se kam 400)"
                             className="w-full p-3 glass-input border border-white/10 rounded-xl text-xs text-white outline-none text-white focus:border-[#E21B70]/60 transition"
                           />
                         </div>
                         <div>
                           <label className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">
-                            Delivery Charge Text (BAND hai — charge Rs. 120/70 rule se lagta hai)
+                            Delivery Charge — Rs. 500 se kam order (khali = default)
                           </label>
                           <input
-                            type="text"
-                            value={restDeliveryCharge}
-                            onChange={(e) => setRestDeliveryCharge(e.target.value)}
-                            placeholder="e.g. Rs. 70"
+                            type="number"
+                            min="0"
+                            value={restDeliveryFeeSmall}
+                            onChange={(e) => setRestDeliveryFeeSmall(e.target.value)}
+                            placeholder="Zavii/D Pizza 120 · Puff 200"
+                            className="w-full p-3 glass-input border border-white/10 rounded-xl text-xs text-white outline-none text-white focus:border-[#E21B70]/60 transition"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">
+                            Delivery Charge — Rs. 500 ya zyada order (khali = default)
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={restDeliveryFeeStandard}
+                            onChange={(e) => setRestDeliveryFeeStandard(e.target.value)}
+                            placeholder="Zavii/D Pizza 70 · Puff 150"
                             className="w-full p-3 glass-input border border-white/10 rounded-xl text-xs text-white outline-none text-white focus:border-[#E21B70]/60 transition"
                           />
                         </div>
@@ -8517,19 +8542,33 @@ export default function AdminPanel({
                           type="number"
                           value={restMinOrder}
                           onChange={(e) => setRestMinOrder(e.target.value)}
-                          placeholder="e.g. 300"
+                          placeholder="e.g. 400 (kam se kam 400)"
                           className="w-full p-3 glass-input border border-white/10 border border-white/10 rounded-xl text-xs text-white focus:border-[#E21B70]/60 outline-none"
                         />
                       </div>
                       <div>
                         <label className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">
-                          Delivery Charge Text (BAND hai — charge Rs. 120/70 rule se lagta hai)
+                          Delivery Charge — Rs. 500 se kam order (khali = default)
                         </label>
                         <input
-                          type="text"
-                          value={restDeliveryCharge}
-                          onChange={(e) => setRestDeliveryCharge(e.target.value)}
-                          placeholder="e.g. Rs. 70"
+                          type="number"
+                          min="0"
+                          value={restDeliveryFeeSmall}
+                          onChange={(e) => setRestDeliveryFeeSmall(e.target.value)}
+                          placeholder="Zavii/D Pizza 120 · Puff 200"
+                          className="w-full p-3 glass-input border border-white/10 border border-white/10 rounded-xl text-xs text-white focus:border-[#E21B70]/60 outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">
+                          Delivery Charge — Rs. 500 ya zyada order (khali = default)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={restDeliveryFeeStandard}
+                          onChange={(e) => setRestDeliveryFeeStandard(e.target.value)}
+                          placeholder="Zavii/D Pizza 70 · Puff 150"
                           className="w-full p-3 glass-input border border-white/10 border border-white/10 rounded-xl text-xs text-white focus:border-[#E21B70]/60 outline-none"
                         />
                       </div>

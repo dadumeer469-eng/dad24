@@ -160,7 +160,7 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
                 </p>
                 <p>
                   Menu prices are set in collaboration with local partner restaurants and shops.
-                  Delivery charge (Rs 120 for orders below Rs 300, Rs 70 for orders of Rs 300 or more; no free delivery) and any active voucher discounts are shown clearly before
+                  Delivery charge (Rs 120 for orders below Rs 500, Rs 70 for orders of Rs 500 or more; no free delivery) and any active voucher discounts are shown clearly before
                   order confirmation.
                 </p>
                 <p>

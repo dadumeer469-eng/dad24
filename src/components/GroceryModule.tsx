@@ -527,7 +527,7 @@ export default function GroceryModule({
           <div className="overflow-x-auto scrollbar-none">
             <div className="flex w-max gap-3 px-4">
               {/* Slide 1 — grocery hero. Offer line is a REAL Dadu Food
-                  delivery charge rule (Rs. 120 below Rs. 300, Rs. 70 at Rs. 300+, no free delivery). */}
+                  delivery charge rule (Rs. 120 below Rs. 500, Rs. 70 at Rs. 300+, no free delivery). */}
               <div className="relative overflow-hidden rounded-[28px] shadow-[0_12px_28px_rgba(0,0,0,0.10)] min-h-[210px] sm:min-h-[230px] w-[86vw] max-w-[420px] sm:w-[560px] shrink-0 snap-start">
                 <img
                   src="/images/home/grocery-basket.jpg"

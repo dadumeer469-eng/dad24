@@ -1,6 +1,19 @@
 import { SystemSettings } from "../types";
 import { deliveryFeeForSubtotal } from "../config/siteConfig";
 
+/** Admin override for a restaurant from deliverySettings, if set. */
+function feeOverrideFor(restaurantName: string, deliverySettings?: SystemSettings | null) {
+  const statuses = deliverySettings?.restaurantStatuses;
+  if (!statuses || !restaurantName) return undefined;
+  const direct = statuses[restaurantName];
+  if (direct) return direct;
+  const key = restaurantName.trim().toLowerCase();
+  for (const [k, v] of Object.entries(statuses)) {
+    if (k.trim().toLowerCase() === key) return v;
+  }
+  return undefined;
+}
+
 export const DEFAULT_FOOD_RESTAURANT = "Dadu Fast Food & Kitchen";
 
 export interface WhatsappTabHandle {
@@ -196,6 +209,7 @@ export function buildWhatsAppText(
   restaurantName?: string,
   itemFilter?: (item: any) => boolean,
   deliveryFeeOverride?: number,
+  deliverySettings?: SystemSettings | null,
 ): string {
   const customerName = order?.userName || order?.name || "";
   const customerPhone = order?.userPhone || order?.phone || "";
@@ -245,13 +259,24 @@ export function buildWhatsAppText(
     (sum: number, it: any) => sum + Number(it?.price || 0) * Number(it?.quantity || 1),
     0,
   );
-  // Delivery charge rule: < Rs. 300 -> Rs. 120, Rs. 300+ -> Rs. 70, koi
-  // free nahi. Charge hamesha poore order ke subtotal par banta hai.
+  // Delivery charge rule (har restaurant ka apna, siteConfig):
+  // Zavii/D Pizza Rs. 500 se kam Rs. 120, Rs. 500+ Rs. 70;
+  // Puff & Stuff Rs. 500 se kam Rs. 200, Rs. 500+ Rs. 150. Koi free nahi.
+  // Charge hamesha poore order ke subtotal par banta hai.
   // Multi-restaurant order me charge sirf pehle restaurant ke message me
   // jata hai taake customer se do dafa na liya jaye; baqi messages me
   // sirf un ke items ka total hota hai.
+  const feeRestaurantName =
+    restaurantName ||
+    (allItems[0]?.restaurantName || DEFAULT_FOOD_RESTAURANT);
   const ruleFee =
-    order?.orderType === "service" ? 0 : deliveryFeeForSubtotal(allItemsSubtotal);
+    order?.orderType === "service"
+      ? 0
+      : deliveryFeeForSubtotal(
+          allItemsSubtotal,
+          feeRestaurantName,
+          feeOverrideFor(feeRestaurantName, deliverySettings),
+        );
   const distinctRestaurants: string[] = [];
   for (const it of allItems) {
     const key = (it?.restaurantName || DEFAULT_FOOD_RESTAURANT).trim().toLowerCase();
@@ -333,8 +358,11 @@ export function getRestaurantWhatsAppTargets(
                   sum + Number(it?.price || 0) * Number(it?.quantity || 1),
                 0,
               ),
+            restaurantName,
+            feeOverrideFor(restaurantName, deliverySettings),
           )
         : 0,
+      deliverySettings,
     );
     targets.push({
       restaurantName,

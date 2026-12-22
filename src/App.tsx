@@ -78,7 +78,8 @@ import {
   sameRestaurantDrinkDishes,
   sameRestaurantPopularDishes,
 } from "./utils/cartUpsell";
-import { isOrderingOpenPKT, nowMinutesPKT, DELIVERY_FEE_RS, GROCERY_LOCKED, ORDER_TRACKING_ENABLED, deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, DELIVERY_FEE_RULE_SHORT, openingTimeDisplay, restaurantHoursPKT, restaurantPriorityRank } from "./config/siteConfig";
+import { isOrderingOpenPKT, nowMinutesPKT, DELIVERY_FEE_RS, GROCERY_LOCKED, ORDER_TRACKING_ENABLED, deliveryFeeForSubtotal, deliveryFeeShortTextForRestaurant, MIN_ORDER_RS, DELIVERY_FEE_RULE_TEXT, DELIVERY_FEE_RULE_SHORT, openingTimeDisplay, restaurantHoursPKT, restaurantPriorityRank } from "./config/siteConfig";
+import AeoFaqSection from "./components/AeoFaqSection";
 import {
   clearSettingsCache,
   hasSettingsCache,
@@ -602,6 +603,9 @@ export default function App() {
   // ko kuch nahi (search/filter/restaurant khali) aur sync baqi hai —
   // asal content kabhi skeleton ke peeche nahi chhupta.
   const [catalogSynced, setCatalogSynced] = useState(false);
+  // Footer detail band rehti hai — neeche wale Info button par khulti
+  // hai, taake site lambi na lage (user, 23 Dec 2026).
+  const [footerInfoOpen, setFooterInfoOpen] = useState(false);
   useEffect(() => {
     // Slow net par sync atke to skeleton hamesha ke liye na rahe.
     const t = window.setTimeout(() => setCatalogSynced(true), 6000);
@@ -620,9 +624,10 @@ export default function App() {
     })
   );
 
-  // --- Delivery charge rule (21 Dec 2026) ---
-  // Koi order free nahi: items subtotal Rs. 300 se kam -> delivery
-  // Rs. 120, Rs. 300 ya zyada -> Rs. 70 (deliveryFeeForSubtotal).
+  // --- Delivery charge rule (23 Dec 2026) ---
+  // Koi order free nahi, minimum order Rs. 400. Charge restaurant ke
+  // hisaab se: Zavii/D Pizza Rs. 500 se kam Rs. 120, Rs. 500+ Rs. 70;
+  // Puff & Stuff Rs. 500 se kam Rs. 200, Rs. 500+ Rs. 150.
   // Food/grocery/medicine sab par yehi rule; purane admin fee, free,
   // double, site tax aur night surcharge values ignore hote hain taake
   // cart, checkout, saved order aur WhatsApp total hamesha barabar hon.
@@ -4613,7 +4618,7 @@ export default function App() {
     const specificStatus = deliverySettings?.restaurantStatuses?.[itemRestaurant];
     const shopProfile = getShopProfile(itemRestaurant, deliverySettings);
 
-    const effectiveMinOrder = shopProfile.minOrder;
+    const effectiveMinOrder = Math.max(MIN_ORDER_RS, shopProfile.minOrder || 0);
 
     if (
       details.orderType === "food" &&
@@ -4628,11 +4633,13 @@ export default function App() {
       return;
     }
 
-    // Delivery charge rule: subtotal < Rs. 300 -> Rs. 120, Rs. 300 ya
-    // zyada -> Rs. 70. Koi free/double/priority/range/night extra nahi.
-    // Home service booking delivery nahi hai, us par charge 0 hai.
+    // Delivery charge cart wale restaurant ke hisaab se (admin
+    // override specificStatus se). Koi free/double/priority/range/
+    // night extra nahi. Home service par charge 0 hai.
     const finalFee =
-      details.orderType === "food" ? deliveryFeeForSubtotal(itemsTotal) : 0;
+      details.orderType === "food"
+        ? deliveryFeeForSubtotal(itemsTotal, itemRestaurant, specificStatus)
+        : 0;
     const nightSurcharge = 0;
     const riderTip = Math.max(0, Number(details.riderTip || 0));
 
@@ -4954,6 +4961,8 @@ export default function App() {
               it?.type !== "service" &&
               (it?.restaurantName || DEFAULT_FOOD_RESTAURANT).trim().toLowerCase() ===
                 tabEntry.restaurantName.trim().toLowerCase(),
+            undefined,
+            deliverySettings,
           );
           const waUrl = `https://wa.me/${formattedPhone}?text=${encodeURIComponent(waMessage)}`;
           if (tabEntry.windowRef && !tabEntry.windowRef.closed) {
@@ -5067,7 +5076,7 @@ export default function App() {
   // shopkeeper who remembers the customer. Built from the site's own orders.
   const voiceUserProfile = useMemo(() => {
     if (!orders || orders.length === 0) {
-      return "NEW CUSTOMER — this is their first time ordering. No previous orders. Delivery charge applies on every order including the first: Rs 120 if the order is below Rs 300, Rs 70 if Rs 300 or more. There is no free delivery. Welcome them warmly as a new customer.";
+      return "NEW CUSTOMER — this is their first time ordering. No previous orders. Delivery charge applies on every order including the first: Rs 120 if the order is below Rs 500, Rs 70 if Rs 500 or more. There is no free delivery. Welcome them warmly as a new customer.";
     }
     const totalOrders = orders.length;
     const totalSpent = orders.reduce((s, o) => s + (o.grandTotal || o.totalPrice || 0), 0);
@@ -8326,7 +8335,7 @@ export default function App() {
                                     <div className="mt-1.5 text-[11px] font-bold text-white/95 flex flex-wrap items-center gap-x-2.5 gap-y-1 tabular-nums">
                                       <span>{vendorAllDishes.length} dishes</span>
                                       <span aria-hidden="true" className="text-white/50">·</span>
-                                      <span>Rs. 500+ par delivery sirf Rs. 70</span>
+                                      <span>{deliveryFeeShortTextForRestaurant(vendor, deliverySettings?.restaurantStatuses?.[vendor])}</span>
                                       {distanceDisplay && (
                                         <>
                                           <span aria-hidden="true" className="text-white/50">·</span>
@@ -8557,7 +8566,7 @@ export default function App() {
                         Rs. 300 me Pet Bhar
                       </h2>
                       <p className="text-[11px] sm:text-xs font-medium text-[#6E6E80] dark:text-[#A1A1B2] mb-3">
-                        Rs. 300 ya us se kam ke khane. Yaad rakho: kam se kam Rs. 400 ka order hoga, aur Rs. 500 ya zyada ke order par delivery sirf Rs. 70
+                        Rs. 300 ya us se kam ke khane. Yaad rakho: kam se kam Rs. 400 ka order hoga, aur Rs. 500 ya zyada ke order par delivery Zavii/D Pizza par sirf Rs. 70, Puff & Stuff par Rs. 150
                       </p>
                       <div className="flex gap-3 sm:gap-5 overflow-x-auto pb-2 snap-x">
                         {homeBudgetPicks.map((dish, idx) => (
@@ -8631,7 +8640,28 @@ export default function App() {
                 )}
               </main>
 
-                {/* About Dadu Food — homepage copy (SEO: real local keywords, no FAQ section) */}
+                {/* Item load hote waqt professional skeleton — footer/About
+                    text item load hone se pehle nahi dikhta (user rule). */}
+                {!catalogSynced && (
+                  <section
+                    className="max-w-7xl mx-auto px-3.5 sm:px-4 mt-6"
+                    aria-label="Menu load ho raha hai"
+                    role="status"
+                  >
+                    <div className="flex items-center gap-2.5 mb-3">
+                      <span className="h-2.5 w-2.5 rounded-full bg-[#D70F64] animate-pulse" aria-hidden="true" />
+                      <p className="text-xs sm:text-sm font-bold text-[#5A5A6B] dark:text-[#A3A3B5]">
+                        Menu load ho raha hai…
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
+                      <MenuSkeleton count={8} />
+                    </div>
+                  </section>
+                )}
+                {catalogSynced && (
+                  <>
+                {/* About Dadu Food — homepage copy (SEO: real local keywords) */}
                 <section className="max-w-7xl mx-auto px-3.5 sm:px-4 mt-6">
                   <div className="bg-white dark:bg-[#14141A] p-4 sm:p-5 rounded-2xl sm:rounded-3xl space-y-4 border border-[#e8e2d6] dark:border-[#272733] shadow-xs">
                     <h2 className="text-sm sm:text-base font-semibold tracking-tight text-[#111118] dark:text-[#F5F5F8]">
@@ -8639,14 +8669,14 @@ export default function App() {
                     </h2>
                     <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                       Dadu Food is Dadu city&apos;s own food delivery in Dadu Sindh. Order zinger burgers,
-                      pizza, lava pizza, broast, BBQ and rolls from D Pizza Food, and get it delivered hot to your door in {deliveryTimeTextSetting || "25–35 minutes"}. When you place an online food order Dadu residents can trust, the delivery charge is Rs 120 for orders below Rs 300 and Rs 70 for orders of Rs 300 or more, and you choose Cash on Delivery
+                      pizza, lava pizza, broast, BBQ and rolls from D Pizza Food, and get it delivered hot to your door in {deliveryTimeTextSetting || "25–35 minutes"}. When you place an online food order Dadu residents can trust, the delivery charge depends on the restaurant — The Zavii's Cafe and D Pizza Food charge Rs 120 for orders below Rs 500 and Rs 70 for Rs 500 or more, while Puff & Stuff Cafe charges Rs 200 below Rs 500 and Rs 150 for Rs 500 or more, with a minimum order of Rs 400, and you choose Cash on Delivery
                       or Easypaisa — no hidden charges.
                     </p>
                     <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                       It is not just food. Our grocery delivery Dadu service brings everyday grocery items in
                       13 categories — atta, rice, cooking oil, tea, milk, spices and more — to your home from the
                       morning, and our medicine delivery Dadu service delivers essential medicines to your home.
-                      Every order carries a delivery charge: Rs 120 below Rs 300, Rs 70 at Rs 300 or more — no free delivery. We deliver across Dadu city, including Shahani Paro, Moro Road,
+                      Every order carries a delivery charge and the minimum order is Rs 400 — no free delivery. The Zavii's Cafe and D Pizza Food: Rs 120 below Rs 500, Rs 70 at Rs 500 or more. Puff & Stuff Cafe: Rs 200 below Rs 500, Rs 150 at Rs 500 or more. We deliver across Dadu city, including Shahani Paro, Moro Road,
                       Station Road and College Road, and you can track every order live until it arrives. Food is
                       served from 4:00 PM to 12:00 AM every day.{" "}
                       <a
@@ -8706,6 +8736,10 @@ export default function App() {
                   </div>
                 </ScrollReveal>
 
+                {/* AEO sawal-jawab — click par khulta hai, FAQPage schema samet */}
+                <AeoFaqSection />
+                  </>
+                )}
             </>
           </motion.div>
         ) : (
@@ -8725,8 +8759,8 @@ export default function App() {
                   <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                     Order from Dadu Food for grocery delivery Dadu families trust — 297 grocery items in 13 categories, including
                     atta, rice, cooking oil, tea, milk, spices, snacks, personal care, cleaning products and
-                    household items. Grocery orders can be placed from the morning. Delivery charge on every order:
-                    Rs 120 if the order is below Rs 300, Rs 70 if it is Rs 300 or more — no free delivery, across Dadu city, and you can pay by Cash on Delivery or Easypaisa. Need medicines instead?{" "}
+                    household items. Grocery orders can be placed from the morning. Delivery charge on every order, minimum order Rs 400:
+                    Rs 120 if the order is below Rs 500, Rs 70 if it is Rs 500 or more — no free delivery, across Dadu city, and you can pay by Cash on Delivery or Easypaisa. Need medicines instead?{" "}
                     <a
                       href="/pharmacy"
                       onClick={(e) => {
@@ -8750,8 +8784,8 @@ export default function App() {
                   </h1>
                   <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                     Order from Dadu Food for medicine delivery Dadu families trust — 11 essential medicines in our Medicine &amp;
-                    Pharmacy category, delivered to your home across Dadu city. Delivery charge on every order:
-                    Rs 120 if the order is below Rs 300, Rs 70 if it is Rs 300 or more — no free delivery.
+                    Pharmacy category, delivered to your home across Dadu city. Delivery charge on every order, minimum order Rs 400:
+                    Rs 120 if the order is below Rs 500, Rs 70 if it is Rs 500 or more — no free delivery.
                     You can pay by Cash on Delivery or Easypaisa. Medicine orders can be
                     placed from the morning. For everyday household shopping, see our{" "}
                     <a
@@ -8832,8 +8866,33 @@ export default function App() {
 
       {/* Floating View Cart bar lives in BottomNavBar (single source — do not add a second one here) */}
 
-      {/* Footer with Company, Legal, Partner & Contact Links + Consistent Business Facts */}
-      <footer className="max-w-7xl mx-auto w-full px-3.5 sm:px-4 mt-6 pt-8 pb-24 md:pb-10 border-t border-[#E6E6EE] dark:border-[#272733] text-xs text-[#5A5A6B] dark:text-[#A3A3B5]">
+      {/* Footer — detail band rehti hai, simple Info button par khulti
+          hai. Item load hone se pehle footer text nahi dikhta. */}
+      <footer className="max-w-7xl mx-auto w-full px-3.5 sm:px-4 mt-6 pt-6 pb-24 md:pb-10 border-t border-[#E6E6EE] dark:border-[#272733] text-xs text-[#5A5A6B] dark:text-[#A3A3B5]">
+        {!catalogSynced ? (
+          <div className="flex flex-col items-center gap-3 py-2" role="status" aria-label="Load ho raha hai">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#D70F64] animate-pulse" aria-hidden="true" />
+            <div className="h-3 w-40 max-w-full rounded-full bg-[#efe9df] dark:bg-[#1D1D26] animate-pulse" aria-hidden="true" />
+            <div className="h-3 w-56 max-w-full rounded-full bg-[#efe9df] dark:bg-[#1D1D26] animate-pulse" aria-hidden="true" />
+          </div>
+        ) : (
+          <>
+        <div className="flex justify-center">
+          <button
+            type="button"
+            onClick={() => setFooterInfoOpen((v) => !v)}
+            aria-expanded={footerInfoOpen}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#E6E6EE] dark:border-[#272733] bg-white dark:bg-[#14141A] px-5 py-2.5 text-xs font-extrabold text-[#111118] dark:text-[#F5F5F8] shadow-xs cursor-pointer transition-[color,background-color,transform] duration-180 hover:border-[#D70F64]/40 active:scale-[0.97]"
+          >
+            Info
+            <ChevronRight
+              className={`h-4 w-4 text-[#D70F64] dark:text-[#FF4D94] transition-transform duration-200 ${footerInfoOpen ? "rotate-90" : ""}`}
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+        {footerInfoOpen && (
+          <div className="pt-6">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 text-left mb-6">
           <div className="space-y-2">
             <h3 className="font-extrabold text-sm text-[#111118] dark:text-[#F5F5F8] tracking-tight">
@@ -8979,10 +9038,10 @@ export default function App() {
           <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left [&::-webkit-details-marker]:hidden">
             <span>
               <span className="block text-[11px] font-semibold tracking-wide text-[#111118] dark:text-[#F5F5F8]">
-                Food Delivery in Dadu
+                Dadu Food Delivery in Dadu
               </span>
               <span className="mt-0.5 block text-[11px] leading-snug text-[#5A5A6B] dark:text-[#A3A3B5]">
-                Restaurants, pizza, burgers and zinger — delivered across Dadu City
+                Dadu Food restaurant delivery, pizza delivery, burger delivery and zinger delivery across Dadu City
               </span>
             </span>
             <ChevronRight
@@ -8993,33 +9052,55 @@ export default function App() {
           <div className="grid grid-cols-1 gap-4 border-t border-[#E6E6EE] px-4 py-4 text-xs leading-relaxed text-[#5A5A6B] dark:border-[#272733] dark:text-[#A3A3B5] sm:grid-cols-3">
             <div className="space-y-1.5">
               <h4 className="text-[11px] font-semibold tracking-wide text-[#111118] dark:text-[#F5F5F8]">
-                Online Food Delivery
+                Dadu Food Food Delivery
               </h4>
               <p>
-                Dadu Food is a local online food delivery service for Dadu City. If you
-                are searching for food delivery near me or fast food delivery near me,
-                you can browse the menu, place your order and pay cash on delivery.
+                Dadu Food food delivery is Dadu City&apos;s own online food delivery
+                service. Browse the menu, place your order and pay Cash on Delivery
+                or Easypaisa — Dadu Food delivery brings hot food to your door in
+                25–35 minutes, minimum order Rs. 400.
               </p>
             </div>
             <div className="space-y-1.5">
               <h4 className="text-[11px] font-semibold tracking-wide text-[#111118] dark:text-[#F5F5F8]">
-                Restaurants in Dadu
+                Dadu Food Restaurant Delivery
               </h4>
               <p>
-                From a favourite Dadu restaurant to other well-known restaurants in
-                Dadu, our food delivery Dadu service brings local kitchens to your
-                door. We work to offer the best food delivery in Dadu — hot, fresh
-                and on time.
+                Dadu Food restaurant delivery brings The Zavii&apos;s Cafe, Puff &amp;
+                Stuff Cafe and D Pizza Food to your door. Delivery charge: Zavii and
+                D Pizza Rs. 120 below Rs. 500, Rs. 70 at Rs. 500 or more; Puff &amp;
+                Stuff Rs. 200 below Rs. 500, Rs. 150 at Rs. 500 or more.
               </p>
             </div>
             <div className="space-y-1.5">
               <h4 className="text-[11px] font-semibold tracking-wide text-[#111118] dark:text-[#F5F5F8]">
-                Pizza, Burger &amp; Zinger
+                Dadu Food Pizza, Burger &amp; Zinger Delivery
               </h4>
               <p>
-                Popular choices include the pizza Dadu families love, a juicy burger
-                Dadu style, and the crispy zinger Dadu customers order again and
-                again, along with BBQ, rolls, karahi and more.
+                Dadu Food pizza delivery starts at Rs. 350 for a Small Pizza at
+                D Pizza Food, Dadu Food zinger burger delivery starts at Rs. 250,
+                and Dadu Food crunch burger delivery is Rs. 400 at The Zavii&apos;s
+                Cafe — along with BBQ, rolls, karahi and more.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <h4 className="text-[11px] font-semibold tracking-wide text-[#111118] dark:text-[#F5F5F8]">
+                Dadu Food Grocery Delivery
+              </h4>
+              <p>
+                Dadu Food grocery delivery section par atta, rice, cooking oil, tea,
+                milk aur roz-marra ki grocery items dikhte hain. Dadu Food grocery
+                delivery ordering abhi locked hai aur jald khulegi.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <h4 className="text-[11px] font-semibold tracking-wide text-[#111118] dark:text-[#F5F5F8]">
+                Dadu Food Medicine Delivery
+              </h4>
+              <p>
+                Dadu Food medicine delivery ke Medicine &amp; Pharmacy section par
+                zaroori dawaaiyan dikhti hain. Dadu Food medicine delivery ordering
+                abhi locked hai aur jald khulegi; dawaai doctor ki hidayat se lein.
               </p>
             </div>
           </div>
@@ -9032,6 +9113,10 @@ export default function App() {
             Serving Station Road, Makhdoom Bilawal Nagar, Civil Hospital Road & all of Dadu City
           </p>
         </div>
+          </div>
+        )}
+          </>
+        )}
       </footer>
 
       {/* Restaurant Opening Animation 3D High-Level */}

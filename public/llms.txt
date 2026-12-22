@@ -11,7 +11,8 @@
 - Address: Station Road, Dadu, Sindh 76200, Pakistan
 - Food delivery hours: 12:00 PM - 11:00 PM, every day (Monday-Sunday)
 - Grocery and medicine orders: from the morning
-- Delivery charge on every order: Rs 120 if the order is below Rs 300, Rs 70 if the order is Rs 300 or more. No free delivery.
+- Minimum order Rs 400. Delivery charge on every order, per restaurant: The Zavii's Cafe and D Pizza Food Rs 120 below Rs 500, Rs 70 at Rs 500 or more; Puff & Stuff Cafe Rs 200 below Rs 500, Rs 150 at Rs 500 or more. No free delivery.
+- Dadu Food pizza delivery: Small Pizza from Rs 350 (D Pizza Food). Dadu Food zinger burger delivery: from Rs 250. Dadu Food crunch burger delivery: Rs 400 (The Zavii's Cafe).
 - Delivery time: 25-35 minutes
 - Payment: Cash on Delivery (COD) and Easypaisa only (no JazzCash, no card)
 - Delivery areas: Dadu city, Sindh, including Shahani Paro, Moro Road,

@@ -1,5 +1,5 @@
 import { Dish, SystemSettings, Banner, Order } from "../types";
-import { DELIVERY_FEE_RS, DELIVERY_TIME_TEXT, isOrderingOpenPKT, nowMinutesPKT, ORDERING_HOURS_TEXT, deliveryFeeForSubtotal, SMALL_ORDER_THRESHOLD_RS, restaurantHoursPKT } from "../config/siteConfig";
+import { DELIVERY_TIME_TEXT, isOrderingOpenPKT, nowMinutesPKT, ORDERING_HOURS_TEXT, deliveryFeeForSubtotal, deliveryFeesForRestaurant, MIN_ORDER_RS, SMALL_ORDER_THRESHOLD_RS, restaurantHoursPKT } from "../config/siteConfig";
 
 export interface ShopProfile {
   name: string;
@@ -969,15 +969,15 @@ export function getShopProfile(
     }
   }
 
-  // Parse configured delivery fee honestly
-  const configuredBaseFee =
-    DELIVERY_FEE_RS;
-  let deliveryFee = configuredBaseFee;
-  // Per-shop deliveryCharge ignored: one fee everywhere (siteConfig).
+  // Har restaurant ka apna delivery charge (siteConfig defaults,
+  // admin override restaurantStatuses se). deliveryFee = Rs. 500+
+  // wala standard charge jo card/profile par dikhta hai.
+  const deliveryFee = deliveryFeesForRestaurant(shopName, specific).standardFee;
 
-  // Only show minOrder when explicitly configured (> 0)
+  // Minimum order Rs. 400 sab restaurant par (user rule); admin ne
+  // is se zyada set kiya ho to wohi, kam kabhi nahi.
   const configuredMin = Number(specific?.minOrder || 0);
-  const minOrder = configuredMin > 0 ? configuredMin : null;
+  const minOrder = Math.max(MIN_ORDER_RS, configuredMin || 0);
 
   const deliveryTime = DELIVERY_TIME_TEXT;
 
@@ -1028,9 +1028,9 @@ export function calculateDeliveryFee(
   _freeThresholdInput?: number,
   _doubleBelowInput?: number
 ): { fee: number; isFree: boolean; isDoubledBelow500: boolean; isSmallOrder: boolean; freeThreshold: number } {
-  // Rule (21 Dec 2026): koi free delivery nahi. Subtotal < Rs. 300 ->
-  // Rs. 120, Rs. 300 ya zyada -> Rs. 70. Purane admin free/double
-  // settings ab ignore hote hain taake har jagah ek hi charge lage.
+  // Rule: koi free delivery nahi. Aam charge subtotal Rs. 500 se kam
+  // Rs. 120, Rs. 500+ Rs. 70 (restaurant wala charge CartDrawer/App
+  // deliveryFeeForSubtotal(subtotal, restaurantName) se lagta hai).
   const fee = deliveryFeeForSubtotal(itemsSubtotal);
   return {
     fee,

@@ -9,24 +9,93 @@ export const MIN_ORDER_RS = 400; // is se kam order nahi hoga (user, 22 Dec 2026
 export const MIN_ORDER_TEXT =
   "Kam se kam Rs. 400 ka order hoga — kuch aur add karein.";
 export const DELIVERY_FEE_RULE_TEXT =
-  "Kam se kam Rs. 400 ka order hoga. Delivery charge har order par lagega: Rs. 500 se kam order par Rs. 120, Rs. 500 ya zyada par Rs. 70. Free delivery nahi hai.";
+  "Kam se kam Rs. 400 ka order hoga. Delivery charge har order par lagega: The Zavii's Cafe aur D Pizza Food par Rs. 500 se kam order par Rs. 120, Rs. 500 ya zyada par Rs. 70. Puff & Stuff Cafe par Rs. 500 se kam order par Rs. 200, Rs. 500 ya zyada par Rs. 150. Free delivery nahi hai.";
 export const DELIVERY_FEE_RULE_SHORT =
-  "Delivery Rs. 120 (order Rs. 500 se kam) \u00b7 Rs. 70 (Rs. 500 ya zyada)";
+  "Delivery Rs. 120 (order Rs. 500 se kam) \u00b7 Rs. 70 (Rs. 500 ya zyada) \u00b7 Puff & Stuff Cafe Rs. 200 / Rs. 150";
 
 /**
- * THE delivery charge rule (user, 22 Dec 2026) — single source of truth.
- * Minimum order Rs. 400. Koi order free nahi: har delivery order par
- * charge lagega. Items subtotal Rs. 500 se kam -> Rs. 120;
- * Rs. 500 ya zyada -> Rs. 70.
- * First order / bara order / grocery / medicine — sab par yehi rule.
+ * Har restaurant ka apna delivery charge (user, 23 Dec 2026).
+ * smallOrderFee = items subtotal Rs. 500 se kam; standardFee = Rs. 500+.
+ * Puff & Stuff Cafe: kam se kam Rs. 150, zyada se zyada Rs. 200 —
+ * is liye chhote order par Rs. 200, Rs. 500+ par Rs. 150.
+ * The Zavii's Cafe aur D Pizza Food waisa hi: Rs. 120 / Rs. 70.
+ * Admin panel se har restaurant ke ye dono charge badle ja sakte hain
+ * (restaurantStatuses[name].deliveryFeeSmallOrder / deliveryFeeStandard);
+ * admin value set ho to wohi jeet-ti hai, warna ye default lagta hai.
+ */
+export interface RestaurantDeliveryFees {
+  smallOrderFee: number;
+  standardFee: number;
+}
+export const RESTAURANT_DELIVERY_FEES: Record<string, RestaurantDeliveryFees> = {
+  "puff & stuff cafe": { smallOrderFee: 200, standardFee: 150 },
+  "the zavii's cafe": { smallOrderFee: 120, standardFee: 70 },
+  "d pizza food": { smallOrderFee: 120, standardFee: 70 },
+};
+export const DEFAULT_DELIVERY_FEES: RestaurantDeliveryFees = {
+  smallOrderFee: SMALL_ORDER_DELIVERY_FEE_RS,
+  standardFee: DELIVERY_FEE_RS,
+};
+
+/** Admin override (restaurantStatuses entry) — dono me se jo set ho. */
+export interface DeliveryFeeOverride {
+  deliveryFeeSmallOrder?: number | string | null;
+  deliveryFeeStandard?: number | string | null;
+}
+
+export function deliveryFeesForRestaurant(
+  restaurantName?: string | null,
+  override?: DeliveryFeeOverride | null,
+): RestaurantDeliveryFees {
+  const base =
+    RESTAURANT_DELIVERY_FEES[(restaurantName || "").trim().toLowerCase()] ||
+    DEFAULT_DELIVERY_FEES;
+  const small = Number(override?.deliveryFeeSmallOrder);
+  const standard = Number(override?.deliveryFeeStandard);
+  return {
+    smallOrderFee:
+      Number.isFinite(small) && small > 0 ? small : base.smallOrderFee,
+    standardFee:
+      Number.isFinite(standard) && standard > 0 ? standard : base.standardFee,
+  };
+}
+
+/** Ek restaurant ki delivery line, masalan cart/footer ke liye. */
+export function deliveryFeeRuleTextForRestaurant(
+  restaurantName?: string | null,
+  override?: DeliveryFeeOverride | null,
+): string {
+  const fees = deliveryFeesForRestaurant(restaurantName, override);
+  const who = restaurantName?.trim() ? `${restaurantName.trim()} par ` : "";
+  return `Kam se kam Rs. ${MIN_ORDER_RS} ka order hoga. ${who}delivery charge: Rs. ${SMALL_ORDER_THRESHOLD_RS} se kam order par Rs. ${fees.smallOrderFee}, Rs. ${SMALL_ORDER_THRESHOLD_RS} ya zyada par Rs. ${fees.standardFee}. Free delivery nahi hai.`;
+}
+export function deliveryFeeShortTextForRestaurant(
+  restaurantName?: string | null,
+  override?: DeliveryFeeOverride | null,
+): string {
+  const fees = deliveryFeesForRestaurant(restaurantName, override);
+  return `Rs. ${SMALL_ORDER_THRESHOLD_RS}+ par delivery sirf Rs. ${fees.standardFee}`;
+}
+
+/**
+ * THE delivery charge rule (user, 22-23 Dec 2026) — single source of truth.
+ * Minimum order Rs. 400 sab restaurant par. Koi order free nahi.
+ * Charge restaurant ke hisaab se (upar RESTAURANT_DELIVERY_FEES):
+ * subtotal Rs. 500 se kam -> smallOrderFee; Rs. 500 ya zyada -> standardFee.
+ * Restaurant na diya jaye (grocery/medicine) to aam rule Rs. 120 / Rs. 70.
  * Empty cart (subtotal 0) par koi order nahi banta, is liye 0.
  */
-export function deliveryFeeForSubtotal(itemsSubtotal: number): number {
+export function deliveryFeeForSubtotal(
+  itemsSubtotal: number,
+  restaurantName?: string | null,
+  override?: DeliveryFeeOverride | null,
+): number {
   const subtotal = Number(itemsSubtotal) || 0;
   if (subtotal <= 0) return 0;
+  const fees = deliveryFeesForRestaurant(restaurantName, override);
   return subtotal < SMALL_ORDER_THRESHOLD_RS
-    ? SMALL_ORDER_DELIVERY_FEE_RS
-    : DELIVERY_FEE_RS;
+    ? fees.smallOrderFee
+    : fees.standardFee;
 }
 export const DELIVERY_TIME_TEXT = "25–35 min";
 export const OPEN_HOUR_PKT = 16; // 4 PM Pakistan time

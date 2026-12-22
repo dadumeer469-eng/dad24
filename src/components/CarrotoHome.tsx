@@ -164,7 +164,7 @@ function useVendorImageByName(dishes: Dish[]): Map<string, string> {
 }
 
 function feeText(_foodDeliveryFee?: number, _isRiderRangeExceeded?: boolean): string {
-  // Delivery rule: Rs. 300 se kam order par Rs. 120, Rs. 300+ par Rs. 70.
+  // Delivery rule: Rs. 500 se kam order par Rs. 120, Rs. 500+ par Rs. 70 (Puff & Stuff Rs. 200/150).
   return "Rs. 70–120";
 }
 

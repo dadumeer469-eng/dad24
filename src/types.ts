@@ -292,6 +292,10 @@ export interface RestaurantStatusConfig {
   imageUrl?: string;
   bgImageUrl?: string;
   deliveryFee?: number;
+  /** Admin-set per-restaurant delivery charge: subtotal Rs. 500 se kam. */
+  deliveryFeeSmallOrder?: number;
+  /** Admin-set per-restaurant delivery charge: subtotal Rs. 500 ya zyada. */
+  deliveryFeeStandard?: number;
   minOrder?: number;
   deliveryTime?: string;
   rating?: number;

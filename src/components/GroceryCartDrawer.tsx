@@ -300,8 +300,8 @@ export default function GroceryCartDrawer({
   );
 
   // Delivery charge rule (21 Dec 2026): grocery/medicine par bhi wohi
-  // rule — koi order free nahi, subtotal Rs. 300 se kam ho to delivery
-  // Rs. 120, Rs. 300 ya zyada ho to Rs. 70. Site tax / night surcharge /
+  // rule — koi order free nahi, subtotal Rs. 500 se kam ho to delivery
+  // Rs. 120, Rs. 500 ya zyada ho to Rs. 70. Site tax / night surcharge /
   // priority extra band hain taake total = items + delivery charge rahe.
   const deliveryRequired = totalGroceryPrice > 0;
   const hasMedicine = cartItems.some(isMedicineItem);

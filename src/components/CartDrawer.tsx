@@ -17,19 +17,20 @@ import { getSavedAddresses, saveRecentAddress, SavedAddressEntry } from "../util
 import EasypaisaPaymentBox from "./EasypaisaPaymentBox";
 import { RollingPrice } from "./CartMotionEffects";
 import { DEFAULT_FOOD_RESTAURANT, WhatsappTabHandle } from "../utils/whatsappOrder";
-import { deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, SMALL_ORDER_THRESHOLD_RS, SMALL_ORDER_DELIVERY_FEE_RS, DELIVERY_FEE_RS, MIN_ORDER_RS, MIN_ORDER_TEXT } from "../config/siteConfig";
+import { deliveryFeeForSubtotal, deliveryFeesForRestaurant, deliveryFeeRuleTextForRestaurant, SMALL_ORDER_THRESHOLD_RS, MIN_ORDER_RS, MIN_ORDER_TEXT } from "../config/siteConfig";
 import { trackInitiateCheckout } from "../utils/metaPixel";
 import { isInAppBrowser } from "../utils/orderLocation";
 import { useBodyScrollLock } from "../utils/useBodyScrollLock";
 
 /**
  * Cart ki delivery wali line, progress bar ke saath.
- * Rule wahi purana hai (siteConfig): subtotal Rs. 300 se kam = delivery
- * Rs. 120, Rs. 300 ya zyada = Rs. 70. Khali cart par kuch nahi dikhta.
+ * Har restaurant ka apna charge (siteConfig): Zavii/D Pizza
+ * Rs. 500 se kam Rs. 120, Rs. 500+ Rs. 70; Puff & Stuff
+ * Rs. 500 se kam Rs. 200, Rs. 500+ Rs. 150. Khali cart par kuch nahi.
  * Bar transform (scaleX) se bharta hai, layout nahi hilta — kamzor phone
  * par bhi naram chalta hai.
  */
-function DeliveryFeeProgress({ subtotal }: { subtotal: number }) {
+function DeliveryFeeProgress({ subtotal, smallOrderFee, standardFee }: { subtotal: number; smallOrderFee: number; standardFee: number }) {
   if (!subtotal || subtotal <= 0) return null;
   const reached = subtotal >= SMALL_ORDER_THRESHOLD_RS;
   const remaining = Math.max(0, SMALL_ORDER_THRESHOLD_RS - subtotal);
@@ -44,8 +45,8 @@ function DeliveryFeeProgress({ subtotal }: { subtotal: number }) {
       role="status"
       aria-label={
         reached
-          ? `Delivery sirf Rs. ${DELIVERY_FEE_RS} lag rahi hai`
-          : `Aur Rs. ${remaining} add karein, delivery Rs. ${SMALL_ORDER_DELIVERY_FEE_RS} se Rs. ${DELIVERY_FEE_RS} ho jayegi`
+          ? `Delivery sirf Rs. ${standardFee} lag rahi hai`
+          : `Aur Rs. ${remaining} add karein, delivery Rs. ${smallOrderFee} se Rs. ${standardFee} ho jayegi`
       }
     >
       <div className="flex items-start gap-2.5">
@@ -71,17 +72,17 @@ function DeliveryFeeProgress({ subtotal }: { subtotal: number }) {
             }`}
           >
             {reached ? (
-              <>Delivery sirf Rs. {DELIVERY_FEE_RS} lag rahi hai</>
+              <>Delivery sirf Rs. {standardFee} lag rahi hai</>
             ) : (
               <>
                 Aur Rs. {remaining} add karein, delivery Rs.{" "}
-                {SMALL_ORDER_DELIVERY_FEE_RS} se Rs. {DELIVERY_FEE_RS} ho
+                {smallOrderFee} se Rs. {standardFee} ho
                 jayegi
               </>
             )}
           </p>
           <p className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
-            Rs. {SMALL_ORDER_THRESHOLD_RS}+ par delivery sirf Rs. {DELIVERY_FEE_RS}
+            Rs. {SMALL_ORDER_THRESHOLD_RS}+ par delivery sirf Rs. {standardFee}
             {reached
               ? ` · Rs. ${SMALL_ORDER_THRESHOLD_RS} poora ho gaya`
               : ` · Abhi khana Rs. ${subtotal} ka hai`}
@@ -489,13 +490,19 @@ export default function CartDrawer({
   const hasFood = cartItems.some((item) => item.type === "food");
   const hasService = cartItems.some((item) => item.type === "service");
 
-  // Delivery charge rule (21 Dec 2026): koi order free nahi — items
-  // subtotal Rs. 300 se kam ho to delivery Rs. 120, Rs. 300 ya zyada ho
-  // to Rs. 70. First order, bara order, raat, priority, range — kisi par
-  // bhi charge free/double/extra nahi hota. Site tax aur night surcharge
-  // bhi band hain taake total = items + delivery charge hi rahe
-  // (rider tip / voucher customer ki marzi se alag hain).
-  const finalDeliveryFee = hasFood ? deliveryFeeForSubtotal(totalFoodItemsPrice) : 0;
+  // Delivery charge rule: koi order free nahi, charge cart wale
+  // restaurant ke hisaab se (Zavii/D Pizza Rs. 120/70, Puff Rs. 200/150,
+  // admin override systemSettings.restaurantStatuses se). First order,
+  // bara order, raat, priority, range — kisi par bhi charge
+  // free/double/extra nahi hota. Site tax aur night surcharge bhi band
+  // hain taake total = items + delivery charge hi rahe.
+  const cartFeeOverride = cartRestaurantName
+    ? systemSettings?.restaurantStatuses?.[cartRestaurantName]
+    : undefined;
+  const cartDeliveryFees = deliveryFeesForRestaurant(cartRestaurantName, cartFeeOverride);
+  const finalDeliveryFee = hasFood
+    ? deliveryFeeForSubtotal(totalFoodItemsPrice, cartRestaurantName, cartFeeOverride)
+    : 0;
   const siteTax = 0;
   const nightSurcharge = 0;
   const orderingEnabled = systemSettings?.orderingEnabled !== false;
@@ -1098,7 +1105,7 @@ export default function CartDrawer({
             </div>
           ) : wizardStep === 1 ? (
             <div className="space-y-3">
-              {hasFood && <DeliveryFeeProgress subtotal={totalFoodItemsPrice} />}
+              {hasFood && <DeliveryFeeProgress subtotal={totalFoodItemsPrice} smallOrderFee={cartDeliveryFees.smallOrderFee} standardFee={cartDeliveryFees.standardFee} />}
               {cartItems.filter((item) => item.quantity > 0).map((item, idx) => (
                 <div key={`${item.dishId}-${idx}`} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3.5 rounded-2xl shadow-xs transition-transform duration-300 md:hover:-translate-y-0.5">
                   <div className="flex gap-3">
@@ -1695,7 +1702,7 @@ export default function CartDrawer({
                   />
                 )}
               </div>
-              {hasFood && <DeliveryFeeProgress subtotal={totalFoodItemsPrice} />}
+              {hasFood && <DeliveryFeeProgress subtotal={totalFoodItemsPrice} smallOrderFee={cartDeliveryFees.smallOrderFee} standardFee={cartDeliveryFees.standardFee} />}
 
               {/* 1-TAP AUTO-APPLY BEST VOUCHER BANNER */}
               {!appliedVoucher && (() => {
@@ -2004,7 +2011,7 @@ export default function CartDrawer({
                   </span>
                 </div>
                 {hasFood && (
-                  <p className="text-[10.5px] leading-snug text-zinc-400 dark:text-zinc-500">{DELIVERY_FEE_RULE_TEXT}</p>
+                  <p className="text-[10.5px] leading-snug text-zinc-400 dark:text-zinc-500">{deliveryFeeRuleTextForRestaurant(cartRestaurantName, cartFeeOverride)}</p>
                 )}
                 {nightSurcharge > 0 && (
                   <div className="flex justify-between">
