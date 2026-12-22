@@ -275,7 +275,12 @@ function BannerLiveChatButton({
 
   useEffect(() => {
     if (!orderId || !currentUserId) return;
-    const messagesRef = collection(db, "orders", orderId, "messages");
+    // Sirf unread badge ke liye hai — poori chat history live nahi sunte,
+    // taaza 30 messages tak bounded (free quota).
+    const messagesRef = query(
+      collection(db, "orders", orderId, "messages"),
+      limit(30),
+    );
     const unsubscribe = onSnapshot(messagesRef, (snapshot) => {
       let unread = 0;
       snapshot.forEach((docSnap) => {
@@ -467,28 +472,31 @@ export default function App() {
   // wala (bina login) bhi admin panel me dikhe. Maujooda deviceId + devices
   // collection reuse hoti hai (rules pehle se create/update allow, admin
   // read — rules change nahi chahiye). Background me, delay ke saath, taake
-  // site slow na ho; fail ho to khamoshi se ignore. Ek session me ek write
-  // guest ke liye, aur login user maloom ho jaye to ek aur link write.
+  // site slow na ho; fail ho to khamoshi se ignore.
+  // Firebase free hai, load kam se kam (user 22 Dec 2026): ab har session
+  // ki jagah DIN ME SIRF EK BAAR per device write hota hai (Pakistan date
+  // localStorage me yaad rehti hai). Guest ho ya login, us din dobara
+  // write nahi — sirf zaroori fields jate hain.
   useEffect(() => {
-    const uidKey = currentUser?.uid || "guest";
-    const sessionKey = `dadu_visit_recorded_${uidKey}`;
+    const pktDate = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Karachi",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
     try {
-      if (sessionStorage.getItem(sessionKey)) return;
+      if (localStorage.getItem("dadu_visit_recorded_date") === pktDate) return;
     } catch {
       return;
     }
     const timer = setTimeout(() => {
       try {
-        sessionStorage.setItem(sessionKey, "1");
+        // Write se pehle nishan: fail bhi ho jaye to us din dobara
+        // koshish karke load nahi barhate.
+        localStorage.setItem("dadu_visit_recorded_date", pktDate);
       } catch {
         // ignore
       }
-      const pktDate = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Asia/Karachi",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      }).format(new Date());
       void setDoc(
         doc(db, "devices", deviceId),
         {
@@ -660,9 +668,18 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
-  // Automatically deactivate the deal in Firestore when the timer hits 0:00
+  // Deal timer 0:00 par Firestore me band karna sirf admin ka kaam hai.
+  // Pehle har visitor (guest bhi) page khulte hi ye write try karta tha
+  // (shuru me timer 0:00 aur deal default active hota hai) — free quota
+  // par bekaar load. Ab sirf admin, aur sirf jab countdown asal me chala ho.
+  const dealCountdownRanRef = useRef(false);
   useEffect(() => {
+    if (dealTimeLeft.minutes > 0 || dealTimeLeft.seconds > 0) {
+      dealCountdownRanRef.current = true;
+    }
     if (
+      dealCountdownRanRef.current &&
+      currentUser?.role === "admin" &&
       dealTimeLeft.minutes === 0 &&
       dealTimeLeft.seconds === 0 &&
       dealConfig.isActive
@@ -676,7 +693,7 @@ export default function App() {
         },
       );
     }
-  }, [dealTimeLeft, dealConfig.isActive]);
+  }, [dealTimeLeft, dealConfig.isActive, currentUser?.role]);
 
   // Standalone Grocery Module states. The owner catalogue is the built-in
   // default so the grocery/pharmacy grid is correct from first paint (e.g.
@@ -2499,8 +2516,12 @@ export default function App() {
   // One-time menu data corrections (wrong descriptions, luxury items, miscategorised steaks)
   const menuFixAttemptedRef = useRef(false);
 
-  // 3b. Fetch-once Grocery Categories Loading (refetch on tab visible)
+  // 3b. Fetch-once Grocery Categories Loading (refetch on tab visible).
+  // LAZY: food home par fetch nahi hota (grocery locked hai, tile count
+  // hardcoded hai) — sirf grocery module khulne par, groceryProducts ki
+  // tarah. Pehli visit par bekaar full collection read bach gaya.
   useEffect(() => {
+    if (activeModule !== "grocery") return;
     console.log("Trace: Initializing GroceryCategories collection listener...");
     let cancelled = false;
     const fetchGroceryCategories = async () => {
@@ -2589,7 +2610,7 @@ export default function App() {
       window.clearTimeout(groceryCatTimer);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [catalogRefreshTick]);
+  }, [catalogRefreshTick, activeModule]);
 
   // 3b. Fetch-once Grocery Products Loading (refetch on tab visible).
   // LAZY (user 28 Nov 04:42 — "jo user dekhe wo ho"): the grocery list is
@@ -2746,8 +2767,10 @@ export default function App() {
     };
   }, [catalogRefreshTick, activeModule]);
 
-  // 3c. Fetch-once Grocery Delivery Config Loading (refetch on tab visible)
+  // 3c. Fetch-once Grocery Delivery Config Loading (refetch on tab visible).
+  // LAZY: food home par ye settings read bhi nahi hota; grocery khulne par.
   useEffect(() => {
+    if (activeModule !== "grocery") return;
     let cancelled = false;
     const fetchGroceryDeliveryConfig = async () => {
       // Settings cache (1h TTL) — see fetchDeliverySettings.
@@ -2787,7 +2810,7 @@ export default function App() {
       window.clearTimeout(groceryCfgTimer);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [catalogRefreshTick]);
+  }, [catalogRefreshTick, activeModule]);
 
   // 3d. Fetch-once Deal of the Hour Config Loading (refetch on tab visible)
   useEffect(() => {
@@ -2851,8 +2874,13 @@ export default function App() {
     };
   }, [catalogRefreshTick]);
 
-  // 3v. Fetch-once Vouchers Loading (refetch on tab visible)
+  // 3v. Fetch-once Vouchers Loading (refetch on tab visible).
+  // LAZY: voucher sirf cart/checkout me chahiye, is liye cart khulne par
+  // hi fetch hota hai — har visitor ki pehli visit par full vouchers
+  // collection read nahi hota. Checkout par live per-voucher getDoc
+  // validation waisa hi hai.
   useEffect(() => {
+    if (!isCartOpen && !isGroceryCartOpen) return;
     let cancelled = false;
     const fetchVouchers = async () => {
       // 24h TTL cache + granular delta (see fetchMenu): patch only the
@@ -2898,7 +2926,7 @@ export default function App() {
       cancelled = true;
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [catalogRefreshTick]);
+  }, [catalogRefreshTick, isCartOpen, isGroceryCartOpen]);
 
   // 3f. Load UI config (fetch-once + refetch on tab visible)
   useEffect(() => {
@@ -3035,20 +3063,22 @@ export default function App() {
     };
   }, [catalogRefreshTick]);
   // Admin "Refresh All Users" signal — checked via lightweight throttled getDoc
-  // (once every 10 min on mount / tab return) instead of holding an always-on
-  // WebSocket listener open for every guest visitor.
+  // (once every 1 hour per device on mount / tab return) instead of holding
+  // an always-on WebSocket listener open for every guest visitor. Free
+  // quota bachane ke liye pehle wale 10-minute session check se lamba kiya;
+  // admin Refresh customer tak zyada se zyada ~1 ghante me pahunchega.
   useEffect(() => {
     let cancelled = false;
-    const CHECK_INTERVAL_MS = 10 * 60 * 1000;
+    const CHECK_INTERVAL_MS = 60 * 60 * 1000;
     const LAST_CHECK_KEY = "dadu_refresh_signal_checked_at";
     const LAST_SEEN_KEY = "dadu_refresh_signal_seen_ts";
 
     const checkRefreshSignal = async (force = false) => {
       try {
         const now = Date.now();
-        const lastCheck = Number(sessionStorage.getItem(LAST_CHECK_KEY) || 0);
+        const lastCheck = Number(localStorage.getItem(LAST_CHECK_KEY) || 0);
         if (!force && now - lastCheck < CHECK_INTERVAL_MS) return;
-        sessionStorage.setItem(LAST_CHECK_KEY, String(now));
+        localStorage.setItem(LAST_CHECK_KEY, String(now));
 
         const docSnap = await getDoc(doc(db, "settings", "refresh_signal"));
         if (cancelled || !docSnap.exists()) return;
@@ -3171,7 +3201,9 @@ export default function App() {
         : query(
             collection(db, "orders"),
             where("userId", "==", uid),
-            limit(30),
+            // Free quota: buyer ke taaza 15 order hi live sunte hain
+            // (tracking + history ke liye kaafi); admin limit waisa hi.
+            limit(15),
           );
 
     const unsubscribeOrders = onSnapshot(
@@ -3310,11 +3342,12 @@ export default function App() {
       },
     );
 
-    // Bounded notifications listener (latest 25)
+    // Bounded notifications listener (latest 10 — free quota bachane ke
+    // liye; banner/list ke liye taaza 10 kaafi hain)
     const notifsQuery = query(
       collection(db, "notifications"),
       where("userId", "==", uid),
-      limit(25),
+      limit(10),
     );
 
     const unsubscribeNotif = onSnapshot(

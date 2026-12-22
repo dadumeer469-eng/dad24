@@ -175,7 +175,7 @@ export function recordCatalogFull(collection: CatalogDeltaCollection): void {
 export async function clearCatalogDelta(): Promise<void> {
   deltaMemo = null;
   try {
-    sessionStorage.removeItem(DELTA_SESSION_KEY);
+    localStorage.removeItem(DELTA_SESSION_KEY);
   } catch {
     /* ignore */
   }
@@ -191,29 +191,31 @@ export async function clearCatalogDelta(): Promise<void> {
 }
 
 // The delta doc is shared by all 5 catalogue collections, and all 5 fetch
-// effects run at mount — memoise in memory AND sessionStorage for 10 min so
-// reloads / tab switches cost 0 extra Firestore reads while admin edits still
-// propagate rapidly (and "Refresh All Users" clears the cache immediately).
+// effects run at mount — memoise in memory AND localStorage for 1 hour per
+// device so repeat visits / reloads / tab switches cost 0 extra Firestore
+// reads (free quota: user 22 Dec 2026, load na ke barabar). Trade-off:
+// admin price/product edit repeat visitor tak zyada se zyada ~1 ghante me
+// pahunchega; pehli visit par foran milta hai.
 let deltaMemo: { at: number; promise: Promise<CatalogDeltaDoc | null> } | null =
   null;
-const DELTA_MEMO_MS = 10 * 60 * 1000;
+const DELTA_MEMO_MS = 60 * 60 * 1000;
 const DELTA_SESSION_KEY = "dadu_catalog_delta_memo";
 
 export function clearDeltaMemo(): void {
   deltaMemo = null;
   try {
-    sessionStorage.removeItem(DELTA_SESSION_KEY);
+    localStorage.removeItem(DELTA_SESSION_KEY);
   } catch {
     /* ignore */
   }
 }
 
-/** Read the delta doc once per 10-minute window (memory + sessionStorage). */
+/** Read the delta doc once per 1-hour window per device (memory + localStorage). */
 export function getCatalogDelta(): Promise<CatalogDeltaDoc | null> {
   const now = Date.now();
   if (deltaMemo && now - deltaMemo.at < DELTA_MEMO_MS) return deltaMemo.promise;
   try {
-    const raw = sessionStorage.getItem(DELTA_SESSION_KEY);
+    const raw = localStorage.getItem(DELTA_SESSION_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as { at: number; data: CatalogDeltaDoc | null };
       if (parsed && typeof parsed.at === "number" && now - parsed.at < DELTA_MEMO_MS) {
@@ -230,7 +232,7 @@ export function getCatalogDelta(): Promise<CatalogDeltaDoc | null> {
       const snap = await getDoc(deltaRef());
       const data = snap.exists() ? (snap.data() as CatalogDeltaDoc) : null;
       try {
-        sessionStorage.setItem(DELTA_SESSION_KEY, JSON.stringify({ at: Date.now(), data }));
+        localStorage.setItem(DELTA_SESSION_KEY, JSON.stringify({ at: Date.now(), data }));
       } catch {
         /* ignore */
       }

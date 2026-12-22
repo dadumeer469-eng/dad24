@@ -18,6 +18,7 @@ import { RollingPrice } from "./CartMotionEffects";
 import { DEFAULT_FOOD_RESTAURANT, WhatsappTabHandle } from "../utils/whatsappOrder";
 import { deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, SMALL_ORDER_THRESHOLD_RS, SMALL_ORDER_DELIVERY_FEE_RS, DELIVERY_FEE_RS } from "../config/siteConfig";
 import { trackInitiateCheckout } from "../utils/metaPixel";
+import { getCurrentOrderCoords } from "../utils/orderLocation";
 
 /**
  * Cart ki delivery wali line, progress bar ke saath.
@@ -323,8 +324,13 @@ export default function CartDrawer({
         savedLocation: {
           area: entry.address.split(",")[0]?.trim() || entry.address,
           street: entry.address,
-          lat: currentUser.savedLocation?.lat || 26.7341,
-          lng: currentUser.savedLocation?.lng || 67.7795,
+          ...(typeof currentUser.savedLocation?.lat === "number" &&
+          typeof currentUser.savedLocation?.lng === "number"
+            ? {
+                lat: currentUser.savedLocation.lat,
+                lng: currentUser.savedLocation.lng,
+              }
+            : {}),
         }
       };
       await setDoc(doc(db, "users", currentUser.uid), updatedData, { merge: true });
@@ -363,8 +369,13 @@ export default function CartDrawer({
         savedLocation: {
           area: trimmed.split(",")[0]?.trim() || trimmed,
           street: trimmed,
-          lat: currentUser.savedLocation?.lat || 26.7341,
-          lng: currentUser.savedLocation?.lng || 67.7795,
+          ...(typeof currentUser.savedLocation?.lat === "number" &&
+          typeof currentUser.savedLocation?.lng === "number"
+            ? {
+                lat: currentUser.savedLocation.lat,
+                lng: currentUser.savedLocation.lng,
+              }
+            : {}),
         }
       };
 
@@ -707,8 +718,13 @@ export default function CartDrawer({
         savedLocation: {
           area: areaPart,
           street: streetPart,
-          lat: currentUser.savedLocation?.lat || 26.7341,
-          lng: currentUser.savedLocation?.lng || 67.7795,
+          ...(typeof currentUser.savedLocation?.lat === "number" &&
+          typeof currentUser.savedLocation?.lng === "number"
+            ? {
+                lat: currentUser.savedLocation.lat,
+                lng: currentUser.savedLocation.lng,
+              }
+            : {}),
         }
       }, { merge: true }).catch(console.warn);
     }
@@ -785,55 +801,31 @@ export default function CartDrawer({
       }
     };
 
-    let activeCoords = userCoords;
-    if (!activeCoords && currentUser?.savedLocation?.lat && currentUser?.savedLocation?.lng) {
-      activeCoords = { latitude: currentUser.savedLocation.lat, longitude: currentUser.savedLocation.lng };
+    // Order ke waqt ek baar current pin location (guest + login dono):
+    // WhatsApp message me maps pin link jayega taake rider ko ghar mil
+    // jaye. Short timeout hai aur Facebook in-app browser me permission
+    // na ho to intezaar hi nahi hota — location na mile to order bilkul
+    // nahi rukta, sirf likha hua pata jata hai. Sheher ke center ki
+    // nakli pin kabhi nahi bhejte, warna rider ghalat jagah pahunchega.
+    let activeCoords: { latitude: number; longitude: number } | undefined =
+      (await getCurrentOrderCoords()) || undefined;
+    if (!activeCoords && userCoords) {
+      activeCoords = userCoords;
     }
-
-    if (!activeCoords && typeof navigator !== "undefined" && navigator.geolocation) {
-      let canSilentlyReadGps = false;
-      try {
-        const perm = await (navigator as any).permissions?.query({ name: "geolocation" });
-        if (perm?.state === "granted") {
-          canSilentlyReadGps = true;
-        } else if (perm?.state !== "denied" && localStorage.getItem("dadu_order_gps_prompted_once") !== "1") {
-          localStorage.setItem("dadu_order_gps_prompted_once", "1");
-          canSilentlyReadGps = true;
-        }
-      } catch {
-        try {
-          if (localStorage.getItem("dadu_order_gps_prompted_once") !== "1") {
-            localStorage.setItem("dadu_order_gps_prompted_once", "1");
-            canSilentlyReadGps = true;
-          }
-        } catch {}
-      }
-
-      if (canSilentlyReadGps) {
-        try {
-          const coords = await new Promise<{ latitude: number; longitude: number }>((resolve, reject) => {
-            const fallbackTimer = setTimeout(() => reject(new Error("GPS timeout")), 700);
-            navigator.geolocation.getCurrentPosition(
-              (pos) => {
-                clearTimeout(fallbackTimer);
-                resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
-              },
-              (err) => {
-                clearTimeout(fallbackTimer);
-                reject(err);
-              },
-              { enableHighAccuracy: false, timeout: 650, maximumAge: 300000 }
-            );
-          });
-          activeCoords = coords;
-        } catch {
-          // Proceed with verified manual Dadu address
-        }
-      }
-    }
-
-    if (!activeCoords && hasManualAddress) {
-      activeCoords = { latitude: 26.7322, longitude: 67.7771 };
+    if (
+      !activeCoords &&
+      typeof currentUser?.savedLocation?.lat === "number" &&
+      typeof currentUser?.savedLocation?.lng === "number" &&
+      // Purane code ki save ki hui nakli default pin asal ghar nahi hai.
+      !(
+        currentUser.savedLocation.lat === 26.7341 &&
+        currentUser.savedLocation.lng === 67.7795
+      )
+    ) {
+      activeCoords = {
+        latitude: currentUser.savedLocation.lat,
+        longitude: currentUser.savedLocation.lng,
+      };
     }
 
     try {

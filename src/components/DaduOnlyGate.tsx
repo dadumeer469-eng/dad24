@@ -1,12 +1,18 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { isInAppBrowser } from "../utils/orderLocation";
+
+export { isMetaInAppBrowser } from "../utils/orderLocation";
 
 /**
  * Dadu-only lock (user, 22 Dec 2026).
  *
  * Dadu Food sirf Dadu city ke liye hai. Site khulte hi GPS se check hota
  * hai ke banda Dadu ke andar hai ya nahi:
- *  - Andar hai  -> site bilkul waisi hi chalti hai (result 6 ghante save,
- *                  dobara dobara location nahi mangi jati).
+ *  - Andar hai  -> site bilkul waisi hi chalti hai. Ek baar Dadu confirm
+ *                  ho jaye to result us device par hamesha ke liye save
+ *                  ho jata hai (localStorage, koi expiry nahi) aur phir
+ *                  kabhi location nahi poochhi jati — sirf pehli baar
+ *                  check hota hai, taake baar baar check ka load na pare.
  *  - Bahir hai  -> menu/items/login kuch nahi dikhta, sirf saaf page.
  *                  App render hi nahi hoti, is liye Firebase catalog reads
  *                  bhi nahi hote aur load bachta hai.
@@ -18,6 +24,20 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
  * apni ID se login kar sake (panel login ke baghair kuch nahi dikhata).
  * Search/social bots ko bhi page milta hai (SEO ko nahi chhedna) — asal
  * rok insaan ke browser par location se hai.
+ *
+ * Facebook / Instagram / Messenger ke in-app browser (WebView) me location
+ * permission ka prompt aksar aata hi nahi aur na hi callback wapas aata
+ * hai, is liye ad se aane wala customer "Location check ho rahi hai"
+ * spinner par atak kar wapas chala jata tha (Chrome me sab sahi tha).
+ * Is liye sirf in-app browsers me location intezaar ke baghair site seedha
+ * khol di jati hai. Chrome / normal browser me Dadu-only lock bilkul
+ * waisa hi rehta hai.
+ *
+ * Normal browser me bhi spinner kabhi hamesha nahi ghoomta: geolocation
+ * ka sakht timeout hai aur us ke upar overall watchdog timer hai. Agar
+ * permission prompt ya Permissions API latak jaye to screen Roman Urdu
+ * rehnumai (location on karo / Chrome me kholo) aur retry button par
+ * aage barh jati hai.
  *
  * Location sirf sheher check ke liye use hoti hai; coordinates kahin save
  * ya share nahi hote. Cache me sirf "andar hai + time" rakha jata hai.
@@ -31,8 +51,17 @@ const DADU_RADIUS_KM = 12;
 // Kamzor GPS fix par kinare wale Dadu bande ko rokna nahi: accuracy ka
 // faida zyada se zyada 2 km tak diya jata hai.
 const MAX_ACCURACY_CREDIT_KM = 2;
+// Ek baar Dadu confirm = is device par hamesha ke liye yaad. Koi expiry
+// nahi, dobara location check bilkul nahi. Key wahi purani rakhi hai
+// taake jin devices par pehle se confirm save hai, un ko ek baar bhi
+// dobara check na karna pare.
 const CACHE_KEY = "dadu_city_gate_v1";
-const CACHE_MS = 6 * 60 * 60 * 1000; // 6 ghante
+// Sakht timeout: is se zyada spinner kabhi nahi ghoomta.
+const GEO_TIMEOUT_MS = 7000;
+// Overall watchdog: permission prompt / Permissions API latak jaye aur
+// koi callback hi na aaye to bhi itni der me rehnumai wali screen aa
+// jati hai.
+const WATCHDOG_MS = 8000;
 
 type GateState =
   | "checking"
@@ -40,7 +69,8 @@ type GateState =
   | "inside"
   | "outside"
   | "denied"
-  | "unavailable";
+  | "unavailable"
+  | "timeout";
 
 function distanceKm(
   lat1: number,
@@ -84,11 +114,8 @@ function readCacheInside(): boolean {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return false;
     const saved = JSON.parse(raw) as { inside?: boolean; at?: number };
-    return (
-      saved.inside === true &&
-      typeof saved.at === "number" &&
-      Date.now() - saved.at < CACHE_MS
-    );
+    // Hamesha ke liye: ek baar confirm, to expiry check bilkul nahi.
+    return saved.inside === true;
   } catch {
     return false;
   }
@@ -102,7 +129,8 @@ function saveCacheInside() {
       JSON.stringify({ inside: true, at: Date.now() }),
     );
   } catch {
-    // storage band ho to har dafa check hoga, site phir bhi chalegi
+    // storage band ho to ye device yaad nahi rakh sakega; site phir bhi
+    // chalegi, agli dafa sirf ek aur check ho jayega.
   }
 }
 
@@ -122,19 +150,61 @@ export default function DaduOnlyGate({
   const [state, setState] = useState<GateState>(() => {
     if (typeof window === "undefined") return "checking";
     if (isAdminRoute() || isSearchBot()) return "inside";
+    // Facebook/Instagram/Messenger in-app browser: permission prompt
+    // aata hi nahi, is liye intezaar ke baghair seedha site kholo.
+    // Ye Dadu confirm nahi hai, is liye permanent cache me save NAHI
+    // karte — Chrome me pehli dafa asal check waisa hi hoga.
+    if (isInAppBrowser()) return "inside";
+    // Ek baar Dadu confirm ho chuka hai to hamesha ke liye khula hai,
+    // dobara location check bilkul nahi.
     if (readCacheInside()) return "inside";
     return "checking";
   });
   const startedRef = useRef(false);
+  const attemptRef = useRef(0);
+  const watchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearWatchdog = useCallback(() => {
+    if (watchdogRef.current !== null) {
+      clearTimeout(watchdogRef.current);
+      watchdogRef.current = null;
+    }
+  }, []);
+
+  // Overall watchdog: jo bhi latke (permission prompt, Permissions API,
+  // geolocation callback), itni der me spinner khatam aur rehnumai +
+  // retry wali screen aa jati hai. Attempt number purane/late callbacks
+  // ko rokta hai taake screen achanak idhar udhar na badle.
+  const armWatchdog = useCallback(
+    (attempt: number) => {
+      clearWatchdog();
+      watchdogRef.current = setTimeout(() => {
+        watchdogRef.current = null;
+        if (attemptRef.current !== attempt) return;
+        attemptRef.current += 1; // late callback ab ignore hoga
+        setState("timeout");
+      }, WATCHDOG_MS);
+    },
+    [clearWatchdog],
+  );
 
   const checkLocation = useCallback(() => {
+    if (isInAppBrowser()) {
+      setState("inside");
+      return;
+    }
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       setState("unavailable");
       return;
     }
+    const attempt = attemptRef.current + 1;
+    attemptRef.current = attempt;
     setState("checking");
+    armWatchdog(attempt);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (attemptRef.current !== attempt) return;
+        clearWatchdog();
         const km = distanceKm(
           pos.coords.latitude,
           pos.coords.longitude,
@@ -146,6 +216,7 @@ export default function DaduOnlyGate({
           MAX_ACCURACY_CREDIT_KM,
         );
         if (km - accuracyKm <= DADU_RADIUS_KM) {
+          // Sirf yehi asal confirmation hamesha ke liye save hoti hai.
           saveCacheInside();
           setState("inside");
         } else {
@@ -154,21 +225,34 @@ export default function DaduOnlyGate({
         }
       },
       (err) => {
+        if (attemptRef.current !== attempt) return;
+        clearWatchdog();
         if (err && err.code === 1) {
           // PERMISSION_DENIED
           setState("denied");
+        } else if (err && err.code === 3) {
+          // TIMEOUT — rehnumai + retry, spinner khatam
+          setState("timeout");
         } else {
-          // POSITION_UNAVAILABLE / TIMEOUT — dobara try ka rasta khula hai
+          // POSITION_UNAVAILABLE — dobara try ka rasta khula hai
           setState("unavailable");
         }
       },
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
+      {
+        enableHighAccuracy: false,
+        timeout: GEO_TIMEOUT_MS,
+        maximumAge: 60000,
+      },
     );
-  }, []);
+  }, [armWatchdog, clearWatchdog]);
 
   useEffect(() => {
     if (state !== "checking" || startedRef.current) return;
     startedRef.current = true;
+    if (isInAppBrowser()) {
+      setState("inside");
+      return;
+    }
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       setState("unavailable");
       return;
@@ -181,19 +265,37 @@ export default function DaduOnlyGate({
       setState("needTap");
       return;
     }
+    const attempt = attemptRef.current + 1;
+    attemptRef.current = attempt;
+    armWatchdog(attempt);
     permissions
       .query({ name: "geolocation" })
       .then((perm: { state?: string }) => {
+        if (attemptRef.current !== attempt) return;
         if (perm.state === "granted") {
+          // checkLocation apna naya watchdog laga dega.
           checkLocation();
         } else if (perm.state === "denied") {
+          clearWatchdog();
           setState("denied");
         } else {
+          clearWatchdog();
           setState("needTap");
         }
       })
-      .catch(() => setState("needTap"));
-  }, [state, checkLocation]);
+      .catch(() => {
+        if (attemptRef.current !== attempt) return;
+        clearWatchdog();
+        setState("needTap");
+      });
+  }, [state, checkLocation, armWatchdog, clearWatchdog]);
+
+  // Component band ho to timer saaf kar do.
+  useEffect(() => {
+    return () => {
+      clearWatchdog();
+    };
+  }, [clearWatchdog]);
 
   if (state === "inside") return <>{children}</>;
 
@@ -338,6 +440,23 @@ export default function DaduOnlyGate({
           </>
         )}
 
+        {state === "timeout" && (
+          <>
+            <h1 style={titleStyle}>Location check me der ho rahi hai</h1>
+            <p style={bodyStyle}>
+              Mobile ki <strong>Location / GPS on</strong> karein aur jab
+              browser poochhe to <strong>Allow</strong> dabayein, phir neeche
+              wala button dabayein. Agar aap Facebook ya Instagram ke andar
+              se aaye hain aur phir bhi na khule, to upar wale menu se ye
+              link <strong>Chrome browser me khol</strong> kar koshish
+              karein — wahan location sahi confirm hoti hai.
+            </p>
+            <button type="button" onClick={retry} style={buttonStyle}>
+              Dobara koshish karein
+            </button>
+          </>
+        )}
+
         <p
           style={{
             marginTop: 18,
@@ -346,8 +465,10 @@ export default function DaduOnlyGate({
             color: "#8a7a82",
           }}
         >
-          Aap ki location sirf ye check karne ke liye use hoti hai ke aap Dadu
-          city me hain ya nahi. Ye kahin save ya share nahi hoti.
+          Aap ki location sirf ek baar ye check karne ke liye use hoti hai ke
+          aap Dadu city me hain ya nahi. Coordinates kahin save ya share nahi
+          hote — sirf ye yaad rehta hai ke Dadu confirm ho chuka hai, taake
+          dobara location na poochhi jaye.
         </p>
         <p
           style={{

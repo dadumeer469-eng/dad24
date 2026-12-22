@@ -14,6 +14,16 @@
 // is called from the refresh-signal handler), so an edit he pushes with
 // Refresh reaches everyone at once.
 const SETTINGS_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours (admin Refresh busts immediately)
+// Jo settings der se badalti hain un ka cache 24 ghante (free quota,
+// user 22 Dec 2026). delivery_config (shop open/close, WhatsApp number)
+// aur seo_config jaan boojh kar 6 ghante hi rakhe hain.
+const SETTINGS_CACHE_TTL_BY_KEY_MS: Record<string, number> = {
+  groceryDeliveryConfig: 24 * 60 * 60 * 1000,
+  deal_config: 24 * 60 * 60 * 1000,
+  ui_config: 24 * 60 * 60 * 1000,
+  voice_config: 24 * 60 * 60 * 1000,
+  app_version: 24 * 60 * 60 * 1000,
+};
 const PREFIX = "dadu_settings_cache:";
 
 export function readSettingsCache<T>(key: string): T | null {
@@ -22,7 +32,8 @@ export function readSettingsCache<T>(key: string): T | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { data: T; savedAt: number };
     if (!parsed || typeof parsed.savedAt !== "number") return null;
-    if (Date.now() - parsed.savedAt >= SETTINGS_CACHE_TTL_MS) return null;
+    const ttl = SETTINGS_CACHE_TTL_BY_KEY_MS[key] ?? SETTINGS_CACHE_TTL_MS;
+    if (Date.now() - parsed.savedAt >= ttl) return null;
     return parsed.data as T;
   } catch {
     return null;
