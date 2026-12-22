@@ -219,6 +219,7 @@ export function recategorizeDish(dish: Dish): string {
   const PRESERVED_CATEGORIES = new Set([
     "Beef Burgers", "Neon Burgers", "Chinese", "Continental", "Steak",
     "Wraps", "Snacks", "Dessert", "Soup & Starters", "Cocktails",
+    "Add-ons", "Dip Sauces",
   ]);
   if (PRESERVED_CATEGORIES.has(baseCat)) return baseCat;
 
