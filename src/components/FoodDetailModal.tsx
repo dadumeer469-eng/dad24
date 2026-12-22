@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Dish } from "../types";
-import { AlertTriangle, Clock, Plus, Minus, X, Check } from "lucide-react";
+import { AlertTriangle, Clock, Plus, Minus, X } from "lucide-react";
 import { motion, AnimatePresence, useDragControls } from "motion/react";
 import { LazyImage } from "./LazyImage";
 import { useFocusTrap } from "../hooks/useFocusTrap";
@@ -11,7 +11,7 @@ import { RollingPrice } from "./CartMotionEffects";
 interface FoodDetailModalProps {
   dish: Dish | null;
   onClose: () => void;
-  onAddToCart: (dish: Dish, quantity: number, options?: { size?: string, flavor?: string, addOns?: {name: string, price: number}[], specialInstructions?: string }) => void;
+  onAddToCart: (dish: Dish, quantity: number, options?: { size?: string, flavor?: string, addOns?: {name: string, price: number}[], specialInstructions?: string }) => boolean | void;
   isActiveDetailDishClosed: boolean;
 }
 
@@ -38,16 +38,6 @@ export default function FoodDetailModal({
   const [notAvailable, setNotAvailable] = useState<"refund" | "replace" | "call">("refund");
   const [sizeError, setSizeError] = useState(false);
   const [flavorError, setFlavorError] = useState(false);
-  const [showToast, setShowToast] = useState(false);
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Clear the toast timer if the modal unmounts mid-toast so onClose()
-  // is never fired on an already-closed modal.
-  React.useEffect(() => {
-    return () => {
-      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    };
-  }, []);
 
   const resetSelections = () => {
     setQuantity(1);
@@ -57,7 +47,6 @@ export default function FoodDetailModal({
     setSpecialInstructions("");
     setSizeError(false);
     setFlavorError(false);
-    setShowToast(false);
   };
 
   // Reset local state on every close, not just when the dish object
@@ -65,7 +54,6 @@ export default function FoodDetailModal({
   // so the [dish] effect below would not fire and the previous
   // quantity/size/flavor would silently carry over.
   const handleClose = () => {
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     resetSelections();
     onClose();
   };
@@ -116,7 +104,7 @@ export default function FoodDetailModal({
 
       }
 
-      onAddToCart(
+      const added = onAddToCart(
         dish, 
         quantity, 
         isService ? undefined : { 
@@ -129,13 +117,14 @@ export default function FoodDetailModal({
           ].filter(Boolean).join(" | ") || undefined
         }
       );
-      
-      setShowToast(true);
-      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-      toastTimerRef.current = setTimeout(() => {
-        setShowToast(false);
-        handleClose();
-      }, 1500);
+
+      // Sheet FORAN band: pehle "Item added" toast ke liye 1500ms ka
+      // timer sheet ko roke rakhta tha, is liye Add dabane ke 1-2
+      // second baad sheet hatti thi. Cart peeche update ho chuka
+      // hota hai; sirf tab ruko jab add asal me hua hi na ho
+      // (masalan dusre restaurant ki confirmation khuli ho).
+      if (added === false) return;
+      handleClose();
     }
   };
 
@@ -160,7 +149,7 @@ export default function FoodDetailModal({
           tabIndex={-1}
           initial={reducedMotion ? false : { y: "100%", opacity: 0.85, scale: 0.98 }}
           animate={{ y: 0, opacity: 1, scale: 1 }}
-          exit={reducedMotion ? { opacity: 0 } : { y: "100%", opacity: 0.7 }}
+          exit={reducedMotion ? { opacity: 0 } : { y: "100%", opacity: 0.7, transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] } }}
           transition={reducedMotion ? { duration: 0 } : springSmooth}
           drag={reducedMotion ? false : "y"}
           dragControls={dragControls}
@@ -479,20 +468,6 @@ export default function FoodDetailModal({
         </>
         </motion.div>
         
-        {/* Toast Notification */}
-        <AnimatePresence>
-          {showToast && (
-             <motion.div 
-               initial={{ opacity: 0, y: 20 }} 
-               animate={{ opacity: 1, y: 0 }} 
-               exit={{ opacity: 0, y: 10 }} 
-               className="absolute bottom-24 left-1/2 -translate-x-1/2 bg-green-500 text-white px-5 py-3 rounded-full shadow-2xl font-bold flex items-center gap-2 z-[60]"
-               role="status"
-             >
-                <Check className="w-5 h-5" /> Item added to cart!
-             </motion.div>
-          )}
-        </AnimatePresence>
       </motion.div>
       )}
     </AnimatePresence>,

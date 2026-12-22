@@ -18,7 +18,7 @@ import { RollingPrice } from "./CartMotionEffects";
 import { DEFAULT_FOOD_RESTAURANT, WhatsappTabHandle } from "../utils/whatsappOrder";
 import { deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, SMALL_ORDER_THRESHOLD_RS, SMALL_ORDER_DELIVERY_FEE_RS, DELIVERY_FEE_RS } from "../config/siteConfig";
 import { trackInitiateCheckout } from "../utils/metaPixel";
-import { getCurrentOrderCoords } from "../utils/orderLocation";
+import { isInAppBrowser } from "../utils/orderLocation";
 
 /**
  * Cart ki delivery wali line, progress bar ke saath.
@@ -755,10 +755,12 @@ export default function CartDrawer({
     }
 
     // Popup-blocker safety: open one blank tab per distinct restaurant in the
-    // cart synchronously (before any await) so mobile/desktop browsers permit
-    // wa.me navigation after the Firestore save resolves.
+    // cart synchronously so mobile/desktop browsers permit wa.me navigation.
+    // Facebook/Instagram in-app browser me blank tab NAHI kholte — wahan
+    // order seedha isi view se WhatsApp par jata hai, warna blank page
+    // par ruk kar user ko lagta hai kuch ho hi nahi raha.
     const whatsappTabs: WhatsappTabHandle[] = [];
-    if (orderTypeValue === "food") {
+    if (orderTypeValue === "food" && !isInAppBrowser()) {
       const seenRestaurants = new Set<string>();
       for (const item of cartItems) {
         if (item.type === "service") continue;
@@ -801,17 +803,14 @@ export default function CartDrawer({
       }
     };
 
-    // Order ke waqt ek baar current pin location (guest + login dono):
-    // WhatsApp message me maps pin link jayega taake rider ko ghar mil
-    // jaye. Short timeout hai aur Facebook in-app browser me permission
-    // na ho to intezaar hi nahi hota — location na mile to order bilkul
-    // nahi rukta, sirf likha hua pata jata hai. Sheher ke center ki
-    // nakli pin kabhi nahi bhejte, warna rider ghalat jagah pahunchega.
+    // Pin location sirf wahi jo pehle se maloom hai (delivery step par
+    // background me li gayi GPS, ya saved location). Order dabane par
+    // GPS ka intezaar BILKUL nahi — pehle yahan await hota tha aur
+    // WhatsApp 2-3 second baad khulta tha. Pin na ho to likha hua
+    // pata jata hai, order nahi rukta. Sheher ke center ki nakli pin
+    // kabhi nahi bhejte, warna rider ghalat jagah pahunchega.
     let activeCoords: { latitude: number; longitude: number } | undefined =
-      (await getCurrentOrderCoords()) || undefined;
-    if (!activeCoords && userCoords) {
-      activeCoords = userCoords;
-    }
+      userCoords || undefined;
     if (
       !activeCoords &&
       typeof currentUser?.savedLocation?.lat === "number" &&

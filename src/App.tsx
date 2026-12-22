@@ -65,6 +65,7 @@ import {
   getRestaurantWhatsAppTargets,
   DEFAULT_FOOD_RESTAURANT,
 } from "./utils/whatsappOrder";
+import { getCurrentOrderCoords, isInAppBrowser } from "./utils/orderLocation";
 import { isOrderingOpenPKT, nowMinutesPKT, DELIVERY_FEE_RS, GROCERY_LOCKED, ORDER_TRACKING_ENABLED, deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, DELIVERY_FEE_RULE_SHORT, openingTimeDisplay, restaurantHoursPKT, restaurantPriorityRank } from "./config/siteConfig";
 import {
   clearSettingsCache,
@@ -1457,8 +1458,6 @@ export default function App() {
     return userDistanceFromBase > deliverySettings.riderRangeKm;
   }, [userDistanceFromBase, deliverySettings]);
 
-  const nativeLocationRequestedRef = useRef(false);
-
   // Save coords to state + localStorage (2-hour freshness) in one place
   const saveCoords = (coords: { latitude: number; longitude: number }) => {
     setGlobalCoords(coords);
@@ -1480,117 +1479,44 @@ export default function App() {
     }
   }, [currentUser?.savedLocation?.lat, currentUser?.savedLocation?.lng, globalCoords]);
 
-  // ORDER-TIME GPS: Do NOT prompt GPS on homepage load.
-  // Trigger the browser's native geolocation push AT MOST ONCE, ONLY when the user
-  // is about to place an order (entering Delivery step). If GPS is already on
-  // (permission === "granted"), silently fetch coords once without showing any modal.
-  const requestOrderLocationOnce = async () => {
-    if (globalCoords) return;
-    if (typeof navigator === "undefined" || !navigator.geolocation) return;
-
-    let permState: string | null = null;
-    try {
-      const perm = await (navigator as any).permissions?.query({ name: "geolocation" });
-      permState = perm?.state || null;
-    } catch {
-      // Permissions API unsupported on some iOS Safari versions
-    }
-
-    // If user already granted GPS in browser, silently refresh coords once (zero popup).
-    if (permState === "granted") {
-      if (nativeLocationRequestedRef.current) return;
-      nativeLocationRequestedRef.current = true;
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          saveCoords({
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-          });
-          setShowLocationPrompt(false);
-          setLocationRequiredForOrder(false);
-        },
-        () => {},
-        { enableHighAccuracy: false, timeout: 5000, maximumAge: 300000 }
-      );
-      return;
-    }
-
-    // If explicitly blocked, never nag — user can smoothly use their manual Dadu address.
-    if (permState === "denied") return;
-
-    // Only push the browser geolocation prompt ONCE when ordering.
-    let alreadyPrompted = nativeLocationRequestedRef.current;
-    try {
-      if (localStorage.getItem("dadu_order_gps_prompted_once") === "1") {
-        alreadyPrompted = true;
-      }
-    } catch {}
-    if (alreadyPrompted) return;
-
-    nativeLocationRequestedRef.current = true;
-    try {
-      localStorage.setItem("dadu_order_gps_prompted_once", "1");
-    } catch {}
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        saveCoords({
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-        });
+  // ORDER-TIME GPS: Do NOT prompt GPS on homepage load. Basket se
+  // delivery step par jate hi peeche (background me) ek baar location
+  // le lo taake order dabane par intezaar na ho. Helper
+  // (utils/orderLocation) me sakht watchdog hai aur Facebook in-app
+  // browser me permission pehle se granted na ho to prompt ka intezaar
+  // hi nahi hota — pehle yahan permissions.query() par koi timeout
+  // nahi tha, FB WebView me wo callback wapas aata hi nahi tha aur
+  // location par click karne se kuch hota hi nahi tha.
+  const orderLocationTriedRef = useRef(false);
+  const requestOrderLocationOnce = () => {
+    if (globalCoords || orderLocationTriedRef.current) return;
+    orderLocationTriedRef.current = true;
+    void getCurrentOrderCoords().then((coords) => {
+      if (coords) {
+        saveCoords(coords);
         setShowLocationPrompt(false);
         setLocationRequiredForOrder(false);
-      },
-      () => {
-        // User declined or GPS timed out — stay silent and let them use manual address.
-      },
-      { enableHighAccuracy: false, timeout: 6000, maximumAge: 300000 }
-    );
+      }
+    });
   };
 
-  const requestLocation = async () => {
-    if (!navigator.geolocation) {
-      setShowLocationPrompt(true);
-      return;
+  // Location sheet ka GPS button (aur voice/chat ka location button).
+  // Kuch second me faisla: location mile to sheet band, na mile to
+  // false — sheet khud address likhne par le jati hai. Sheet ke bahir
+  // se bulaya jaye to nakami par sheet khul jati hai taake tap bekaar
+  // na jaye.
+  const requestLocation = async (fromModal = false): Promise<boolean> => {
+    const coords = await getCurrentOrderCoords();
+    if (coords) {
+      saveCoords(coords);
+      setShowLocationPrompt(false);
+      setLocationRequiredForOrder(false);
+      return true;
     }
-    // If the browser already blocked location, getCurrentPosition fails silently
-    // without showing any prompt — check permission first so the tap does something useful.
-    try {
-      const perm = await (navigator as any).permissions?.query({ name: "geolocation" });
-      if (perm?.state === "denied") {
-        setShowLocationPrompt(true);
-        setToastNotification({
-          title: "Location Blocked",
-          message:
-            "Browser ki settings mein is site ke liye Location Allow karein, phir dobara koshish karein.",
-        });
-        return;
-      }
-    } catch {}
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        saveCoords({
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-        });
-        setShowLocationPrompt(false);
-        setLocationRequiredForOrder(false);
-        // No success toast — the modal closing is the feedback.
-      },
-      (err) => {
-        // Keep modal open so user sees exact Urdu message and can retry or use manual Dadu address fallback
-        setShowLocationPrompt(true);
-        if (err && (err as GeolocationPositionError).code === 1) {
-          setToastNotification({
-            title: "Location Blocked",
-            message:
-              "Browser ki settings mein is site ke liye Location Allow karein, phir dobara koshish karein.",
-          });
-        }
-      },
-      // Fast resolve: accept a cached fix up to 60s old, 5s max wait
-      { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 }
-    );
+    if (!fromModal) {
+      setShowLocationPrompt(true);
+    }
+    return false;
   };
 
   const handleManualAddressSave = async (area: string, street?: string) => {
@@ -3146,7 +3072,10 @@ export default function App() {
     );
   }, [favoriteDishIds]);
 
-  const toggleFavorite = (dishId: string) => {
+  // Stable identity: ye card ko prop jata hai, har render par naya
+  // function bane to React.memo wale saare cards dobara render hote
+  // hain aur Add dabane par stepper der se dikhta hai.
+  const toggleFavorite = React.useCallback((dishId: string) => {
     setFavoriteDishIds((prev) => {
       const isFav = prev.includes(dishId);
       if (isFav) {
@@ -3155,7 +3084,7 @@ export default function App() {
         return [...prev, dishId];
       }
     });
-  };
+  }, []);
 
   // 3d. Grocery cart LocalStorage Sync
   useEffect(() => {
@@ -3659,6 +3588,18 @@ export default function App() {
   ]);
 
   // --- CART CONTROLLER OPERATIONS ---
+  // Cart handlers ke liye latest values refs me: handler identity
+  // stable rahe (cards ka React.memo kaam kare, Add par sirf wahi
+  // card dobara bane jis ki quantity badli), magar andar hamesha
+  // taza cart mile.
+  const cartItemsRef = useRef(cartItems);
+  cartItemsRef.current = cartItems;
+  const groceryCartItemsRef = useRef(groceryCartItems);
+  groceryCartItemsRef.current = groceryCartItems;
+  const groceryDeliveryConfigRef = useRef(groceryDeliveryConfig);
+  groceryDeliveryConfigRef.current = groceryDeliveryConfig;
+  const isCartOpenRef = useRef(isCartOpen);
+  isCartOpenRef.current = isCartOpen;
   const handleAddToCart = useCallback((
     dish: Dish,
     quantityToAdd: number = 1,
@@ -3672,9 +3613,9 @@ export default function App() {
     // other basket does not ask again (audit 28 Nov #8).
     skipMixedCartCheck: boolean = false,
   ) => {
-    if (currentUser?.status === 'locked') {
+    if (currentUserRef.current?.status === 'locked') {
       setIsVerificationModalOpen(true);
-      return;
+      return false;
     }
 
     // Closed-restaurant guard (29 Nov 2026): a dish from a closed
@@ -3686,11 +3627,11 @@ export default function App() {
         title: "Restaurant Band Hai",
         message: `${dish.restaurantName || "Ye restaurant"} abhi band hai — ${openingTimeDisplay(dish.restaurantName, dish.openingTime)} par khulega. Aap menu dekh sakte hain, order khulne par karein.`,
       });
-      return;
+      return false;
     }
 
     // Check if mixed cart is allowed
-    if (!skipMixedCartCheck && !groceryDeliveryConfig?.allowMixedCart && groceryCartItems.length > 0) {
+    if (!skipMixedCartCheck && !groceryDeliveryConfigRef.current?.allowMixedCart && groceryCartItemsRef.current.length > 0) {
       // Styled in-app confirm (audit 28 Nov #8) — the raw system popup
       // ("DISALLOW MIXED BASKET!") looked like a developer error in the APK.
       setMixedCartConfirm({
@@ -3703,7 +3644,7 @@ export default function App() {
           handleAddToCart(dish, quantityToAdd, options, true);
         },
       });
-      return;
+      return false;
     }
 
     // Limit cart constraint: sirf 1 restaurant per order (owner rule 21 Dec 2026)
@@ -3713,13 +3654,13 @@ export default function App() {
     // hai taake 1-restaurant rule na toote.
     const isDrink = dish.id.startsWith("drink_");
 
-    if (isDrink && cartItems.length > 0) {
+    if (isDrink && cartItemsRef.current.length > 0) {
       itemRestaurant =
-        cartItems[0].restaurantName || "Dadu Fast Food & Kitchen";
+        cartItemsRef.current[0].restaurantName || "Dadu Fast Food & Kitchen";
     }
 
     const currentRestaurants = Array.from(
-      new Set(cartItems.map((item) => item.restaurantName).filter(Boolean)),
+      new Set(cartItemsRef.current.map((item) => item.restaurantName).filter(Boolean)),
     );
 
     // If options are provided, append them to the cart item's ID so they don't get merged with different variants of the same dish.
@@ -3739,7 +3680,7 @@ export default function App() {
       variantName = `${dish.name} (${parts.join(", ")})`;
     }
 
-    const isAlreadyInCart = cartItems.some(
+    const isAlreadyInCart = cartItemsRef.current.some(
       (item) => item.dishId === cartItemId,
     );
 
@@ -3759,49 +3700,7 @@ export default function App() {
           handleAddToCart(dish, quantityToAdd, options, true);
         },
       });
-      return;
-    }
-
-    // Meta Pixel AddToCart — saare guards (band restaurant, mixed cart,
-    // ek restaurant rule) paar hone ke baad, asal add par hi fire hota
-    // hai. Price selected size/flavor/add-ons samet wahi hai jo cart me
-    // jati hai. Koi personal data nahi jata.
-    if (quantityToAdd > 0) {
-      const pixelBasePrice =
-        dish.discountPrice && dish.discountPrice < dish.price
-          ? dish.discountPrice
-          : dish.price;
-      let pixelPrice = pixelBasePrice;
-      if (options?.size) {
-        const sizeObj = dish.sizes?.find((s) => s.name === options.size);
-        if (sizeObj) pixelPrice = sizeObj.price;
-      }
-      if (options?.flavor) {
-        const flavorObj = dish.flavors?.find((f) => f.name === options.flavor);
-        if (flavorObj) pixelPrice += flavorObj.price;
-      }
-      if (options?.addOns) {
-        pixelPrice += options.addOns.reduce((sum, a) => sum + a.price, 0);
-      }
-      trackAddToCart({
-        id: dish.id,
-        name: variantName,
-        category: dish.category,
-        price: pixelPrice,
-        quantity: quantityToAdd,
-      });
-    }
-
-    if (quantityToAdd > 0 && !isCartOpen) {
-      const selectedSizeImg = options?.size
-        ? dish.sizes?.find((s) => s.name === options.size)?.imageUrl
-        : undefined;
-      const selectedFlavorImg = options?.flavor
-        ? dish.flavors?.find((f) => f.name === options.flavor)?.imageUrl
-        : undefined;
-      triggerFlyToCart({
-        imageUrl: selectedFlavorImg || selectedSizeImg || dish.imageUrl,
-      });
+      return false;
     }
 
     setCartItems((prev) => {
@@ -3879,7 +3778,57 @@ export default function App() {
         },
       ];
     });
-  }, [currentUser, groceryDeliveryConfig, groceryCartItems.length, cartItems, isCartOpen]);
+
+    // Pixel + fly-to-cart animation peeche: pehle ye dono setCartItems
+    // se PEHLE chalte the, is liye stepper/cart der se dikhta tha.
+    // Ab cart foran update hota hai, ye us ke baad.
+    if (quantityToAdd > 0) {
+      window.setTimeout(() => {
+        // Meta Pixel AddToCart — saare guards (band restaurant, mixed cart,
+        // ek restaurant rule) paar hone ke baad, asal add par hi fire hota
+        // hai. Price selected size/flavor/add-ons samet wahi hai jo cart me
+        // jati hai. Koi personal data nahi jata.
+        if (quantityToAdd > 0) {
+          const pixelBasePrice =
+            dish.discountPrice && dish.discountPrice < dish.price
+              ? dish.discountPrice
+              : dish.price;
+          let pixelPrice = pixelBasePrice;
+          if (options?.size) {
+            const sizeObj = dish.sizes?.find((s) => s.name === options.size);
+            if (sizeObj) pixelPrice = sizeObj.price;
+          }
+          if (options?.flavor) {
+            const flavorObj = dish.flavors?.find((f) => f.name === options.flavor);
+            if (flavorObj) pixelPrice += flavorObj.price;
+          }
+          if (options?.addOns) {
+            pixelPrice += options.addOns.reduce((sum, a) => sum + a.price, 0);
+          }
+          trackAddToCart({
+            id: dish.id,
+            name: variantName,
+            category: dish.category,
+            price: pixelPrice,
+            quantity: quantityToAdd,
+          });
+        }
+
+        if (!isCartOpenRef.current) {
+          const selectedSizeImg = options?.size
+            ? dish.sizes?.find((s) => s.name === options.size)?.imageUrl
+            : undefined;
+          const selectedFlavorImg = options?.flavor
+            ? dish.flavors?.find((f) => f.name === options.flavor)?.imageUrl
+            : undefined;
+          triggerFlyToCart({
+            imageUrl: selectedFlavorImg || selectedSizeImg || dish.imageUrl,
+          });
+        }
+      }, 0);
+    }
+    return true;
+  }, []);
 
   const handleAddExclusiveDrink = (drink: any) => {
     const firstRestName =
@@ -4347,22 +4296,22 @@ export default function App() {
     }
   };
 
-  const handleUpdateCartQuantity = (dishId: string, qty: number) => {
+  const handleUpdateCartQuantity = React.useCallback((dishId: string, qty: number) => {
     // Stepper ka + bhi Add hai: tasveer cart tak ure (cart drawer khula ho
     // to nahi — wahan nishana drawer ke peeche chhupa hota hai).
-    if (!isCartOpen) {
-      const currentQty = cartItems
+    if (!isCartOpenRef.current) {
+      const currentQty = cartItemsRef.current
         .filter((item) => (item.baseDishId || item.dishId) === dishId || item.dishId === dishId)
         .reduce((sum, item) => sum + item.quantity, 0);
       if (qty > currentQty) {
-        const imgItem = cartItems.find(
+        const imgItem = cartItemsRef.current.find(
           (item) => item.dishId === dishId || (item.baseDishId || item.dishId) === dishId,
         );
         triggerFlyToCart({ imageUrl: imgItem?.imageUrl });
       }
     }
     // Exact match first (plain items and cart-drawer rows carry the real id).
-    const exact = cartItems.find((item) => item.dishId === dishId);
+    const exact = cartItemsRef.current.find((item) => item.dishId === dishId);
     if (exact) {
       if (qty <= 0) {
         handleRemoveCartItem(dishId);
@@ -4379,7 +4328,7 @@ export default function App() {
     // quantity across a dish's variants (e.g. Small + Large pizza), so a
     // tap on +/- adjusts the biggest variant by the difference. Reaching
     // 0 drops every variant of that dish.
-    const variants = cartItems.filter(
+    const variants = cartItemsRef.current.filter(
       (item) => (item.baseDishId || item.dishId) === dishId,
     );
     if (variants.length === 0) return;
@@ -4402,11 +4351,11 @@ export default function App() {
         )
         .filter((item) => item.quantity > 0),
     );
-  };
+  }, []);
 
-  const handleRemoveCartItem = (dishId: string) => {
+  const handleRemoveCartItem = React.useCallback((dishId: string) => {
     setCartItems((prev) => prev.filter((item) => item.dishId !== dishId));
-  };
+  }, []);
 
   // Submit order to database
   const handlePlaceOrderSubmit = useCallback(async (details: {
@@ -4515,26 +4464,6 @@ export default function App() {
           setToastNotification({ title: "Voucher Unavailable", message: "The applied voucher is no longer valid or reached its usage limit." });
           return;
         }
-      }
-    }
-
-    if (isGuestOrder && details.orderType === "food" && /^03\d{9}$/.test(guestPhone)) {
-      try {
-        const [blacklistSnap, guestSnap] = await Promise.all([
-          getDoc(doc(db, "blacklist", guestPhone)),
-          getDoc(doc(db, "users", guestPhone)),
-        ]);
-        const guestData = guestSnap.exists() ? guestSnap.data() : null;
-        if (blacklistSnap.exists() || guestData?.status === "blocked" || guestData?.isBlacklisted) {
-          closeWhatsappTabs();
-          setToastNotification({
-            title: "Order Failed",
-            message: "Is number se order nahi ho sakta. Madad ke liye Contact page se rabta karein.",
-          });
-          return;
-        }
-      } catch {
-        // Read fail ho to order mat roko — asal order WhatsApp par jata hai.
       }
     }
 
@@ -4663,137 +4592,11 @@ export default function App() {
       coinsUsed: details.coinsUsed || undefined,
     };
 
-    try {
-      // 1. Save new Order (siteTax + nightSurcharge are extra record fields
-      // beyond the Order type — spread so cleanObject keeps them).
-      // Atomic order + voucher redemption (27 Nov 2026): same pattern as
-      // the grocery handler — the voucher cap re-check (against the FRESH
-      // voucher doc, not the stale local list), the order write and the
-      // voucher increment commit or fail together in one transaction, so
-      // a voucher that hits its cap between the pre-check and this write
-      // can never leave a discounted order behind without the increment.
-      const orderRef = doc(db, "orders", uniqueOrderId);
-      if (details.voucher) {
-        const targetDocId = matchedVoucher?.id || details.voucher.code;
-        try {
-          await runTransaction(db, async (transaction) => {
-            const vRef = doc(db, "vouchers", targetDocId);
-            const vSnap = await transaction.get(vRef);
-            if (!vSnap.exists()) throw new Error("Voucher not found.");
-            const vData = vSnap.data();
-            const maxUses = vData.maxUses || 0;
-            if (!vData.isActive || (maxUses > 0 && (vData.currentUses || 0) >= maxUses)) {
-              throw new Error("Voucher limit reached.");
-            }
-            const uid = currentUser?.uid;
-            const voucherUpdate: any = {
-              currentUses: increment(1),
-            };
-            if (uid) {
-              const limit = vData.perUserLimit !== undefined && vData.perUserLimit > 0 ? vData.perUserLimit : 1;
-              const prevUses = vData.userUsageCount?.[uid] ?? (vData.usedUserIds?.includes(uid) ? 1 : 0);
-              if (prevUses >= limit) throw new Error("Per-user voucher limit reached.");
-              voucherUpdate.usedUserIds = arrayUnion(uid);
-              voucherUpdate[`userUsageCount.${uid}`] = increment(1);
-              if (prevUses + 1 >= limit && vData.assignedUserIds?.includes(uid)) {
-                voucherUpdate.assignedUserIds = arrayRemove(uid);
-              }
-            }
-            transaction.set(orderRef, cleanObject({ ...orderModel, siteTax: siteTaxAmount, nightSurcharge }));
-            transaction.update(vRef, voucherUpdate);
-          });
-        } catch (err) {
-          // Voucher-cap failures abort the whole order (nothing was
-          // written — the transaction never committed), so the user can
-          // retry without the voucher. Any other error rethrows to the
-          // handler's outer catch (alert with the Firestore error).
-          if (
-            err instanceof Error &&
-            (err.message === "Voucher not found." ||
-              err.message === "Voucher limit reached." ||
-              err.message === "Per-user voucher limit reached.")
-          ) {
-            console.error("Voucher redemption failed, order not placed:", err);
-            closeWhatsappTabs();
-            setToastNotification({ title: "Voucher Unavailable", message: "The applied voucher is no longer valid or reached its usage limit." });
-            return;
-          }
-          throw err;
-        }
-      } else {
-        await setDoc(
-          orderRef,
-          cleanObject({ ...orderModel, siteTax: siteTaxAmount, nightSurcharge }),
-        );
-      }
-
-      // WhatsApp FIRST: navigate the pre-opened tab immediately after the
-      // order save resolves. Device/profile bookkeeping below used to run
-      // (4 sequential Firestore round trips) before this, delaying WhatsApp
-      // by seconds on slow mobile data.
-      // 5. Forward saved food order to each restaurant via pre-opened WhatsApp tabs
-      if (details.orderType === "food") {
-        if (details.whatsappTabs && details.whatsappTabs.length > 0) {
-          for (const tabEntry of details.whatsappTabs) {
-            const formattedPhone = resolveRestaurantWhatsAppNumber(
-              tabEntry.restaurantName,
-              deliverySettings,
-            );
-            if (!formattedPhone) {
-              try {
-                if (tabEntry.windowRef && !tabEntry.windowRef.closed) {
-                  tabEntry.windowRef.close();
-                }
-              } catch {
-                // Ignore errors closing tab
-              }
-              continue;
-            }
-            const waMessage = buildWhatsAppText(
-              orderModel,
-              tabEntry.restaurantName,
-              (it) =>
-                it?.type !== "service" &&
-                (it?.restaurantName || DEFAULT_FOOD_RESTAURANT).trim().toLowerCase() ===
-                  tabEntry.restaurantName.trim().toLowerCase(),
-            );
-            const waUrl = `https://wa.me/${formattedPhone}?text=${encodeURIComponent(waMessage)}`;
-            if (tabEntry.windowRef && !tabEntry.windowRef.closed) {
-              try {
-                tabEntry.windowRef.location.href = waUrl;
-              } catch {
-                try {
-                  tabEntry.windowRef.close();
-                } catch {
-                  // Ignore errors closing tab
-                }
-              }
-            } else {
-              try {
-                window.open(waUrl, "_blank", "noopener,noreferrer");
-              } catch {
-                // Fallback button remains visible inside OrderSuccessAnimation
-              }
-            }
-          }
-        } else {
-          const targets = getRestaurantWhatsAppTargets(orderModel, deliverySettings);
-          if (targets.length > 0) {
-            try {
-              window.open(targets[0].waUrl, "_blank", "noopener,noreferrer");
-            } catch {
-              // Fallback button remains visible inside OrderSuccessAnimation
-            }
-          }
-        }
-      } else {
-        closeWhatsappTabs();
-      }
-
-      // Meta Pixel Purchase — order save ho gaya aur WhatsApp khul raha
-      // hai, yehi asal order ka point hai (guest + login dono). Kul total
-      // delivery samet jata hai; naam/number/address bilkul nahi jata.
-      if (details.orderType === "food") {
+    // Meta Pixel Purchase peeche schedule (guest +
+    // login dono). Kul total delivery samet jata hai; naam/number/
+    // address bilkul nahi jata.
+    if (details.orderType === "food") {
+      window.setTimeout(() => {
         trackPurchase(
           itemsWithCommission.map((item) => ({
             id: item.baseDishId || item.dishId,
@@ -4803,108 +4606,259 @@ export default function App() {
           })),
           finalGrandTotal,
         );
-      }
+      }, 0);
+    }
 
-      // 1.2/1.5/3. Device + profile bookkeeping in the background — the
-      // order is already saved and WhatsApp is already opening, so none of
-      // this may block the user.
-      void setDoc(doc(db, "devices", deviceId), {
-        lastUserUid: currentUser?.uid || guestPhone,
-        lastUserName: details.name,
-        lastUserPhone: details.phone,
-        lastUserRole: currentUser?.role || "buyer",
-        lastActive: { seconds: Date.now() / 1000 }
-      }, { merge: true }).catch(() => {});
+    // Cart khaali + success screen foran (WhatsApp se wapas aane par
+    // yehi dikhega; in-app browser me page WhatsApp par chala jata hai).
+    setCartItems([]);
+    setIsCartOpen(false);
+    setSuccessAnimationOrder(orderModel);
+    setIsSuccessAnimationOpen(true);
 
-      if (isGuestOrder && /^03\d{9}$/.test(guestPhone)) {
-        // Guest record number par bina PIN ke — admin report me naya user
-        // aur order dikhega. Baad me yehi banda PIN bana kar login kar
-        // sakta hai, record wahi rahega (phonePinAuth usi doc par PIN
-        // set karta hai). Maujooda account ho to usay chhedo mat, sirf
-        // order count barhao; staff/admin/rider record kabhi na badlo.
-        void (async () => {
+    // Order record Firestore me peeche save hota hai — WhatsApp
+    // khulne se pehle shuru kar dete hain taake page badalne par
+    // save adhoora na reh jaye, magar user is ka intezaar nahi
+    // karta. Nakami par alert nahi, sirf console: asal order
+    // restaurant ko WhatsApp se mil gaya hota hai.
+    void (async () => {
+      try {
+        if (isGuestOrder && details.orderType === "food" && /^03\d{9}$/.test(guestPhone)) {
           try {
-            const guestRef = doc(db, "users", guestPhone);
-            const snap = await getDoc(guestRef);
-            if (!snap.exists()) {
-              await setDoc(guestRef, {
-                uid: guestPhone,
-                name: details.name,
-                phone: guestPhone,
-                address: `${details.location.area}, ${details.location.street}`,
-                role: "buyer",
-                status: "guest",
-                isGuest: true,
-                verified: false,
-                ordersCount: 1,
-                totalOrders: 1,
-                isBlacklisted: false,
-                createdAt: Date.now(),
-                lastOrderAt: Date.now(),
-                lastOrderDevice: getLoginDeviceName(),
-                savedLocation: details.location,
-              });
-            } else {
-              const data = snap.data();
-              if (!["admin", "staff", "rider", "restaurant"].includes(data.role)) {
-                await setDoc(guestRef, {
-                  ordersCount: increment(1),
-                  totalOrders: increment(1),
-                  lastOrderAt: Date.now(),
-                  lastOrderDevice: getLoginDeviceName(),
-                }, { merge: true });
-              }
+            const [blacklistSnap, guestSnap] = await Promise.all([
+              getDoc(doc(db, "blacklist", guestPhone)),
+              getDoc(doc(db, "users", guestPhone)),
+            ]);
+            const guestData = guestSnap.exists() ? guestSnap.data() : null;
+            if (blacklistSnap.exists() || guestData?.status === "blocked" || guestData?.isBlacklisted) {
+              // Blocked number ka order record save nahi hota.
+              return;
             }
           } catch {
-            // Non-critical; order already placed on WhatsApp.
+            // Read fail ho to order mat roko — asal order WhatsApp par jata hai.
+          }
+        }
+
+        // 1. Save new Order (siteTax + nightSurcharge are extra record fields
+        // beyond the Order type — spread so cleanObject keeps them).
+        // Atomic order + voucher redemption (27 Nov 2026): same pattern as
+        // the grocery handler — the voucher cap re-check (against the FRESH
+        // voucher doc, not the stale local list), the order write and the
+        // voucher increment commit or fail together in one transaction, so
+        // a voucher that hits its cap between the pre-check and this write
+        // can never leave a discounted order behind without the increment.
+        const orderRef = doc(db, "orders", uniqueOrderId);
+        if (details.voucher) {
+          const targetDocId = matchedVoucher?.id || details.voucher.code;
+          try {
+            await runTransaction(db, async (transaction) => {
+              const vRef = doc(db, "vouchers", targetDocId);
+              const vSnap = await transaction.get(vRef);
+              if (!vSnap.exists()) throw new Error("Voucher not found.");
+              const vData = vSnap.data();
+              const maxUses = vData.maxUses || 0;
+              if (!vData.isActive || (maxUses > 0 && (vData.currentUses || 0) >= maxUses)) {
+                throw new Error("Voucher limit reached.");
+              }
+              const uid = currentUser?.uid;
+              const voucherUpdate: any = {
+                currentUses: increment(1),
+              };
+              if (uid) {
+                const limit = vData.perUserLimit !== undefined && vData.perUserLimit > 0 ? vData.perUserLimit : 1;
+                const prevUses = vData.userUsageCount?.[uid] ?? (vData.usedUserIds?.includes(uid) ? 1 : 0);
+                if (prevUses >= limit) throw new Error("Per-user voucher limit reached.");
+                voucherUpdate.usedUserIds = arrayUnion(uid);
+                voucherUpdate[`userUsageCount.${uid}`] = increment(1);
+                if (prevUses + 1 >= limit && vData.assignedUserIds?.includes(uid)) {
+                  voucherUpdate.assignedUserIds = arrayRemove(uid);
+                }
+              }
+              transaction.set(orderRef, cleanObject({ ...orderModel, siteTax: siteTaxAmount, nightSurcharge }));
+              transaction.update(vRef, voucherUpdate);
+            });
+          } catch (err) {
+            // Voucher-cap failure par order record save nahi hota
+            // (transaction commit hi nahi hua). WhatsApp order pehle hi
+            // ja chuka hai, is liye user ko yahan nahi rokte.
+            if (
+              err instanceof Error &&
+              (err.message === "Voucher not found." ||
+                err.message === "Voucher limit reached." ||
+                err.message === "Per-user voucher limit reached.")
+            ) {
+              console.error("Voucher redemption failed, order record not saved:", err);
+              return;
+            }
+            throw err;
+          }
+        } else {
+          await setDoc(
+            orderRef,
+            cleanObject({ ...orderModel, siteTax: siteTaxAmount, nightSurcharge }),
+          );
+        }
+
+        // Device + profile bookkeeping bhi background me — user ko
+        // kabhi na roke.
+        void setDoc(doc(db, "devices", deviceId), {
+          lastUserUid: currentUser?.uid || guestPhone,
+          lastUserName: details.name,
+          lastUserPhone: details.phone,
+          lastUserRole: currentUser?.role || "buyer",
+          lastActive: { seconds: Date.now() / 1000 }
+        }, { merge: true }).catch(() => {});
+
+        if (isGuestOrder && /^03\d{9}$/.test(guestPhone)) {
+          // Guest record number par bina PIN ke — admin report me naya user
+          // aur order dikhega. Baad me yehi banda PIN bana kar login kar
+          // sakta hai, record wahi rahega (phonePinAuth usi doc par PIN
+          // set karta hai). Maujooda account ho to usay chhedo mat, sirf
+          // order count barhao; staff/admin/rider record kabhi na badlo.
+          void (async () => {
+            try {
+              const guestRef = doc(db, "users", guestPhone);
+              const snap = await getDoc(guestRef);
+              if (!snap.exists()) {
+                await setDoc(guestRef, {
+                  uid: guestPhone,
+                  name: details.name,
+                  phone: guestPhone,
+                  address: `${details.location.area}, ${details.location.street}`,
+                  role: "buyer",
+                  status: "guest",
+                  isGuest: true,
+                  verified: false,
+                  ordersCount: 1,
+                  totalOrders: 1,
+                  isBlacklisted: false,
+                  createdAt: Date.now(),
+                  lastOrderAt: Date.now(),
+                  lastOrderDevice: getLoginDeviceName(),
+                  savedLocation: details.location,
+                });
+              } else {
+                const data = snap.data();
+                if (!["admin", "staff", "rider", "restaurant"].includes(data.role)) {
+                  await setDoc(guestRef, {
+                    ordersCount: increment(1),
+                    totalOrders: increment(1),
+                    lastOrderAt: Date.now(),
+                    lastOrderDevice: getLoginDeviceName(),
+                  }, { merge: true });
+                }
+              }
+            } catch {
+              // Non-critical; order already placed on WhatsApp.
+            }
+          })();
+        }
+
+        let finalCoins = (currentUser?.loyaltyCoins || 0);
+        if (details.coinsUsed) {
+          finalCoins = Math.max(0, finalCoins - details.coinsUsed);
+        }
+        const updatedProfile = currentUser ? {
+          ...currentUser,
+          name: details.name,
+          phone: details.phone,
+          address: `${details.location.area}, ${details.location.street}`,
+          ordersCount: (currentUser.ordersCount || 0) + 1,
+          loyaltyCoins: finalCoins,
+        } : null;
+        if (updatedProfile) setCurrentUser(updatedProfile);
+        void (async () => {
+          if (!currentUser || !updatedProfile) return;
+          try {
+            const profileRef = doc(db, "users", currentUser.uid);
+            const prevProfile = await getDoc(profileRef);
+            const data = prevProfile.exists() ? prevProfile.data() : {};
+            await setDoc(profileRef, cleanObject({
+              ...data,
+              ...updatedProfile,
+              totalOrders: (data.totalOrders || 0) + 1,
+              lastOrder: { seconds: Date.now() / 1000 },
+              savedLocation: details.location,
+            }), { merge: true });
+          } catch {
+            // Non-critical bookkeeping; order already placed.
           }
         })();
+      } catch (err) {
+        console.error("Order record background save failed:", err);
       }
+    })();
 
-      let finalCoins = (currentUser?.loyaltyCoins || 0);
-      if (details.coinsUsed) {
-        finalCoins = Math.max(0, finalCoins - details.coinsUsed);
-      }
-      const updatedProfile = currentUser ? {
-        ...currentUser,
-        name: details.name,
-        phone: details.phone,
-        address: `${details.location.area}, ${details.location.street}`,
-        ordersCount: (currentUser.ordersCount || 0) + 1,
-        loyaltyCoins: finalCoins,
-      } : null;
-      if (updatedProfile) setCurrentUser(updatedProfile);
-      void (async () => {
-        if (!currentUser || !updatedProfile) return;
-        try {
-          const profileRef = doc(db, "users", currentUser.uid);
-          const prevProfile = await getDoc(profileRef);
-          const data = prevProfile.exists() ? prevProfile.data() : {};
-          await setDoc(profileRef, cleanObject({
-            ...data,
-            ...updatedProfile,
-            totalOrders: (data.totalOrders || 0) + 1,
-            lastOrder: { seconds: Date.now() / 1000 },
-            savedLocation: details.location,
-          }), { merge: true });
-        } catch {
-          // Non-critical bookkeeping; order already placed.
+    // WhatsApp FORAN: order dabate hi, kisi Firestore/GPS/pixel ke
+    // intezaar ke baghair. Pehle guest blacklist check (2 reads),
+    // phir order save, phir WhatsApp khulta tha — slow net par 2-3
+    // second ruk jata tha. Ab save peeche background me hota hai,
+    // asal order WhatsApp message hi hai jo restaurant ko jata hai.
+    if (details.orderType === "food") {
+      if (details.whatsappTabs && details.whatsappTabs.length > 0) {
+        for (const tabEntry of details.whatsappTabs) {
+          const formattedPhone = resolveRestaurantWhatsAppNumber(
+            tabEntry.restaurantName,
+            deliverySettings,
+          );
+          if (!formattedPhone) {
+            try {
+              if (tabEntry.windowRef && !tabEntry.windowRef.closed) {
+                tabEntry.windowRef.close();
+              }
+            } catch {
+              // Ignore errors closing tab
+            }
+            continue;
+          }
+          const waMessage = buildWhatsAppText(
+            orderModel,
+            tabEntry.restaurantName,
+            (it) =>
+              it?.type !== "service" &&
+              (it?.restaurantName || DEFAULT_FOOD_RESTAURANT).trim().toLowerCase() ===
+                tabEntry.restaurantName.trim().toLowerCase(),
+          );
+          const waUrl = `https://wa.me/${formattedPhone}?text=${encodeURIComponent(waMessage)}`;
+          if (tabEntry.windowRef && !tabEntry.windowRef.closed) {
+            try {
+              tabEntry.windowRef.location.href = waUrl;
+            } catch {
+              try {
+                tabEntry.windowRef.close();
+              } catch {
+                // Ignore errors closing tab
+              }
+            }
+          } else if (isInAppBrowser()) {
+            window.location.href = waUrl;
+          } else {
+            try {
+              window.open(waUrl, "_blank", "noopener,noreferrer");
+            } catch {
+              // Fallback button remains visible inside OrderSuccessAnimation
+            }
+          }
         }
-      })();
-
-      // 2. Clear customer cart
-      setCartItems([]);
-      setIsCartOpen(false);
-
-      // 4. Trigger success animation overlay
-      setSuccessAnimationOrder(orderModel);
-      setIsSuccessAnimationOpen(true);
-
-    } catch (err: any) {
+      } else {
+        const targets = getRestaurantWhatsAppTargets(orderModel, deliverySettings);
+        if (targets.length > 0) {
+          if (isInAppBrowser()) {
+            // Facebook in-app: seedha isi view se WhatsApp, blank tab nahi.
+            window.location.href = targets[0].waUrl;
+          } else {
+            try {
+              window.open(targets[0].waUrl, "_blank", "noopener,noreferrer");
+            } catch {
+              // Fallback button remains visible inside OrderSuccessAnimation
+            }
+          }
+        }
+      }
+    } else {
       closeWhatsappTabs();
-      console.error(err);
-      alert(handleFirestoreError(err));
     }
+
   }, [currentUser, cartItems, deliverySettings, deviceId, dishes]);
 
   // ===== Voice Order Assistant (Urdu, local — no API key) =====
@@ -9014,7 +8968,7 @@ export default function App() {
       <AnimatePresence>
         {showLocationPrompt && (
           <LocationPermissionModal
-            onAllow={requestLocation}
+            onAllow={() => requestLocation(true)}
             onLater={() => {
               setShowLocationPrompt(false);
               setLocationPromptDismissed(true);

@@ -1,8 +1,8 @@
 import React, { useState } from "react";
-import { MapPin, Navigation, Map, Check, X } from "lucide-react";
+import { MapPin, Navigation, Map, Check, X, PenLine, Loader2 } from "lucide-react";
 
 interface LocationPermissionModalProps {
-  onAllow: () => void;
+  onAllow: () => Promise<boolean> | boolean | void;
   onLater: () => void;
   onManualAddressSave: (area: string, street: string) => void;
   onPickOnMap: () => void;
@@ -35,6 +35,34 @@ const LocationPermissionModal: React.FC<LocationPermissionModalProps> = ({
   const [area, setArea] = useState(DADU_AREAS[0]);
   const [street, setStreet] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [gpsBusy, setGpsBusy] = useState(false);
+  const [gpsFailed, setGpsFailed] = useState(false);
+
+  // GPS optional hai, lazmi nahi. Facebook in-app WebView me geolocation
+  // callback aksar wapas aata hi nahi — is liye sakht watchdog: kuch
+  // second me location na mile to sheet khud address likhne par le jati
+  // hai, user intezaar me atka nahi rehta.
+  const handleGps = async () => {
+    if (gpsBusy) return;
+    setGpsBusy(true);
+    setGpsFailed(false);
+    let ok = false;
+    try {
+      ok = await Promise.race([
+        Promise.resolve(onAllow()).then((r) => r === true),
+        new Promise<boolean>((resolve) =>
+          setTimeout(() => resolve(false), 4500),
+        ),
+      ]);
+    } catch {
+      ok = false;
+    }
+    setGpsBusy(false);
+    if (!ok) {
+      setGpsFailed(true);
+      setShowManual(true);
+    }
+  };
 
   const handleSaveManual = (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,7 +95,7 @@ const LocationPermissionModal: React.FC<LocationPermissionModalProps> = ({
             {requireForOrder ? "Delivery Location Required" : "Set Your Delivery Location"}
           </h3>
           <p className="text-xs font-medium text-pink-100 mt-1">
-            Share your location in Dadu so our rider reaches your door quickly and accurately.
+            Write your address or share your GPS location so our rider reaches your door quickly.
           </p>
         </div>
 
@@ -76,28 +104,36 @@ const LocationPermissionModal: React.FC<LocationPermissionModalProps> = ({
             <>
               <button
                 type="button"
-                onClick={onAllow}
+                onClick={() => setShowManual(true)}
                 className="w-full py-3.5 px-4 rounded-2xl bg-[#D70F64] hover:bg-[#b80c55] text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-pink-500/20 active:scale-[0.98] transition-all"
               >
-                <Navigation className="w-4 h-4" />
-                Use My Current GPS Location
+                <PenLine className="w-4 h-4" />
+                Enter Address Manually
+              </button>
+
+              <button
+                type="button"
+                onClick={handleGps}
+                disabled={gpsBusy}
+                className="w-full py-3 px-4 rounded-2xl bg-pink-50 hover:bg-pink-100 text-[#D70F64] font-black text-sm flex items-center justify-center gap-2 border border-pink-200 transition-colors disabled:opacity-70"
+              >
+                {gpsBusy ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Navigation className="w-4 h-4" />
+                )}
+                {gpsBusy
+                  ? "Location dhoond rahe hain..."
+                  : "Use My Current GPS Location"}
               </button>
 
               <button
                 type="button"
                 onClick={onPickOnMap}
-                className="w-full py-3 px-4 rounded-2xl bg-pink-50 hover:bg-pink-100 text-[#D70F64] font-black text-sm flex items-center justify-center gap-2 border border-pink-200 transition-colors"
+                className="w-full py-3 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm flex items-center justify-center gap-2 transition-colors"
               >
                 <Map className="w-4 h-4" />
                 Pin Location on Map
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowManual(true)}
-                className="w-full py-3 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm transition-colors"
-              >
-                Enter Address Manually
               </button>
 
               {!requireForOrder && (
@@ -112,6 +148,12 @@ const LocationPermissionModal: React.FC<LocationPermissionModalProps> = ({
             </>
           ) : (
             <form onSubmit={handleSaveManual} className="space-y-3">
+              {gpsFailed && (
+                <p className="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                  GPS se location nahi mili — koi baat nahi, apna address
+                  likh dein, order ho jayega.
+                </p>
+              )}
               <div>
                 <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 mb-1">
                   Dadu Area / Mohalla
@@ -134,6 +176,7 @@ const LocationPermissionModal: React.FC<LocationPermissionModalProps> = ({
                   House / Shop / Street / Landmark
                 </label>
                 <textarea
+                  autoFocus
                   rows={2}
                   value={street}
                   onChange={(e) => {
