@@ -21,6 +21,7 @@ import {
 import {
   AlertTriangle,
   CheckCircle2,
+  ClipboardList,
   Clock,
   Eye,
   EyeOff,
@@ -36,7 +37,7 @@ import {
   RefreshCw,
   Save,
   Search,
-  Store,
+  Settings,
   Trash2,
   UtensilsCrossed,
   X,
@@ -235,7 +236,7 @@ function ImagePickField({
   const previewUrl = picked?.dataUrl || currentImageUrl || "";
   return (
     <div>
-      <span className="text-xs font-black text-zinc-600">Tasveer (pic)</span>
+      <span className="text-[13px] font-semibold text-zinc-600">Tasveer (pic)</span>
       <input
         ref={inputRef}
         type="file"
@@ -248,22 +249,22 @@ function ImagePickField({
         }}
       />
       {previewUrl ? (
-        <div className="mt-1.5 flex items-start gap-3">
+        <div className="mt-1.5 flex items-start gap-2.5">
           <img
             src={previewUrl}
             alt=""
-            className="w-24 h-24 rounded-2xl object-cover bg-zinc-100 border border-zinc-200 shrink-0"
+            className="w-20 h-20 rounded-xl object-cover bg-zinc-100 border border-zinc-200 shrink-0"
           />
           <div className="min-w-0 flex-1">
             {picked ? (
-              <p className="text-sm font-bold text-emerald-800 leading-relaxed">
+              <p className="text-[13px] font-semibold text-emerald-800 leading-snug">
                 Nayi pic tayyar hai: {formatFileSize(picked.originalBytes)} se
                 chhoti ho kar sirf {formatFileSize(picked.bytes)} reh gayi (
                 {picked.width}×{picked.height}px). Site par load na ke barabar
                 pare ga.
               </p>
             ) : (
-              <p className="text-sm font-semibold text-zinc-600 leading-relaxed">
+              <p className="text-[13px] font-medium text-zinc-500 leading-snug">
                 Ye abhi wali tasveer hai. Badalna ho to neeche wala button
                 dabayein.
               </p>
@@ -273,7 +274,7 @@ function ImagePickField({
                 type="button"
                 onClick={() => inputRef.current?.click()}
                 disabled={busy}
-                className="min-h-[48px] px-4 rounded-2xl bg-zinc-900 hover:bg-zinc-800 text-white text-sm font-black flex items-center gap-2 cursor-pointer active:scale-[0.97] transition disabled:opacity-60"
+                className="min-h-[42px] px-3.5 rounded-lg bg-[#D70F64] hover:bg-[#B80C54] text-white text-[13px] font-bold flex items-center gap-1.5 cursor-pointer active:scale-[0.97] transition disabled:opacity-60"
               >
                 {busy ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -287,7 +288,7 @@ function ImagePickField({
                   type="button"
                   onClick={onClearPicked}
                   disabled={busy}
-                  className="min-h-[48px] px-4 rounded-2xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-sm font-black flex items-center gap-1.5 cursor-pointer active:scale-[0.97] transition disabled:opacity-60"
+                  className="min-h-[42px] px-3.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer active:scale-[0.97] transition disabled:opacity-60"
                 >
                   <X className="w-4 h-4" />
                   Nayi pic hata dein
@@ -301,12 +302,12 @@ function ImagePickField({
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={busy}
-          className="mt-1.5 w-full min-h-[64px] rounded-2xl border-2 border-dashed border-zinc-300 hover:border-[#D70F64] bg-[#fffafc] text-zinc-800 text-base font-black flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition disabled:opacity-60 px-4"
+          className="mt-1.5 w-full min-h-[54px] rounded-xl border border-dashed border-zinc-300 hover:border-[#D70F64] bg-zinc-50 text-zinc-700 text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition disabled:opacity-60 px-4"
         >
           {busy ? (
             <Loader2 className="w-5 h-5 animate-spin" />
           ) : (
-            <ImagePlus className="w-5 h-5 text-[#D70F64]" />
+            <ImagePlus className="w-[18px] h-[18px] text-zinc-400" />
           )}
           {busy
             ? "Pic chhoti ho rahi hai…"
@@ -335,14 +336,14 @@ function CategoryField({ categories, value, newValue, useNew, onChange }: Catego
   return (
     <div>
       <label className="block">
-        <span className="text-xs font-black text-zinc-600">Category</span>
+        <span className="text-[13px] font-semibold text-zinc-600">Category</span>
         <select
           value={useNew ? "__new__" : value}
           onChange={(e) => {
             if (e.target.value === "__new__") onChange({ useNew: true });
             else onChange({ useNew: false, value: e.target.value });
           }}
-          className="mt-1 w-full min-h-[52px] rounded-xl border border-zinc-300 px-3 text-base font-bold bg-white outline-none focus:border-[#D70F64]"
+          className="mt-1 w-full min-h-[48px] rounded-xl border border-zinc-300 px-3 text-[15px] font-semibold bg-white outline-none focus:border-[#D70F64] focus:ring-2 focus:ring-[#D70F64]/15"
         >
           {categories.map((cat) => (
             <option key={cat} value={cat}>
@@ -354,7 +355,7 @@ function CategoryField({ categories, value, newValue, useNew, onChange }: Catego
       </label>
       {useNew && (
         <label className="block mt-2.5">
-          <span className="text-xs font-black text-zinc-600">
+          <span className="text-[13px] font-semibold text-zinc-600">
             Nayi category ka naam (masalan: BBQ, Nashta, Mithaas)
           </span>
           <input
@@ -362,7 +363,7 @@ function CategoryField({ categories, value, newValue, useNew, onChange }: Catego
             maxLength={MAX_CATEGORY_LENGTH}
             onChange={(e) => onChange({ newValue: e.target.value })}
             placeholder="Category ka naam likhein"
-            className="mt-1 w-full min-h-[52px] rounded-xl border border-zinc-300 px-3 text-base font-bold outline-none focus:border-[#D70F64]"
+            className="mt-1 w-full min-h-[48px] rounded-xl border border-zinc-300 px-3 text-[15px] font-semibold outline-none focus:border-[#D70F64] focus:ring-2 focus:ring-[#D70F64]/15"
           />
         </label>
       )}
@@ -737,6 +738,19 @@ export default function RestaurantPanel({
   const [addForm, setAddForm] = useState<ItemFormState>(emptyItemForm);
   const patchAddForm = (patch: Partial<ItemFormState>) =>
     setAddForm((prev) => ({ ...prev, ...patch }));
+
+  // ---- Panel ke hisse (tabs): ek waqt me ek hi hissa, confuse na ho ----
+  const [activeTab, setActiveTab] = useState<
+    "orders" | "items" | "add" | "settings"
+  >("orders");
+  const goTab = (tab: "orders" | "items" | "add" | "settings") => {
+    if (tab === "add" && !addOpen) {
+      setAddForm(emptyItemForm());
+      setAddOpen(true);
+    }
+    setActiveTab(tab);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   const pickImageInto = async (
     file: File,
@@ -1128,12 +1142,21 @@ export default function RestaurantPanel({
     }
   };
 
+  const panelTabs = [
+    { id: "orders" as const, label: "Orders", Icon: ClipboardList, badge: todayOrders.length },
+    { id: "items" as const, label: "Mere Items", Icon: UtensilsCrossed, badge: 0 },
+    { id: "add" as const, label: "Naya Item", Icon: Plus, badge: 0 },
+    { id: "settings" as const, label: "Settings", Icon: Settings, badge: 0 },
+  ];
+
   if (!restaurantName) {
     return (
-      <div className="min-h-screen bg-[#f7f4ee] flex items-center justify-center p-6 font-sans">
-        <div className="max-w-md w-full bg-white rounded-3xl border border-zinc-200 p-6 text-center space-y-4">
-          <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto" />
-          <h1 className="text-lg font-black text-zinc-900">
+      <div className="min-h-screen bg-zinc-100 flex items-center justify-center p-6 font-sans">
+        <div className="max-w-md w-full bg-white rounded-2xl border border-zinc-200 shadow-[0_1px_3px_rgba(0,0,0,0.05)] p-6 text-center space-y-4">
+          <div className="w-12 h-12 rounded-full bg-amber-50 flex items-center justify-center mx-auto">
+            <AlertTriangle className="w-6 h-6 text-amber-500" />
+          </div>
+          <h1 className="text-lg font-bold tracking-tight text-zinc-900">
             Is ID ke saath restaurant ka naam nahi likha
           </h1>
           <p className="text-sm text-zinc-600 leading-relaxed">
@@ -1143,7 +1166,7 @@ export default function RestaurantPanel({
           <button
             type="button"
             onClick={onLogout}
-            className="w-full min-h-[52px] bg-zinc-900 text-white rounded-2xl font-black text-sm cursor-pointer"
+            className="w-full min-h-[52px] bg-[#D70F64] hover:bg-[#B80C54] text-white rounded-xl font-bold text-[15px] cursor-pointer active:scale-[0.98] transition"
           >
             Bahir Niklein
           </button>
@@ -1153,29 +1176,47 @@ export default function RestaurantPanel({
   }
 
   return (
-    <div className="min-h-screen bg-[#f7f4ee] text-[#1f1b16] font-sans pb-16">
-      {/* Upar wala hissa: naam, timing, Bahir Niklein */}
-      <header className="sticky top-0 z-20 bg-[#1c1218] text-white shadow-md">
-        <div className="max-w-3xl mx-auto px-4 py-4 flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <Store className="w-5 h-5 text-[#FF4D94] shrink-0" />
-              <h1 className="text-lg sm:text-xl font-black tracking-tight truncate">
-                {restaurantName}
-              </h1>
+    <div className="min-h-screen bg-zinc-100 text-zinc-900 font-sans pb-24 sm:pb-10">
+      {/* Upar wala hissa: naam, Khuli/Band halat, timing, Bahir Niklein */}
+      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-zinc-200">
+        <div className="max-w-3xl mx-auto px-3 sm:px-4 py-2 flex items-center justify-between gap-2">
+          <div className="min-w-0 flex items-center gap-2.5">
+            <div
+              aria-hidden="true"
+              className="w-8 h-8 rounded-lg bg-[#D70F64]/10 text-[#D70F64] flex items-center justify-center text-sm font-bold shrink-0"
+            >
+              {restaurantName.charAt(0).toUpperCase()}
             </div>
-            <p className="text-xs text-zinc-300 font-semibold mt-1 flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 shrink-0" />
-              Timing: {restaurantHoursText(restaurantName)} (Pakistan time)
-            </p>
-            <p className="text-[11px] text-zinc-400 font-medium mt-0.5">
-              Timing badalna malik ke paas hai.
-            </p>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <h1 className="text-[15px] font-bold tracking-tight truncate">
+                  {restaurantName}
+                </h1>
+                <span
+                  className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    isShopClosed
+                      ? "bg-red-50 text-red-700"
+                      : "bg-emerald-50 text-emerald-700"
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      isShopClosed ? "bg-red-500" : "bg-emerald-500"
+                    }`}
+                  />
+                  {isShopClosed ? "Band hai" : "Khuli hai"}
+                </span>
+              </div>
+              <p className="text-[11px] text-zinc-500 font-medium flex items-center gap-1 truncate">
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                Timing: {restaurantHoursText(restaurantName)} (Pakistan time)
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onLogout}
-            className="shrink-0 min-h-[48px] px-4 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-sm font-black flex items-center gap-2 cursor-pointer active:scale-[0.97] transition"
+            className="shrink-0 min-h-[40px] px-3 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer active:scale-[0.97] transition"
           >
             <LogOut className="w-4 h-4" />
             Bahir Niklein
@@ -1183,11 +1224,11 @@ export default function RestaurantPanel({
         </div>
       </header>
 
-      <main className="max-w-3xl mx-auto px-4 pt-4 space-y-5">
+      <main className="max-w-3xl mx-auto px-3 sm:px-4 pt-3 space-y-3">
         {notice && (
           <div
             role="status"
-            className={`rounded-2xl px-4 py-3.5 text-sm font-bold leading-relaxed flex items-start gap-2.5 border ${
+            className={`rounded-xl px-3.5 py-2.5 text-[13px] font-semibold leading-snug flex items-start gap-2 border ${
               notice.ok
                 ? "bg-emerald-50 text-emerald-900 border-emerald-200"
                 : "bg-red-50 text-red-900 border-red-200"
@@ -1202,94 +1243,171 @@ export default function RestaurantPanel({
           </div>
         )}
         {settingsError && (
-          <div className="rounded-2xl px-4 py-3 text-sm font-bold bg-amber-50 text-amber-900 border border-amber-200">
+          <div className="rounded-xl px-3.5 py-2.5 text-[13px] font-semibold bg-amber-50 text-amber-900 border border-amber-200">
             {settingsError}
           </div>
         )}
 
-        {/* 1. Dukaan Khuli / Band */}
-        <section className="bg-white rounded-3xl border border-zinc-200 p-4 sm:p-5 shadow-sm">
-          <h2 className="text-base font-black flex items-center gap-2">
-            <Power className="w-5 h-5 text-[#D70F64]" />
-            Dukaan Khuli hai ya Band?
-          </h2>
-          <p className="text-sm text-zinc-600 font-medium mt-1 leading-relaxed">
-            {isShopClosed
-              ? "Abhi dukaan BAND hai — customer order nahi kar sakta."
-              : "Abhi dukaan KHULI hai — timing ke andar order aa sakta hai."}
-          </p>
-          {confirmCloseShop && !isShopClosed && (
-            <div className="mt-3 rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-sm font-bold text-red-900 leading-relaxed">
-              Pakka band karna hai? Band karte hi customer order nahi kar
-              sakega aur koi naya order nahi aayega, jab tak aap dobara
-              dukaan nahi kholte.
+        {/* Aaj ka khulasa + Dukaan Khuli/Band switch */}
+        <section className="bg-white rounded-2xl border border-zinc-200 shadow-[0_1px_3px_rgba(0,0,0,0.05)] overflow-hidden">
+          <div className="grid grid-cols-2 divide-x divide-zinc-100">
+            <div className="px-3.5 py-2.5 sm:px-4">
+              <p className="text-[11px] font-semibold text-zinc-500">Aaj ke Orders</p>
+              <p className="text-xl leading-6 font-bold tracking-tight">
+                {ordersLoading ? "…" : todayOrders.length}
+              </p>
             </div>
-          )}
-          <div className="mt-4 flex flex-col sm:flex-row gap-2.5">
-            <button
-              type="button"
-              onClick={handleShopToggle}
-              disabled={shopBusy}
-              className={`flex-1 min-h-[60px] rounded-2xl text-base font-black text-white flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition disabled:opacity-60 ${
-                isShopClosed
-                  ? "bg-emerald-600 hover:bg-emerald-700"
-                  : confirmCloseShop
-                    ? "bg-red-600 hover:bg-red-700"
-                    : "bg-zinc-900 hover:bg-zinc-800"
-              }`}
-            >
-              {shopBusy ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
-              ) : (
-                <Power className="w-5 h-5" />
-              )}
-              {isShopClosed
-                ? "Dukaan KHOL dein"
-                : confirmCloseShop
-                  ? "Haan, pakka BAND kar dein"
-                  : "Dukaan BAND karein"}
-            </button>
-            {confirmCloseShop && !isShopClosed && (
+            <div className="px-3.5 py-2.5 sm:px-4">
+              <p className="text-[11px] font-semibold text-zinc-500">
+                Aaj ki Sale <span className="font-medium text-zinc-400">(delivery samait)</span>
+              </p>
+              <p className="text-xl leading-6 font-bold tracking-tight">
+                Rs. {todayTotal.toLocaleString("en-PK")}
+              </p>
+            </div>
+          </div>
+          <div className="border-t border-zinc-100 px-3.5 py-2.5 sm:px-4">
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-sm font-bold flex items-center gap-1.5">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      isShopClosed ? "bg-red-500" : "bg-emerald-500"
+                    }`}
+                  />
+                  {isShopClosed ? "Dukaan Band hai" : "Dukaan Khuli hai"}
+                </p>
+                <p className="text-xs text-zinc-500 font-medium mt-0.5 leading-snug">
+                  {isShopClosed
+                    ? "Customer order nahi kar sakta. Kholne ke liye switch dabayein."
+                    : "Timing ke andar order aa sakta hai. Band karne ke liye switch dabayein."}
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={() => setConfirmCloseShop(false)}
-                className="min-h-[60px] px-6 rounded-2xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-base font-black cursor-pointer active:scale-[0.98] transition"
+                role="switch"
+                aria-checked={!isShopClosed}
+                aria-label={isShopClosed ? "Dukaan kholein" : "Dukaan band karein"}
+                onClick={handleShopToggle}
+                disabled={shopBusy}
+                className={`relative shrink-0 w-14 h-8 rounded-full cursor-pointer transition-colors duration-200 active:scale-[0.97] disabled:opacity-60 ${
+                  isShopClosed ? "bg-red-500" : "bg-emerald-500"
+                }`}
               >
-                Nahi, khuli rehne dein
+                <span
+                  className={`absolute top-1 w-6 h-6 rounded-full bg-white shadow flex items-center justify-center transition-all duration-200 ${
+                    isShopClosed ? "left-1" : "left-7"
+                  }`}
+                >
+                  {shopBusy ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-zinc-500" />
+                  ) : (
+                    <Power
+                      className={`w-4 h-4 ${
+                        isShopClosed ? "text-red-500" : "text-emerald-600"
+                      }`}
+                    />
+                  )}
+                </span>
               </button>
+            </div>
+            {confirmCloseShop && !isShopClosed && (
+              <div className="mt-3 rounded-xl bg-red-50 border border-red-200 px-3.5 py-3">
+                <p className="text-sm font-semibold text-red-900 leading-relaxed">
+                  Pakka band karna hai? Band karte hi customer order nahi kar
+                  sakega aur koi naya order nahi aayega, jab tak aap dobara
+                  dukaan nahi kholte.
+                </p>
+                <div className="mt-3 flex flex-col sm:flex-row gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleShopToggle}
+                    disabled={shopBusy}
+                    className="flex-1 min-h-[44px] rounded-xl bg-red-600 hover:bg-red-700 text-white text-[15px] font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
+                  >
+                    {shopBusy ? (
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                    ) : (
+                      <Power className="w-5 h-5" />
+                    )}
+                    Haan, pakka BAND kar dein
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmCloseShop(false)}
+                    className="min-h-[44px] px-5 rounded-xl bg-white border border-zinc-300 text-zinc-900 text-sm font-bold cursor-pointer active:scale-[0.98] transition"
+                  >
+                    Nahi, khuli rehne dein
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         </section>
 
+        {/* Bare screen par tabs upar; mobile par neeche chipki patti hai */}
+        <nav
+          aria-label="Panel ke hisse"
+          className="hidden sm:grid grid-cols-4 gap-1 bg-white border border-zinc-200 rounded-2xl p-1.5 shadow-[0_1px_3px_rgba(0,0,0,0.05)] sticky top-[53px] z-10"
+        >
+          {panelTabs.map(({ id, label, Icon, badge }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => goTab(id)}
+              aria-current={activeTab === id ? "page" : undefined}
+              className={`min-h-[42px] rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition ${
+                activeTab === id
+                  ? "bg-[#D70F64] text-white"
+                  : "text-zinc-600 hover:bg-zinc-50"
+              }`}
+            >
+              <Icon className="w-[18px] h-[18px]" />
+              {label}
+              {badge > 0 && (
+                <span
+                  className={`min-w-5 h-5 px-1 rounded-full text-[11px] font-bold flex items-center justify-center ${
+                    activeTab === id
+                      ? "bg-white text-[#D70F64]"
+                      : "bg-[#D70F64] text-white"
+                  }`}
+                >
+                  {badge}
+                </span>
+              )}
+            </button>
+          ))}
+        </nav>
+
         {/* 2. Orders */}
-        <section className="bg-white rounded-3xl border border-zinc-200 p-4 sm:p-5 shadow-sm">
+        {activeTab === "orders" && (
+        <section className="bg-white rounded-2xl border border-zinc-200 p-3.5 sm:p-4 shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-base font-black flex items-center gap-2">
-              <UtensilsCrossed className="w-5 h-5 text-[#D70F64]" />
+            <h2 className="text-[15px] font-bold tracking-tight text-zinc-900 flex items-center gap-1.5">
+              <UtensilsCrossed className="w-[18px] h-[18px] text-zinc-400" />
               Mere Orders
             </h2>
             <button
               type="button"
               onClick={() => setRefreshTick((t) => t + 1)}
-              className="min-h-[44px] px-3.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-sm font-black flex items-center gap-1.5 cursor-pointer active:scale-[0.97] transition"
+              className="min-h-[40px] px-3 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer active:scale-[0.97] transition"
             >
               <RefreshCw className="w-4 h-4" />
               Refresh
             </button>
           </div>
-          <p className="text-sm text-zinc-600 font-medium mt-1 leading-relaxed">
-            Order WhatsApp par hi aata rahega — ye sirf dekhne ke liye hai ke
-            kitne order aaye.
+          <p className="text-xs text-zinc-500 font-medium mt-0.5 leading-snug">
+            Order WhatsApp par hi aata rahega — ye sirf record hai.
           </p>
 
-          <div className="mt-4 grid grid-cols-2 gap-2">
+          <div className="mt-3 grid grid-cols-2 gap-1 bg-zinc-100 rounded-xl p-1">
             <button
               type="button"
               onClick={() => setOrderTab("today")}
-              className={`min-h-[52px] rounded-2xl text-sm font-black cursor-pointer active:scale-[0.98] transition ${
+              className={`min-h-[40px] rounded-lg text-[13px] font-bold cursor-pointer active:scale-[0.98] transition ${
                 orderTab === "today"
-                  ? "bg-[#D70F64] text-white"
-                  : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
+                  ? "bg-white text-[#D70F64] shadow-sm"
+                  : "text-zinc-600"
               }`}
             >
               Aaj ke Orders ({todayOrders.length})
@@ -1297,42 +1415,41 @@ export default function RestaurantPanel({
             <button
               type="button"
               onClick={() => setOrderTab("old")}
-              className={`min-h-[52px] rounded-2xl text-sm font-black cursor-pointer active:scale-[0.98] transition ${
+              className={`min-h-[40px] rounded-lg text-[13px] font-bold cursor-pointer active:scale-[0.98] transition ${
                 orderTab === "old"
-                  ? "bg-[#D70F64] text-white"
-                  : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
+                  ? "bg-white text-[#D70F64] shadow-sm"
+                  : "text-zinc-600"
               }`}
             >
               Purane Orders ({oldOrders.length})
             </button>
           </div>
 
-          {orderTab === "today" && todayOrders.length > 0 && (
-            <p className="mt-3 text-sm font-black text-zinc-800">
-              Aaj ka kul: Rs. {todayTotal.toLocaleString("en-PK")}
-              <span className="text-zinc-500 font-semibold">
-                {" "}
-                (delivery charge samait)
-              </span>
-            </p>
-          )}
 
           {ordersLoading ? (
-            <p className="mt-5 text-sm font-bold text-zinc-500 flex items-center gap-2">
+            <p className="mt-4 text-[13px] font-semibold text-zinc-500 flex items-center gap-2">
               <Loader2 className="w-4 h-4 animate-spin" /> Orders aa rahe hain…
             </p>
           ) : ordersError ? (
-            <p className="mt-5 text-sm font-bold text-red-700 leading-relaxed">
+            <p className="mt-4 text-[13px] font-semibold text-red-700 leading-relaxed">
               {ordersError}
             </p>
           ) : shownOrders.length === 0 ? (
-            <p className="mt-5 text-sm font-semibold text-zinc-500 leading-relaxed">
-              {orderTab === "today"
-                ? "Aaj abhi tak koi order nahi aaya."
-                : "Purana koi order record me nahi hai."}
-            </p>
+            <div className="py-8 text-center">
+              <div className="w-11 h-11 rounded-full bg-zinc-100 flex items-center justify-center mx-auto">
+                <ClipboardList className="w-5 h-5 text-zinc-400" />
+              </div>
+              <p className="mt-2.5 text-sm font-bold text-zinc-800">
+                {orderTab === "today"
+                  ? "Aaj abhi koi order nahi aaya"
+                  : "Purana koi order nahi hai"}
+              </p>
+              <p className="mt-0.5 text-xs text-zinc-500 font-medium">
+                Order aate hi yahan dikhega, WhatsApp par bhi aayega.
+              </p>
+            </div>
           ) : (
-            <ul className="mt-4 space-y-3">
+            <ul className="mt-3 space-y-2">
               {shownOrders.map((order) => {
                 const myItems = (order.items || []).filter(
                   (it: any) =>
@@ -1344,43 +1461,47 @@ export default function RestaurantPanel({
                 return (
                   <li
                     key={order.id}
-                    className="rounded-2xl border border-zinc-200 bg-[#fffafc] p-4"
+                    className="rounded-xl border border-zinc-200 bg-white p-3"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="font-black text-zinc-900 truncate">
+                        <p className="text-sm font-bold text-zinc-900 truncate">
                           {order.userName || (order as any).name || "Customer"}
                         </p>
                         {phone && (
                           <a
                             href={`tel:${phone}`}
-                            className="text-sm font-bold text-[#D70F64] flex items-center gap-1 mt-0.5"
+                            className="text-[13px] font-semibold text-[#D70F64] flex items-center gap-1 mt-0.5"
                           >
                             <Phone className="w-3.5 h-3.5" /> {phone}
                           </a>
                         )}
                       </div>
                       <div className="text-right shrink-0">
-                        <p className="font-black text-zinc-900">
+                        <p className="text-sm font-bold text-zinc-900">
                           Rs. {total.toLocaleString("en-PK")}
                         </p>
-                        <p className="text-xs font-semibold text-zinc-500 mt-0.5">
+                        <p className="text-[11px] font-medium text-zinc-400 mt-0.5">
                           {formatOrderTime(orderMs(order))}
                         </p>
                       </div>
                     </div>
-                    <ul className="mt-2.5 space-y-1">
+                    <ul className="mt-2 space-y-0.5 border-t border-zinc-100 pt-2">
                       {itemsToShow.map((it: any, i: number) => (
                         <li
                           key={i}
-                          className="text-sm font-semibold text-zinc-700 leading-relaxed"
+                          className="text-[13px] font-medium text-zinc-700 leading-snug flex items-baseline justify-between gap-3"
                         >
-                          {it.quantity || 1} × {it.name}
-                          {it.selectedSize ? ` (${it.selectedSize})` : ""}
-                          {it.selectedFlavor ? ` — ${it.selectedFlavor}` : ""}
-                          <span className="text-zinc-500">
-                            {" "}
-                            · Rs.{" "}
+                          <span className="min-w-0">
+                            <span className="font-bold text-zinc-900">
+                              {it.quantity || 1} ×
+                            </span>{" "}
+                            {it.name}
+                            {it.selectedSize ? ` (${it.selectedSize})` : ""}
+                            {it.selectedFlavor ? ` — ${it.selectedFlavor}` : ""}
+                          </span>
+                          <span className="text-zinc-500 shrink-0">
+                            Rs.{" "}
                             {(
                               (Number(it.price) || 0) * (Number(it.quantity) || 1)
                             ).toLocaleString("en-PK")}
@@ -1389,7 +1510,7 @@ export default function RestaurantPanel({
                       ))}
                     </ul>
                     {(order.userAddress || order.address) && (
-                      <p className="mt-2 text-xs font-semibold text-zinc-500 leading-relaxed">
+                      <p className="mt-1.5 text-[11px] font-medium text-zinc-400 leading-snug">
                         Pata: {order.userAddress || order.address}
                       </p>
                     )}
@@ -1399,165 +1520,67 @@ export default function RestaurantPanel({
             </ul>
           )}
         </section>
+        )}
 
-        {/* 3. Items: add, price, Chalu/Band, naam/tasveer, delete */}
-        <section className="bg-white rounded-3xl border border-zinc-200 p-4 sm:p-5 shadow-sm">
-          <h2 className="text-base font-black flex items-center gap-2">
-            <UtensilsCrossed className="w-5 h-5 text-[#D70F64]" />
-            Mere Items ({myDishes.length})
-          </h2>
-          <p className="text-sm text-zinc-600 font-medium mt-1 leading-relaxed">
-            Price badal kar <b>Save</b> dabayein — customer ko naya rate
-            dikhega. Jo cheez aaj khatam ho gayi ho usay <b>Band</b> kar
-            dein, kal <b>Chalu</b> kar dein. Naya item khud add kar sakte
-            hain, aur har item ka naam/tasveer bhi khud badal sakte hain.
-          </p>
-
-          {!addOpen ? (
+        {/* 3. Items: price, Chalu/Band, naam/tasveer, delete */}
+        {activeTab === "items" && (
+        <section className="bg-white rounded-2xl border border-zinc-200 p-3.5 sm:p-4 shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-[15px] font-bold tracking-tight text-zinc-900 flex items-center gap-1.5">
+              <UtensilsCrossed className="w-[18px] h-[18px] text-zinc-400" />
+              Mere Items ({myDishes.length})
+            </h2>
             <button
               type="button"
-              onClick={() => {
-                setAddForm(emptyItemForm());
-                setAddOpen(true);
-              }}
-              className="mt-4 w-full min-h-[60px] rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-black flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition"
+              onClick={() => goTab("add")}
+              className="shrink-0 min-h-[40px] px-3.5 rounded-lg bg-[#D70F64] hover:bg-[#B80C54] text-white text-[13px] font-bold flex items-center gap-1 cursor-pointer active:scale-[0.97] transition"
             >
-              <Plus className="w-5 h-5" />
-              Naya Item Add Karein
+              <Plus className="w-4 h-4" />
+              Naya Item
             </button>
-          ) : (
-            <div className="mt-4 rounded-2xl border-2 border-emerald-200 bg-emerald-50/50 p-4 space-y-3.5">
-              <h3 className="text-base font-black text-zinc-900 flex items-center gap-2">
-                <Plus className="w-5 h-5 text-emerald-600" />
-                Naya Item
-              </h3>
-              <label className="block">
-                <span className="text-xs font-black text-zinc-600">
-                  Item ka naam *
-                </span>
-                <input
-                  value={addForm.name}
-                  maxLength={MAX_NAME_LENGTH}
-                  onChange={(e) => patchAddForm({ name: e.target.value, error: "" })}
-                  placeholder="Masalan: Chicken Shawarma"
-                  className="mt-1 w-full min-h-[52px] rounded-xl border border-zinc-300 bg-white px-3 text-base font-bold outline-none focus:border-emerald-600"
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs font-black text-zinc-600">
-                  Price (Rs.) *
-                </span>
-                <input
-                  inputMode="numeric"
-                  value={addForm.price}
-                  onChange={(e) =>
-                    patchAddForm({
-                      price: e.target.value.replace(/[^\d]/g, "").slice(0, 6),
-                      error: "",
-                    })
-                  }
-                  placeholder="Masalan: 350"
-                  className="mt-1 w-full min-h-[52px] rounded-xl border border-zinc-300 bg-white px-3 text-base font-black outline-none focus:border-emerald-600"
-                />
-              </label>
-              <CategoryField
-                categories={myCategories}
-                value={addForm.category}
-                newValue={addForm.newCategory}
-                useNew={addForm.useNewCategory}
-                onChange={(patch) =>
-                  patchAddForm({
-                    ...(patch.value !== undefined ? { category: patch.value } : {}),
-                    ...(patch.newValue !== undefined
-                      ? { newCategory: patch.newValue }
-                      : {}),
-                    ...(patch.useNew !== undefined
-                      ? { useNewCategory: patch.useNew }
-                      : {}),
-                    error: "",
-                  })
-                }
-              />
-              <label className="block">
-                <span className="text-xs font-black text-zinc-600">
-                  Chhoti si tafseel (description) — na likhein to bhi chalega
-                </span>
-                <textarea
-                  value={addForm.description}
-                  maxLength={MAX_DESCRIPTION_LENGTH}
-                  rows={2}
-                  onChange={(e) =>
-                    patchAddForm({ description: e.target.value, error: "" })
-                  }
-                  placeholder="Masalan: Garam paratha, chicken, sauce aur salad ke saath"
-                  className="mt-1 w-full rounded-xl border border-zinc-300 bg-white px-3 py-3 text-base font-semibold outline-none focus:border-emerald-600 resize-none"
-                />
-              </label>
-              <ImagePickField
-                picked={addForm.image}
-                busy={addForm.imageBusy}
-                error={addForm.imageError}
-                onPick={(file) => pickImageInto(file, patchAddForm)}
-                onClearPicked={() => patchAddForm({ image: null, imageError: "" })}
-              />
-              <p className="text-xs font-semibold text-zinc-500 leading-relaxed">
-                Tasveer lagane se customer zyada order karta hai. Pic kitni bhi
-                bari ho, yahan khud chhoti ho kar save hogi — site slow nahi
-                hogi.
-              </p>
-              {addForm.error && (
-                <p className="rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-sm font-bold text-red-900 leading-relaxed">
-                  {addForm.error}
-                </p>
-              )}
-              <div className="flex flex-col sm:flex-row gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleAddItem}
-                  disabled={addForm.saving || addForm.imageBusy}
-                  className="flex-1 min-h-[58px] rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-black flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
-                >
-                  {addForm.saving ? (
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                  ) : (
-                    <Plus className="w-5 h-5" />
-                  )}
-                  {addForm.saving ? "Item add ho raha hai…" : "Item Add Kar Dein"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAddOpen(false)}
-                  disabled={addForm.saving}
-                  className="min-h-[58px] px-6 rounded-2xl bg-white border border-zinc-300 text-zinc-900 text-base font-black cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
-                >
-                  Band karein
-                </button>
-              </div>
-            </div>
-          )}
+          </div>
+          <p className="text-xs text-zinc-500 font-medium mt-0.5 leading-snug">
+            Price badal kar <b>Save</b> dabayein. Jo cheez khatam ho jaye
+            us ka switch <b>Band</b> kar dein.
+          </p>
 
-          <label className="mt-4 flex items-center gap-2 rounded-2xl border border-zinc-300 px-3.5 min-h-[52px] bg-white focus-within:border-[#D70F64]">
-            <Search className="w-5 h-5 text-zinc-400 shrink-0" />
+          <label className="mt-3 flex items-center gap-2 rounded-xl border border-zinc-300 px-3 min-h-[44px] bg-white focus-within:border-[#D70F64] focus-within:ring-2 focus-within:ring-[#D70F64]/15">
+            <Search className="w-4 h-4 text-zinc-400 shrink-0" />
             <input
               value={itemSearch}
               onChange={(e) => setItemSearch(e.target.value)}
               placeholder="Item ka naam likh kar dhoondein"
-              className="w-full outline-none text-base font-semibold bg-transparent placeholder:text-zinc-400"
+              className="w-full outline-none text-sm font-medium bg-transparent placeholder:text-zinc-400"
             />
           </label>
 
           {myDishes.length === 0 ? (
-            <p className="mt-5 text-sm font-semibold text-zinc-500 leading-relaxed">
-              Abhi is restaurant ka koi item nahi hai. Upar wale hare button
-              se pehla item add karein. Agar items hone chahiye thay to page
-              dobara kholein, ya malik ko batayein.
-            </p>
+            <div className="py-8 text-center">
+              <div className="w-11 h-11 rounded-full bg-zinc-100 flex items-center justify-center mx-auto">
+                <UtensilsCrossed className="w-5 h-5 text-zinc-400" />
+              </div>
+              <p className="mt-2.5 text-sm font-bold text-zinc-800">
+                Abhi koi item nahi hai
+              </p>
+              <p className="mt-0.5 text-xs text-zinc-500 font-medium leading-relaxed px-4">
+                Pehla item add karein. Agar items hone chahiye thay to page
+                dobara kholein, ya malik ko batayein.
+              </p>
+              <button
+                type="button"
+                onClick={() => goTab("add")}
+                className="mt-4 min-h-[46px] px-5 rounded-xl bg-[#D70F64] hover:bg-[#B80C54] text-white text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.98] transition"
+              >
+                <Plus className="w-4 h-4" />
+                Pehla Item Add Karein
+              </button>
+            </div>
           ) : shownDishes.length === 0 ? (
-            <p className="mt-5 text-sm font-semibold text-zinc-500">
+            <p className="py-6 text-center text-[13px] font-semibold text-zinc-500">
               Is naam ka koi item nahi mila.
             </p>
           ) : (
-            <ul className="mt-4 space-y-3">
+            <ul className="mt-3 space-y-2">
               {shownDishes.map((dish) => {
                 const edit = editFor(dish);
                 const dirty = isDirty(dish);
@@ -1565,51 +1588,84 @@ export default function RestaurantPanel({
                 return (
                   <li
                     key={dish.id}
-                    className={`rounded-2xl border p-4 ${
+                    className={`rounded-xl border p-3 ${
                       edit.isAvailable
                         ? "border-zinc-200 bg-white"
-                        : "border-red-200 bg-red-50/60"
+                        : "border-zinc-200 bg-zinc-50"
                     }`}
                   >
-                    <div className="flex items-start gap-3">
-                      {dish.imageUrl && (
+                    <div className="flex items-center gap-2.5">
+                      {dish.imageUrl ? (
                         <img
                           src={dish.imageUrl}
                           alt=""
                           loading="lazy"
-                          className="w-14 h-14 rounded-xl object-cover shrink-0 bg-zinc-100"
+                          className={`w-11 h-11 rounded-lg object-cover shrink-0 bg-zinc-100 ${
+                            edit.isAvailable ? "" : "opacity-50 grayscale"
+                          }`}
                         />
+                      ) : (
+                        <div className="w-11 h-11 rounded-lg bg-zinc-100 flex items-center justify-center shrink-0">
+                          <UtensilsCrossed className="w-4 h-4 text-zinc-400" />
+                        </div>
                       )}
                       <div className="min-w-0 flex-1">
-                        <p className="font-black text-zinc-900 leading-snug">
+                        <p
+                          className={`text-sm font-bold leading-tight truncate ${
+                            edit.isAvailable ? "text-zinc-900" : "text-zinc-500"
+                          }`}
+                        >
                           {dish.name}
                         </p>
-                        <p className="text-xs font-bold text-zinc-500 mt-0.5">
-                          {dish.category}
+                        <p className="text-[11px] font-medium text-zinc-400 mt-0.5 flex items-center gap-1.5">
+                          <span className="truncate">{dish.category}</span>
                           {!edit.isAvailable && (
-                            <span className="text-red-600"> · BAND hai</span>
+                            <span className="shrink-0 rounded-full bg-red-50 text-red-700 px-1.5 py-px text-[10px] font-bold">
+                              Band hai
+                            </span>
                           )}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEdit(dish, { isAvailable: !edit.isAvailable })
-                        }
-                        aria-pressed={edit.isAvailable}
-                        className={`shrink-0 min-h-[48px] px-4 rounded-2xl text-sm font-black text-white cursor-pointer active:scale-[0.97] transition ${
-                          edit.isAvailable
-                            ? "bg-emerald-600 hover:bg-emerald-700"
-                            : "bg-red-600 hover:bg-red-700"
-                        }`}
-                      >
-                        {edit.isAvailable ? "Chalu" : "Band"}
-                      </button>
+                      <div className="shrink-0 flex flex-col items-center gap-0.5">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={edit.isAvailable}
+                          aria-label={`${dish.name} ${edit.isAvailable ? "band karein" : "chalu karein"}`}
+                          onClick={() =>
+                            setEdit(dish, { isAvailable: !edit.isAvailable })
+                          }
+                          className={`relative w-12 h-7 rounded-full cursor-pointer transition-colors duration-200 active:scale-[0.97] ${
+                            edit.isAvailable ? "bg-emerald-500" : "bg-zinc-300"
+                          }`}
+                        >
+                          <span
+                            className={`absolute top-0.5 w-6 h-6 rounded-full bg-white shadow transition-all duration-200 ${
+                              edit.isAvailable ? "left-[22px]" : "left-0.5"
+                            }`}
+                          />
+                        </button>
+                        <span
+                          className={`text-[10px] font-bold ${
+                            edit.isAvailable ? "text-emerald-600" : "text-zinc-400"
+                          }`}
+                        >
+                          {edit.isAvailable ? "Chalu" : "Band"}
+                        </span>
+                      </div>
                     </div>
 
-                    <div className="mt-3.5 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div className="mt-2.5 flex items-end gap-2">
+                      <div
+                        className="grid gap-1.5"
+                        style={{
+                          gridTemplateColumns: `repeat(${Math.min(4, 1 + (dish.sizes?.length || 0))}, minmax(0, 1fr))`,
+                          width: dish.sizes?.length ? undefined : "8rem",
+                          flex: dish.sizes?.length ? 1 : undefined,
+                        }}
+                      >
                       <label className="block">
-                        <span className="text-xs font-black text-zinc-600">
+                        <span className="block text-[11px] font-semibold text-zinc-500 truncate">
                           Price (Rs.)
                         </span>
                         <input
@@ -1620,12 +1676,12 @@ export default function RestaurantPanel({
                               price: e.target.value.replace(/[^\d]/g, ""),
                             })
                           }
-                          className="mt-1 w-full min-h-[52px] rounded-xl border border-zinc-300 px-3 text-base font-black outline-none focus:border-[#D70F64]"
+                          className="mt-0.5 w-full min-h-[40px] rounded-lg border border-zinc-300 px-2 text-sm font-bold outline-none focus:border-[#D70F64] focus:ring-2 focus:ring-[#D70F64]/15"
                         />
                       </label>
                       {(dish.sizes || []).map((size, i) => (
                         <label key={size.name} className="block">
-                          <span className="text-xs font-black text-zinc-600">
+                          <span className="block text-[11px] font-semibold text-zinc-500 truncate">
                             {size.name} (Rs.)
                           </span>
                           <input
@@ -1636,49 +1692,50 @@ export default function RestaurantPanel({
                               next[i] = e.target.value.replace(/[^\d]/g, "");
                               setEdit(dish, { sizePrices: next });
                             }}
-                            className="mt-1 w-full min-h-[52px] rounded-xl border border-zinc-300 px-3 text-base font-black outline-none focus:border-[#D70F64]"
+                            className="mt-0.5 w-full min-h-[40px] rounded-lg border border-zinc-300 px-2 text-sm font-bold outline-none focus:border-[#D70F64] focus:ring-2 focus:ring-[#D70F64]/15"
                           />
                         </label>
                       ))}
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleSaveItem(dish)}
-                      disabled={!dirty || saving}
-                      className={`mt-3.5 w-full min-h-[54px] rounded-2xl text-base font-black flex items-center justify-center gap-2 transition ${
-                        dirty
-                          ? "bg-[#D70F64] hover:bg-[#B80C54] text-white cursor-pointer active:scale-[0.98]"
-                          : "bg-zinc-100 text-zinc-400 cursor-not-allowed"
-                      }`}
-                    >
-                      {saving ? (
-                        <Loader2 className="w-5 h-5 animate-spin" />
-                      ) : savedId === dish.id ? (
-                        <CheckCircle2 className="w-5 h-5" />
-                      ) : (
-                        <Save className="w-5 h-5" />
-                      )}
-                      {saving
-                        ? "Save ho raha hai…"
-                        : savedId === dish.id
-                          ? "Save ho gaya"
-                          : dirty
-                            ? "Save karein"
-                            : "Koi tabdeeli nahi"}
-                    </button>
-                    <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => handleSaveItem(dish)}
+                        disabled={!dirty || saving}
+                        className={`shrink-0 min-h-[40px] px-3.5 rounded-lg text-[13px] font-bold flex items-center justify-center gap-1.5 transition ${
+                          dirty
+                            ? "bg-[#D70F64] hover:bg-[#B80C54] text-white cursor-pointer active:scale-[0.97]"
+                            : savedId === dish.id
+                              ? "bg-emerald-50 text-emerald-700 cursor-not-allowed"
+                              : "bg-zinc-100 text-zinc-400 cursor-not-allowed"
+                        }`}
+                      >
+                        {saving ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : savedId === dish.id ? (
+                          <CheckCircle2 className="w-4 h-4" />
+                        ) : (
+                          <Save className="w-4 h-4" />
+                        )}
+                        {saving
+                          ? "Save…"
+                          : savedId === dish.id
+                            ? "Save ho gaya"
+                            : "Save karein"}
+                      </button>
+                    </div>
+                    <div className="mt-2 grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() => openEditForm(dish)}
-                        className={`min-h-[52px] rounded-2xl text-sm font-black flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition ${
+                        className={`min-h-[40px] rounded-lg text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition ${
                           editingId === dish.id
                             ? "bg-zinc-900 text-white"
-                            : "bg-zinc-100 hover:bg-zinc-200 text-zinc-900"
+                            : "bg-zinc-100 hover:bg-zinc-200 text-zinc-800"
                         }`}
                       >
-                        <Pencil className="w-4 h-4" />
-                        Naam / Tasveer Badlein
+                        <Pencil className="w-3.5 h-3.5" />
+                        Naam / Tasveer
                       </button>
                       <button
                         type="button"
@@ -1688,15 +1745,15 @@ export default function RestaurantPanel({
                             confirmDeleteId === dish.id ? null : dish.id,
                           );
                         }}
-                        className="min-h-[52px] rounded-2xl bg-white border-2 border-red-200 hover:bg-red-50 text-red-700 text-sm font-black flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition"
+                        className="min-h-[40px] rounded-lg bg-white border border-red-200 hover:bg-red-50 text-red-600 text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition"
                       >
-                        <Trash2 className="w-4 h-4" />
-                        Item Delete Karein
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Delete
                       </button>
                     </div>
 
                     {confirmDeleteId === dish.id && (
-                      <div className="mt-3 rounded-2xl bg-red-50 border border-red-200 p-4">
+                      <div className="mt-2.5 rounded-xl bg-red-50 border border-red-200 p-3">
                         <p className="text-sm font-bold text-red-900 leading-relaxed">
                           Pakka delete karna hai? <b>"{dish.name}"</b> customer
                           ko bilkul nahi dikhega aur ye wapas nahi aayega. Agar
@@ -1708,7 +1765,7 @@ export default function RestaurantPanel({
                             type="button"
                             onClick={() => handleDeleteItem(dish)}
                             disabled={deletingId === dish.id}
-                            className="flex-1 min-h-[54px] rounded-2xl bg-red-600 hover:bg-red-700 text-white text-base font-black flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
+                            className="flex-1 min-h-[44px] rounded-xl bg-red-600 hover:bg-red-700 text-white text-[15px] font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
                           >
                             {deletingId === dish.id ? (
                               <Loader2 className="w-5 h-5 animate-spin" />
@@ -1723,7 +1780,7 @@ export default function RestaurantPanel({
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
                             disabled={deletingId === dish.id}
-                            className="min-h-[54px] px-6 rounded-2xl bg-white border border-zinc-300 text-zinc-900 text-base font-black cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
+                            className="min-h-[44px] px-5 rounded-xl bg-white border border-zinc-300 text-zinc-900 text-sm font-bold cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
                           >
                             Nahi, rehne dein
                           </button>
@@ -1732,13 +1789,13 @@ export default function RestaurantPanel({
                     )}
 
                     {editingId === dish.id && (
-                      <div className="mt-3 rounded-2xl border-2 border-zinc-200 bg-[#fffafc] p-4 space-y-3.5">
-                        <h3 className="text-base font-black text-zinc-900 flex items-center gap-2">
-                          <Pencil className="w-5 h-5 text-[#D70F64]" />
+                      <div className="mt-2.5 rounded-xl border border-zinc-200 bg-zinc-50 p-3 space-y-3">
+                        <h3 className="text-sm font-bold text-zinc-900 flex items-center gap-1.5">
+                          <Pencil className="w-[18px] h-[18px] text-zinc-400" />
                           Naam / Tasveer Badlein
                         </h3>
                         <label className="block">
-                          <span className="text-xs font-black text-zinc-600">
+                          <span className="text-[13px] font-semibold text-zinc-600">
                             Item ka naam *
                           </span>
                           <input
@@ -1747,7 +1804,7 @@ export default function RestaurantPanel({
                             onChange={(e) =>
                               patchEditForm({ name: e.target.value, error: "" })
                             }
-                            className="mt-1 w-full min-h-[52px] rounded-xl border border-zinc-300 bg-white px-3 text-base font-bold outline-none focus:border-[#D70F64]"
+                            className="mt-1 w-full min-h-[48px] rounded-xl border border-zinc-300 bg-white px-3 text-[15px] font-semibold outline-none focus:border-[#D70F64] focus:ring-2 focus:ring-[#D70F64]/15"
                           />
                         </label>
                         <CategoryField
@@ -1775,7 +1832,7 @@ export default function RestaurantPanel({
                           }
                         />
                         <label className="block">
-                          <span className="text-xs font-black text-zinc-600">
+                          <span className="text-[13px] font-semibold text-zinc-600">
                             Chhoti si tafseel (description)
                           </span>
                           <textarea
@@ -1788,7 +1845,7 @@ export default function RestaurantPanel({
                                 error: "",
                               })
                             }
-                            className="mt-1 w-full rounded-xl border border-zinc-300 bg-white px-3 py-3 text-base font-semibold outline-none focus:border-[#D70F64] resize-none"
+                            className="mt-1 w-full rounded-xl border border-zinc-300 bg-white px-3 py-2.5 text-[15px] font-medium outline-none focus:border-[#D70F64] focus:ring-2 focus:ring-[#D70F64]/15 resize-none"
                           />
                         </label>
                         <ImagePickField
@@ -1806,7 +1863,7 @@ export default function RestaurantPanel({
                           Save dabayein.
                         </p>
                         {editForm.error && (
-                          <p className="rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-sm font-bold text-red-900 leading-relaxed">
+                          <p className="rounded-xl bg-red-50 border border-red-200 px-3 py-2.5 text-[13px] font-semibold text-red-900 leading-snug">
                             {editForm.error}
                           </p>
                         )}
@@ -1815,7 +1872,7 @@ export default function RestaurantPanel({
                             type="button"
                             onClick={() => handleSaveEdit(dish)}
                             disabled={editForm.saving || editForm.imageBusy}
-                            className="flex-1 min-h-[56px] rounded-2xl bg-[#D70F64] hover:bg-[#B80C54] text-white text-base font-black flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
+                            className="flex-1 min-h-[46px] rounded-xl bg-[#D70F64] hover:bg-[#B80C54] text-white text-[15px] font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
                           >
                             {editForm.saving ? (
                               <Loader2 className="w-5 h-5 animate-spin" />
@@ -1830,7 +1887,7 @@ export default function RestaurantPanel({
                             type="button"
                             onClick={() => setEditingId(null)}
                             disabled={editForm.saving}
-                            className="min-h-[56px] px-6 rounded-2xl bg-white border border-zinc-300 text-zinc-900 text-base font-black cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
+                            className="min-h-[46px] px-5 rounded-xl bg-white border border-zinc-300 text-zinc-900 text-sm font-bold cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
                           >
                             Band karein
                           </button>
@@ -1843,14 +1900,166 @@ export default function RestaurantPanel({
             </ul>
           )}
         </section>
+        )}
 
-        {/* 4. WhatsApp number */}
-        <section className="bg-white rounded-3xl border border-zinc-200 p-4 sm:p-5 shadow-sm">
-          <h2 className="text-base font-black flex items-center gap-2">
-            <MessageCircle className="w-5 h-5 text-emerald-600" />
+        {/* 4. Naya Item */}
+        {activeTab === "add" && (
+        <section className="bg-white rounded-2xl border border-zinc-200 p-3.5 sm:p-4 shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+          <h2 className="text-[15px] font-bold tracking-tight text-zinc-900 flex items-center gap-1.5">
+            <Plus className="w-[18px] h-[18px] text-zinc-400" />
+            Naya Item Add Karein
+          </h2>
+          <p className="text-xs text-zinc-500 font-medium mt-0.5 leading-snug">
+            Naam aur price lazmi hai. Tasveer lagane se customer zyada order
+            karta hai — pic khud chhoti ho kar save hogi.
+          </p>
+          {addOpen ? (
+            <div className="mt-3 space-y-3">
+              <label className="block">
+                <span className="text-[13px] font-semibold text-zinc-600">
+                  Item ka naam *
+                </span>
+                <input
+                  value={addForm.name}
+                  maxLength={MAX_NAME_LENGTH}
+                  onChange={(e) => patchAddForm({ name: e.target.value, error: "" })}
+                  placeholder="Masalan: Chicken Shawarma"
+                  className="mt-1 w-full min-h-[48px] rounded-xl border border-zinc-300 bg-white px-3 text-[15px] font-semibold outline-none focus:border-[#D70F64] focus:ring-2 focus:ring-[#D70F64]/15"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[13px] font-semibold text-zinc-600">
+                  Price (Rs.) *
+                </span>
+                <input
+                  inputMode="numeric"
+                  value={addForm.price}
+                  onChange={(e) =>
+                    patchAddForm({
+                      price: e.target.value.replace(/[^\d]/g, "").slice(0, 6),
+                      error: "",
+                    })
+                  }
+                  placeholder="Masalan: 350"
+                  className="mt-1 w-full min-h-[48px] rounded-xl border border-zinc-300 bg-white px-3 text-[15px] font-semibold outline-none focus:border-[#D70F64] focus:ring-2 focus:ring-[#D70F64]/15"
+                />
+              </label>
+              <CategoryField
+                categories={myCategories}
+                value={addForm.category}
+                newValue={addForm.newCategory}
+                useNew={addForm.useNewCategory}
+                onChange={(patch) =>
+                  patchAddForm({
+                    ...(patch.value !== undefined ? { category: patch.value } : {}),
+                    ...(patch.newValue !== undefined
+                      ? { newCategory: patch.newValue }
+                      : {}),
+                    ...(patch.useNew !== undefined
+                      ? { useNewCategory: patch.useNew }
+                      : {}),
+                    error: "",
+                  })
+                }
+              />
+              <label className="block">
+                <span className="text-[13px] font-semibold text-zinc-600">
+                  Chhoti si tafseel (description) — na likhein to bhi chalega
+                </span>
+                <textarea
+                  value={addForm.description}
+                  maxLength={MAX_DESCRIPTION_LENGTH}
+                  rows={2}
+                  onChange={(e) =>
+                    patchAddForm({ description: e.target.value, error: "" })
+                  }
+                  placeholder="Masalan: Garam paratha, chicken, sauce aur salad ke saath"
+                  className="mt-1 w-full rounded-xl border border-zinc-300 bg-white px-3 py-2.5 text-[15px] font-medium outline-none focus:border-[#D70F64] focus:ring-2 focus:ring-[#D70F64]/15 resize-none"
+                />
+              </label>
+              <ImagePickField
+                picked={addForm.image}
+                busy={addForm.imageBusy}
+                error={addForm.imageError}
+                onPick={(file) => pickImageInto(file, patchAddForm)}
+                onClearPicked={() => patchAddForm({ image: null, imageError: "" })}
+              />
+              <p className="text-xs font-semibold text-zinc-500 leading-relaxed">
+                Tasveer lagane se customer zyada order karta hai. Pic kitni bhi
+                bari ho, yahan khud chhoti ho kar save hogi — site slow nahi
+                hogi.
+              </p>
+              {addForm.error && (
+                <p className="rounded-xl bg-red-50 border border-red-200 px-3 py-2.5 text-[13px] font-semibold text-red-900 leading-snug">
+                  {addForm.error}
+                </p>
+              )}
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleAddItem}
+                  disabled={addForm.saving || addForm.imageBusy}
+                  className="flex-1 min-h-[50px] rounded-xl bg-[#D70F64] hover:bg-[#B80C54] text-white text-[15px] font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
+                >
+                  {addForm.saving ? (
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                  ) : (
+                    <Plus className="w-5 h-5" />
+                  )}
+                  {addForm.saving ? "Item add ho raha hai…" : "Item Add Kar Dein"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setAddOpen(false); setActiveTab("items"); }}
+                  disabled={addForm.saving}
+                  className="min-h-[50px] px-5 rounded-xl bg-white border border-zinc-300 text-zinc-900 text-[15px] font-bold cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
+                >
+                  Band karein
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="py-8 text-center">
+              <div className="w-11 h-11 rounded-full bg-emerald-50 flex items-center justify-center mx-auto">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+              </div>
+              <p className="mt-2.5 text-sm font-bold text-zinc-800">
+                Item add ho gaya hai
+              </p>
+              <p className="mt-0.5 text-xs text-zinc-500 font-medium">
+                Customer ko menu me dikhega aur order WhatsApp par aayega.
+              </p>
+              <div className="mt-4 flex flex-col sm:flex-row gap-2 justify-center">
+                <button
+                  type="button"
+                  onClick={() => goTab("add")}
+                  className="min-h-[46px] px-5 rounded-xl bg-[#D70F64] hover:bg-[#B80C54] text-white text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition"
+                >
+                  <Plus className="w-4 h-4" />
+                  Aur Item Add Karein
+                </button>
+                <button
+                  type="button"
+                  onClick={() => goTab("items")}
+                  className="min-h-[46px] px-5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-sm font-bold cursor-pointer active:scale-[0.98] transition"
+                >
+                  Mere Items Dekhein
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+        )}
+
+        {/* 5. Settings: WhatsApp number + password */}
+        {activeTab === "settings" && (
+          <>
+        <section className="bg-white rounded-2xl border border-zinc-200 p-3.5 sm:p-4 shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+          <h2 className="text-[15px] font-bold tracking-tight text-zinc-900 flex items-center gap-1.5">
+            <MessageCircle className="w-5 h-5 text-zinc-400" />
             Mera WhatsApp Number
           </h2>
-          <p className="text-sm text-zinc-600 font-medium mt-1 leading-relaxed">
+          <p className="text-xs text-zinc-500 font-medium mt-0.5 leading-snug">
             Customer ka order isi number par WhatsApp hota hai.
             {effectiveWhatsapp && (
               <>
@@ -1863,7 +2072,7 @@ export default function RestaurantPanel({
               </>
             )}
           </p>
-          <div className="mt-3 rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm font-bold text-amber-900 leading-relaxed flex items-start gap-2.5">
+          <div className="mt-2.5 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5 text-[13px] font-semibold text-amber-900 leading-snug flex items-start gap-2">
             <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
             <span>
               Khabardar: ghalat number likha to order kisi aur ke paas jayega
@@ -1872,7 +2081,7 @@ export default function RestaurantPanel({
             </span>
           </div>
           <label className="block mt-4">
-            <span className="text-xs font-black text-zinc-600">
+            <span className="text-[13px] font-semibold text-zinc-600">
               WhatsApp number (11 digit, 03 se shuru)
             </span>
             <input
@@ -1884,10 +2093,10 @@ export default function RestaurantPanel({
                 setConfirmWhatsapp(false);
               }}
               placeholder="03001234567"
-              className={`mt-1 w-full min-h-[56px] rounded-2xl border px-4 text-lg font-black tracking-wide outline-none ${
+              className={`mt-1 w-full min-h-[48px] rounded-xl border px-3.5 text-base font-bold tracking-wide outline-none focus:ring-2 focus:ring-[#D70F64]/15 ${
                 whatsappInput.length > 0 && !whatsappValid
                   ? "border-red-400 bg-red-50"
-                  : "border-zinc-300 focus:border-emerald-600"
+                  : "border-zinc-300 focus:border-[#D70F64]"
               }`}
             />
           </label>
@@ -1898,7 +2107,7 @@ export default function RestaurantPanel({
             </p>
           )}
           {confirmWhatsapp && whatsappValid && (
-            <div className="mt-3 rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-sm font-bold text-red-900 leading-relaxed">
+            <div className="mt-2.5 rounded-xl bg-red-50 border border-red-200 px-3 py-2.5 text-[13px] font-semibold text-red-900 leading-snug">
               Pakka yehi number hai: <b>{whatsappDigits}</b>? Is ke baad har
               order isi number par aayega.
             </div>
@@ -1908,11 +2117,11 @@ export default function RestaurantPanel({
               type="button"
               onClick={handleSaveWhatsapp}
               disabled={!whatsappValid || whatsappBusy}
-              className={`flex-1 min-h-[56px] rounded-2xl text-base font-black text-white flex items-center justify-center gap-2 transition ${
+              className={`flex-1 min-h-[48px] rounded-xl text-[15px] font-bold text-white flex items-center justify-center gap-2 transition ${
                 whatsappValid
                   ? confirmWhatsapp
                     ? "bg-red-600 hover:bg-red-700 cursor-pointer active:scale-[0.98]"
-                    : "bg-emerald-600 hover:bg-emerald-700 cursor-pointer active:scale-[0.98]"
+                    : "bg-[#D70F64] hover:bg-[#B80C54] cursor-pointer active:scale-[0.98]"
                   : "bg-zinc-300 cursor-not-allowed"
               }`}
             >
@@ -1927,7 +2136,7 @@ export default function RestaurantPanel({
               <button
                 type="button"
                 onClick={() => setConfirmWhatsapp(false)}
-                className="min-h-[56px] px-6 rounded-2xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-base font-black cursor-pointer active:scale-[0.98] transition"
+                className="min-h-[48px] px-5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-sm font-bold cursor-pointer active:scale-[0.98] transition"
               >
                 Nahi, dobara dekhta hoon
               </button>
@@ -1935,20 +2144,20 @@ export default function RestaurantPanel({
           </div>
         </section>
 
-        {/* 5. Password badalna */}
-        <section className="bg-white rounded-3xl border border-zinc-200 p-4 sm:p-5 shadow-sm">
-          <h2 className="text-base font-black flex items-center gap-2">
-            <KeyRound className="w-5 h-5 text-[#D70F64]" />
+        {/* Password badalna */}
+        <section className="bg-white rounded-2xl border border-zinc-200 p-3.5 sm:p-4 shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+          <h2 className="text-[15px] font-bold tracking-tight text-zinc-900 flex items-center gap-1.5">
+            <KeyRound className="w-[18px] h-[18px] text-zinc-400" />
             Mera Password Badlein
           </h2>
-          <p className="text-sm text-zinc-600 font-medium mt-1 leading-relaxed">
+          <p className="text-xs text-zinc-500 font-medium mt-0.5 leading-snug">
             Pehle purana password likhein, phir naya password do dafa likhein
             taake ghalti na ho. Naya password kam se kam 6 harf ka ho.
           </p>
 
-          <div className="mt-4 space-y-3.5">
+          <div className="mt-3 space-y-3">
             <label className="block">
-              <span className="text-xs font-black text-zinc-600">
+              <span className="text-[13px] font-semibold text-zinc-600">
                 Purana password
               </span>
               <input
@@ -1961,11 +2170,11 @@ export default function RestaurantPanel({
                   setPasswordDone(false);
                 }}
                 placeholder="Purana password likhein"
-                className="mt-1 w-full min-h-[56px] rounded-2xl border border-zinc-300 px-4 text-base font-bold outline-none focus:border-[#D70F64]"
+                className="mt-1 w-full min-h-[48px] rounded-xl border border-zinc-300 px-3.5 text-[15px] font-semibold outline-none focus:border-[#D70F64] focus:ring-2 focus:ring-[#D70F64]/15"
               />
             </label>
             <label className="block">
-              <span className="text-xs font-black text-zinc-600">
+              <span className="text-[13px] font-semibold text-zinc-600">
                 Naya password (kam se kam 6 harf)
               </span>
               <input
@@ -1978,11 +2187,11 @@ export default function RestaurantPanel({
                   setPasswordDone(false);
                 }}
                 placeholder="Naya password likhein"
-                className="mt-1 w-full min-h-[56px] rounded-2xl border border-zinc-300 px-4 text-base font-bold outline-none focus:border-[#D70F64]"
+                className="mt-1 w-full min-h-[48px] rounded-xl border border-zinc-300 px-3.5 text-[15px] font-semibold outline-none focus:border-[#D70F64] focus:ring-2 focus:ring-[#D70F64]/15"
               />
             </label>
             <label className="block">
-              <span className="text-xs font-black text-zinc-600">
+              <span className="text-[13px] font-semibold text-zinc-600">
                 Naya password dobara likhein (wahi wala)
               </span>
               <input
@@ -1995,7 +2204,7 @@ export default function RestaurantPanel({
                   setPasswordDone(false);
                 }}
                 placeholder="Naya password dobara likhein"
-                className={`mt-1 w-full min-h-[56px] rounded-2xl border px-4 text-base font-bold outline-none ${
+                className={`mt-1 w-full min-h-[48px] rounded-xl border px-3.5 text-[15px] font-semibold outline-none focus:ring-2 focus:ring-[#D70F64]/15 ${
                   newPasswordAgain.length > 0 && newPassword !== newPasswordAgain
                     ? "border-red-400 bg-red-50"
                     : "border-zinc-300 focus:border-[#D70F64]"
@@ -2011,7 +2220,7 @@ export default function RestaurantPanel({
             <button
               type="button"
               onClick={() => setShowPasswords((v) => !v)}
-              className="min-h-[48px] px-4 rounded-2xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-sm font-black flex items-center gap-2 cursor-pointer active:scale-[0.97] transition"
+              className="min-h-[40px] px-3.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer active:scale-[0.97] transition"
             >
               {showPasswords ? (
                 <EyeOff className="w-4 h-4" />
@@ -2023,12 +2232,12 @@ export default function RestaurantPanel({
           </div>
 
           {passwordError && (
-            <p className="mt-3.5 rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-sm font-bold text-red-900 leading-relaxed">
+            <p className="mt-3 rounded-xl bg-red-50 border border-red-200 px-3 py-2.5 text-[13px] font-semibold text-red-900 leading-snug">
               {passwordError}
             </p>
           )}
           {passwordDone && (
-            <p className="mt-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm font-bold text-emerald-900 leading-relaxed flex items-start gap-2.5">
+            <p className="mt-3 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5 text-[13px] font-semibold text-emerald-900 leading-snug flex items-start gap-2">
               <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
               <span>
                 Password badal gaya hai. Agli dafa login me naya password
@@ -2041,7 +2250,7 @@ export default function RestaurantPanel({
             type="button"
             onClick={handleChangePassword}
             disabled={passwordBusy}
-            className="mt-4 w-full min-h-[58px] rounded-2xl bg-zinc-900 hover:bg-zinc-800 text-white text-base font-black flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
+            className="mt-3 w-full min-h-[48px] rounded-xl bg-[#D70F64] hover:bg-[#B80C54] text-white text-[15px] font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
           >
             {passwordBusy ? (
               <Loader2 className="w-5 h-5 animate-spin" />
@@ -2052,19 +2261,63 @@ export default function RestaurantPanel({
           </button>
         </section>
 
-        <button
-          type="button"
-          onClick={onClose}
-          className="w-full min-h-[52px] rounded-2xl bg-white border border-zinc-300 text-zinc-800 text-sm font-black cursor-pointer active:scale-[0.98] transition"
-        >
-          Site dekhein (customer wali shakal)
-        </button>
-        <p className="text-center text-xs font-semibold text-zinc-500 leading-relaxed px-2">
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[46px] rounded-xl bg-white border border-zinc-300 text-zinc-800 text-[13px] font-semibold cursor-pointer active:scale-[0.98] transition"
+          >
+            Site dekhein (customer wali)
+          </button>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="min-h-[46px] rounded-xl bg-white border border-red-200 text-red-600 text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition"
+          >
+            <LogOut className="w-4 h-4" />
+            Bahir Niklein
+          </button>
+        </div>
+        <p className="text-center text-[11px] font-medium text-zinc-400 leading-relaxed px-2 pb-1">
           Kuch samajh na aaye ya save na ho to malik ko batayein. Dukaan ki
           timing badalna malik ke paas hai — item, tasveer, WhatsApp number
           aur password aap khud badal sakte hain.
         </p>
+          </>
+        )}
       </main>
+
+      {/* Mobile par neeche chipki tab patti — angutha asaan */}
+      <nav
+        aria-label="Panel ke hisse"
+        className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-zinc-200 pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-4 px-1.5 py-1.5">
+          {panelTabs.map(({ id, label, Icon, badge }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => goTab(id)}
+              aria-current={activeTab === id ? "page" : undefined}
+              className={`relative min-h-[54px] rounded-xl flex flex-col items-center justify-center gap-0.5 cursor-pointer active:scale-[0.97] transition ${
+                activeTab === id
+                  ? "bg-[#D70F64]/10 text-[#D70F64]"
+                  : "text-zinc-500"
+              }`}
+            >
+              <span className="relative">
+                <Icon className="w-5 h-5" />
+                {badge > 0 && (
+                  <span className="absolute -top-1.5 -right-2.5 min-w-4 h-4 px-0.5 rounded-full bg-[#D70F64] text-white text-[10px] font-bold flex items-center justify-center">
+                    {badge}
+                  </span>
+                )}
+              </span>
+              <span className="text-[11px] font-bold leading-none">{label}</span>
+            </button>
+          ))}
+        </div>
+      </nav>
     </div>
   );
 }

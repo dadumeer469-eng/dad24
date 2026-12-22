@@ -618,7 +618,7 @@ export default function AuthModal({
   };
 
   const headingText = isStaffMode
-    ? "Restaurant / Staff Login"
+    ? "Restaurant Login"
     : step === "create_pin"
     ? isLegacyMigration
       ? "Apna PIN Set Karein"
@@ -630,7 +630,7 @@ export default function AuthModal({
     : "Welcome to Dadu Food";
 
   const subHeadingText = isStaffMode
-    ? "Restaurant wale apni email aur password likhein — admin, staff aur rider bhi yehi se aayein"
+    ? "Apni email aur password likhein — admin, staff aur rider bhi yehi se aayein"
     : step === "create_pin"
     ? `Number ${phoneNumber} ke liye 4-digit PIN banayein — koi SMS nahi`
     : step === "enter_pin"
@@ -657,22 +657,47 @@ export default function AuthModal({
           type="button"
           onClick={onClose}
           aria-label="Close sign in dialog"
-          className="absolute top-4 right-4 min-h-[48px] min-w-[48px] flex items-center justify-center bg-black/20 hover:bg-black/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 text-white rounded-full z-10 transition-all duration-180 active:scale-[0.97] active:brightness-110 cursor-pointer"
+          className={`absolute top-3 right-3 min-h-[40px] min-w-[40px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 rounded-full z-10 transition-all duration-180 active:scale-[0.97] cursor-pointer ${
+            isStaffMode
+              ? "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-300 focus-visible:ring-zinc-400/50"
+              : "bg-black/20 hover:bg-black/35 text-white focus-visible:ring-white/70 active:brightness-110"
+          }`}
         >
-          <X className="w-5 h-5" />
+          <X className="w-[18px] h-[18px]" />
         </button>
 
-        <div className="bg-[#E21B70] p-6 text-center">
-          <img
-            src={daduLogo}
-            alt="Dadu Food Logo"
-            className="w-16 h-16 rounded-2xl mx-auto shadow-xl border-2 border-white/25 mb-3 object-cover"
-          />
-          <h2 id="auth-modal-heading" className="text-xl font-black text-white tracking-tight">
-            {headingText}
-          </h2>
-          <p className="text-xs text-white/90 mt-1 font-medium">{subHeadingText}</p>
-        </div>
+        {isStaffMode ? (
+          <div className="px-5 sm:px-6 pt-5 pb-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center gap-3 pr-14">
+            <img
+              src={daduLogo}
+              alt="Dadu Food Logo"
+              className="w-10 h-10 rounded-xl object-cover shrink-0 border border-zinc-200 dark:border-zinc-700"
+            />
+            <div className="min-w-0">
+              <h2
+                id="auth-modal-heading"
+                className="text-[17px] font-bold text-zinc-900 dark:text-white tracking-tight leading-tight"
+              >
+                {headingText}
+              </h2>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-medium leading-snug">
+                {subHeadingText}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="bg-[#E21B70] p-6 text-center">
+            <img
+              src={daduLogo}
+              alt="Dadu Food Logo"
+              className="w-16 h-16 rounded-2xl mx-auto shadow-xl border-2 border-white/25 mb-3 object-cover"
+            />
+            <h2 id="auth-modal-heading" className="text-xl font-black text-white tracking-tight">
+              {headingText}
+            </h2>
+            <p className="text-xs text-white/90 mt-1 font-medium">{subHeadingText}</p>
+          </div>
+        )}
 
         <div className="p-6 sm:p-7 space-y-4">
           {error && (
@@ -694,44 +719,54 @@ export default function AuthModal({
           {isStaffMode ? (
             <form onSubmit={handleStaffSubmit} className="space-y-4">
               <div className="space-y-3">
-                <div className="relative">
-                  <Phone className="absolute left-4 top-3.5 w-5 h-5 text-zinc-400" />
-                  <input
-                    type="text"
-                    required
-                    placeholder="Email likhein (restaurant / staff)"
-                    aria-label="Staff email or phone number"
-                    autoComplete="username"
-                    value={phoneNumber}
-                    onChange={(e) => setPhoneNumber(e.target.value)}
-                    className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-zinc-300 dark:border-zinc-700 outline-none focus:border-[#E21B70] focus:ring-2 focus:ring-[#E21B70]/20 transition-all duration-300 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-bold text-sm"
-                  />
-                </div>
-                <div className="relative">
-                  <Key className="absolute left-4 top-3.5 w-5 h-5 text-zinc-400" />
-                  <input
-                    type="password"
-                    required
-                    placeholder="Password likhein"
-                    aria-label="Staff password"
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-zinc-300 dark:border-zinc-700 outline-none focus:border-[#E21B70] focus:ring-2 focus:ring-[#E21B70]/20 transition-all duration-300 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-bold text-sm"
-                  />
-                </div>
+                <label className="block">
+                  <span className="text-[13px] font-semibold text-zinc-600 dark:text-zinc-300">
+                    Email
+                  </span>
+                  <span className="relative block mt-1">
+                    <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-zinc-400" />
+                    <input
+                      type="text"
+                      required
+                      placeholder="Email likhein (restaurant / staff)"
+                      aria-label="Staff email or phone number"
+                      autoComplete="username"
+                      value={phoneNumber}
+                      onChange={(e) => setPhoneNumber(e.target.value)}
+                      className="w-full min-h-[52px] pl-11 pr-3.5 rounded-xl border border-zinc-300 dark:border-zinc-700 outline-none focus:border-[#E21B70] focus:ring-2 focus:ring-[#E21B70]/15 transition bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-semibold text-[15px] placeholder:font-medium placeholder:text-zinc-400"
+                    />
+                  </span>
+                </label>
+                <label className="block">
+                  <span className="text-[13px] font-semibold text-zinc-600 dark:text-zinc-300">
+                    Password
+                  </span>
+                  <span className="relative block mt-1">
+                    <Key className="absolute left-3.5 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-zinc-400" />
+                    <input
+                      type="password"
+                      required
+                      placeholder="Password likhein"
+                      aria-label="Staff password"
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full min-h-[52px] pl-11 pr-3.5 rounded-xl border border-zinc-300 dark:border-zinc-700 outline-none focus:border-[#E21B70] focus:ring-2 focus:ring-[#E21B70]/15 transition bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-semibold text-[15px] placeholder:font-medium placeholder:text-zinc-400"
+                    />
+                  </span>
+                </label>
               </div>
 
               <button
                 type="submit"
                 disabled={loading || !phoneNumber.trim() || password.length < 4}
-                className="w-full min-h-[48px] bg-[#E21B70] hover:bg-[#C2145E] text-white font-black tracking-wide shadow-md transition-all duration-180 active:scale-[0.97] active:brightness-110 flex items-center justify-center gap-2 py-3.5 rounded-2xl text-sm uppercase disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                className="w-full min-h-[52px] bg-[#E21B70] hover:bg-[#C2145E] text-white font-bold transition active:scale-[0.98] flex items-center justify-center gap-2 rounded-xl text-[15px] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {loading ? (
                   <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
                 ) : (
                   <>
-                    Verify &amp; Login <ArrowRight className="w-4 h-4" />
+                    Login Karein <ArrowRight className="w-4 h-4" />
                   </>
                 )}
               </button>
@@ -1047,12 +1082,16 @@ export default function AuthModal({
                 resetForStaffToggle();
               }}
               aria-label={isStaffMode ? "Switch to customer login" : "Restaurant / Admin / Staff Login"}
-              className="w-full min-h-[52px] mt-2 bg-[#E21B70]/[0.06] dark:bg-[#E21B70]/10 hover:bg-[#E21B70]/10 dark:hover:bg-[#E21B70]/15 border-2 border-[#E21B70]/40 hover:border-[#E21B70] text-[#C40E5C] dark:text-[#FF4D94] font-black text-sm rounded-2xl px-4 py-3 flex items-center justify-center gap-2.5 shadow-2xs transition-all duration-180 active:scale-[0.97] cursor-pointer"
+              className={`w-full min-h-[48px] mt-2 border text-sm rounded-xl px-4 py-3 flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer ${
+                isStaffMode
+                  ? "bg-white dark:bg-transparent border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-semibold"
+                  : "bg-[#E21B70]/[0.06] dark:bg-[#E21B70]/10 hover:bg-[#E21B70]/10 dark:hover:bg-[#E21B70]/15 border-[#E21B70]/40 hover:border-[#E21B70] text-[#C40E5C] dark:text-[#FF4D94] font-bold"
+              }`}
             >
               {isStaffMode ? (
-                <User className="w-5 h-5 shrink-0" />
+                <User className="w-4 h-4 shrink-0" />
               ) : (
-                <UserCog className="w-5 h-5 shrink-0" />
+                <UserCog className="w-4 h-4 shrink-0" />
               )}
               <span>{isStaffMode ? "Customer Login" : "Restaurant / Admin / Staff Login"}</span>
               <ArrowRight className="w-4 h-4 shrink-0" />
