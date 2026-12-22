@@ -355,7 +355,8 @@ export default function DaduOnlyGate({
           }}
         >
           Dadu me khana shaam 3:00 baje se milta hai — Puff &amp; Stuff Cafe
-          3:00 PM se raat 1:00 baje tak, D Pizza Food 4:00 PM se raat 12:00 baje tak.
+          3:00 PM se raat 1:00 baje tak, D Pizza Food 4:00 PM se raat 12:00 baje tak,
+          The Zavii&apos;s Cafe shaam 6:00 baje se raat 3:00 baje tak (Pakistan time).
         </p>
       </div>
     </div>

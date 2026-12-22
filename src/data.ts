@@ -69,6 +69,7 @@ export const CHECKOUT_DRINKS: Dish[] = [
 export function getDefaultRestaurantImage(restaurantName?: string): string {
   const lower = String(restaurantName || "").toLowerCase();
   if (lower.includes("puff")) return "/images/puff-stuff-cafe-hero.webp";
+  if (lower.includes("zavii")) return "/images/zavii-cafe-hero.webp";
   if (lower.includes("pizza")) return "/images/dishes/pizza.jpg";
   if (lower.includes("bilal") || lower.includes("hotel") || lower.includes("biryani")) {
     return "/images/dishes/biryani.jpg";

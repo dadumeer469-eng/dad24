@@ -70,11 +70,23 @@ export const ORDERING_HOURS_TEXT = "4:00 PM – 12:00 AM";
  * Admin/Firestore me purani setting (masalan subah 09:00) pari ho to bhi
  * user ko yehi time dikhega aur ordering yehi time par khulegi.
  * D Pizza Food: 4:00 PM – 12:00 AM. Puff & Stuff Cafe: 3:00 PM – 1:00 AM.
+ * The Zavii's Cafe: 6:00 PM – 3:00 AM (22 Dec 2026 confirm).
  */
 export const RESTAURANT_HOURS_PKT: Record<string, { open: string; close: string; text: string }> = {
   "d pizza food": { open: "16:00", close: "00:00", text: "4:00 PM – 12:00 AM" },
   "puff & stuff cafe": { open: "15:00", close: "01:00", text: "3:00 PM – 1:00 AM" },
+  "the zavii's cafe": { open: "18:00", close: "03:00", text: "6:00 PM – 3:00 AM" },
 };
+
+/** Tartib me sab se upar wala restaurant (owner hukm 22 Dec 2026:
+ *  Zavii's Cafe ne khud rabta kiya, value zyada di). Khule huon me
+ *  ye pehle, band walon me bhi ye pehle — lekin khula restaurant
+ *  band wale se hamesha upar rahega. */
+export const PRIORITY_RESTAURANT_NAME = "the zavii's cafe";
+
+export function restaurantPriorityRank(restaurantName?: string | null): number {
+  return (restaurantName || "").trim().toLowerCase() === PRIORITY_RESTAURANT_NAME ? 0 : 1;
+}
 
 export function restaurantHoursPKT(restaurantName?: string | null) {
   if (!restaurantName) return undefined;

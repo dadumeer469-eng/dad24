@@ -22,6 +22,11 @@ export const DADU_FOOD_BUSINESS = {
 };
 
 export function slugifyShop(name: string): string {
+  // The Zavii's Cafe ka slug owner ke mutabiq zavii-cafe hai
+  // (aam rule se the-zavii-s-cafe banta tha).
+  if (String(name || "").trim().toLowerCase() === "the zavii's cafe") {
+    return "zavii-cafe";
+  }
   return String(name || "")
     .toLowerCase()
     .trim()

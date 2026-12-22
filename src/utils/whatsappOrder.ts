@@ -144,6 +144,10 @@ export function resolveRestaurantWhatsAppNumber(
   if (restaurantName.trim().toLowerCase() === "puff & stuff cafe") {
     return "923142853133";
   }
+  // The Zavii's Cafe (22 Dec 2026 confirm): 03000337516.
+  if (restaurantName.trim().toLowerCase() === "the zavii's cafe") {
+    return "923000337516";
+  }
   return "";
 }
 

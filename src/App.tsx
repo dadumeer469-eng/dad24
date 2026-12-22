@@ -65,7 +65,7 @@ import {
   getRestaurantWhatsAppTargets,
   DEFAULT_FOOD_RESTAURANT,
 } from "./utils/whatsappOrder";
-import { isOrderingOpenPKT, nowMinutesPKT, DELIVERY_FEE_RS, GROCERY_LOCKED, ORDER_TRACKING_ENABLED, deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, DELIVERY_FEE_RULE_SHORT, openingTimeDisplay, restaurantHoursPKT } from "./config/siteConfig";
+import { isOrderingOpenPKT, nowMinutesPKT, DELIVERY_FEE_RS, GROCERY_LOCKED, ORDER_TRACKING_ENABLED, deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, DELIVERY_FEE_RULE_SHORT, openingTimeDisplay, restaurantHoursPKT, restaurantPriorityRank } from "./config/siteConfig";
 import {
   clearSettingsCache,
   readSettingsCache,
@@ -378,6 +378,8 @@ const RESTAURANT_DEFAULT_HOURS: Record<string, { open: string; close: string }> 
   "D Pizza Food": { open: "16:00", close: "00:00" },
   // 21 Dec 2026: Puff & Stuff Cafe, 4pm–1am Pakistan time (owner: raat 1 baje tak).
   "Puff & Stuff Cafe": { open: "15:00", close: "01:00" },
+  // 22 Dec 2026: The Zavii's Cafe, 6pm–3am Pakistan time.
+  "The Zavii's Cafe": { open: "18:00", close: "03:00" },
 };
 const DEFAULT_FOOD_HOURS = { open: "09:00", close: "23:00" };
 
@@ -3592,10 +3594,10 @@ export default function App() {
 
     // Limit cart constraint: sirf 1 restaurant per order (owner rule 21 Dec 2026)
     let itemRestaurant = dish.restaurantName || "Dadu Fast Food & Kitchen";
-    const isDrink =
-      dish.id.startsWith("drink_") ||
-      dish.category === "Drinks" ||
-      (dish.category as string) === "Beverages";
+    // Sirf checkout wali drink_ cart ke restaurant ko apna leti hai;
+    // restaurant ki apni drink (Zavii bottle) apne restaurant ki rehti
+    // hai taake 1-restaurant rule na toote.
+    const isDrink = dish.id.startsWith("drink_");
 
     if (isDrink && cartItems.length > 0) {
       itemRestaurant =
@@ -5385,6 +5387,11 @@ export default function App() {
       const bClosed = checkIsRestaurantClosed(b) ? 1 : 0;
       if (aClosed !== bClosed) return aClosed - bClosed;
 
+      // Khule huon me Zavii sab se upar, band walon me bhi Zavii pehle
+      // (owner hukm 22 Dec 2026).
+      const priorityDiff = restaurantPriorityRank(a) - restaurantPriorityRank(b);
+      if (priorityDiff !== 0) return priorityDiff;
+
       const aCoords = deliverySettings?.restaurantStatuses?.[a]?.coords;
       const bCoords = deliverySettings?.restaurantStatuses?.[b]?.coords;
       const aDist = aCoords?.lat && aCoords?.lng ? calculateDistanceKm(refCoords.latitude, refCoords.longitude, aCoords.lat, aCoords.lng) : Infinity;
@@ -5504,10 +5511,9 @@ export default function App() {
 
     return finalDishes.filter((dish) => {
       // Hide checkout-exclusive soft drinks from main browsing screen & panels
-      const isExclusiveDrink =
-        dish.id.startsWith("drink_") ||
-        dish.category === "Drinks" ||
-        dish.category === "Beverages";
+      // Sirf checkout wali drink_ items chhupo; restaurant ki apni
+      // Drinks (Zavii bottle 500ml/1.5Ltr wagera) feed/search me aayen.
+      const isExclusiveDrink = dish.id.startsWith("drink_");
       if (isExclusiveDrink) return false;
 
       // When searching, search across ALL categories so "biryani" works even when Pizza is selected
@@ -5574,11 +5580,25 @@ export default function App() {
         return aClosed - bClosed;
       }
 
+      // Feed me khule restaurant ke items pehle (upar wala check), aur
+      // un me Zavii ke items sab se pehle; band walon me bhi Zavii pehle.
+      // Search me relevance pehle rehti hai, Zavii sirf barabar score par.
+      if (!q) {
+        const priorityDiff =
+          restaurantPriorityRank(dishRestaurantNameA) -
+          restaurantPriorityRank(dishRestaurantNameB);
+        if (priorityDiff !== 0) return priorityDiff;
+      }
+
       // Search me sab se milta-julta item pehle (Zinger Burger, Zinger
       // Jumbo Roll se upar), dono restaurant ke items saath saath.
       if (q) {
         const scoreDiff = foodSearchScore(b, q) - foodSearchScore(a, q);
         if (scoreDiff !== 0) return scoreDiff;
+        const priorityDiff =
+          restaurantPriorityRank(dishRestaurantNameA) -
+          restaurantPriorityRank(dishRestaurantNameB);
+        if (priorityDiff !== 0) return priorityDiff;
         const nameLenDiff = a.name.length - b.name.length;
         if (nameLenDiff !== 0) return nameLenDiff;
         const priceA = a.discountPrice && a.discountPrice > 0 ? a.discountPrice : a.price;
@@ -5656,7 +5676,11 @@ export default function App() {
         list.push(dish);
         byRestaurant.set(rName, list);
       }
-      const groups = [...byRestaurant.values()];
+      const groups = [...byRestaurant.values()].sort(
+        (g1, g2) =>
+          restaurantPriorityRank(g1[0]?.restaurantName) -
+          restaurantPriorityRank(g2[0]?.restaurantName),
+      );
       const picks: Dish[] = [];
       let round = 0;
       while (picks.length < limit && groups.some((g) => round < g.length)) {
@@ -8537,6 +8561,7 @@ export default function App() {
               {DADU_FOOD_BUSINESS.address}
             </p>
             <p className="font-semibold text-[#111118] dark:text-[#F5F5F8]">Khulne ka time (Pakistan time)</p>
+            <p>The Zavii&apos;s Cafe: 6:00 PM – 3:00 AM</p>
             <p>D Pizza Food: 4:00 PM – 12:00 AM</p>
             <p>Puff &amp; Stuff Cafe: 3:00 PM – 1:00 AM</p>
             <p>
@@ -8558,6 +8583,9 @@ export default function App() {
           </a>
           <a href="/pharmacy" onClick={(e) => { e.preventDefault(); handleGoToPharmacyHome(); }} className="hover:text-[#D70F64] dark:hover:text-[#FF4D94] cursor-pointer min-h-[24px] inline-flex items-center">
             Medicine Delivery in Dadu
+          </a>
+          <a href="/shop/zavii-cafe" onClick={(e) => { e.preventDefault(); handleRestaurantClick("The Zavii's Cafe"); }} className="hover:text-[#D70F64] dark:hover:text-[#FF4D94] cursor-pointer min-h-[24px] inline-flex items-center">
+            The Zavii&apos;s Cafe
           </a>
           <a href="/shop/d-pizza-food" onClick={(e) => { e.preventDefault(); handleRestaurantClick("D Pizza Food"); }} className="hover:text-[#D70F64] dark:hover:text-[#FF4D94] cursor-pointer min-h-[24px] inline-flex items-center">
             D Pizza Food

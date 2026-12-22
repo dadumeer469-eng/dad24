@@ -40,7 +40,7 @@
 // hero </section>, before the thin pink route line. FilterChipsRow replaces
 // the chips div inside #catalog-section in place.
 
-import { openingTimeDisplay } from "../config/siteConfig";
+import { openingTimeDisplay, restaurantPriorityRank } from "../config/siteConfig";
 import React, { useEffect, useMemo, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
@@ -472,6 +472,19 @@ const CATEGORY_LABELS: Record<string, string> = {
 const CATEGORY_ORDER = [
   "Pizza",
   "Burgers",
+  "Beef Burgers",
+  "Neon Burgers",
+  "Chinese",
+  "Continental",
+  "Steak",
+  "Sandwich",
+  "Broast",
+  "Wraps",
+  "Snacks",
+  "Soup & Starters",
+  "Cocktails",
+  "Drinks",
+  "Dessert",
   "Rice & Biryani",
   "Rolls & Wraps",
   "BBQ & Grill",
@@ -942,7 +955,14 @@ export function TrendingNow({
         </p>
       </div>
       <NoClipScroller ariaLabel="Trending restaurants">
-        {DIRECTORY_RESTAURANTS.map((restaurant) => {
+        {[...DIRECTORY_RESTAURANTS]
+          .sort((a, b) => {
+            const aClosed = isRestaurantClosed?.(a.name) ? 1 : 0;
+            const bClosed = isRestaurantClosed?.(b.name) ? 1 : 0;
+            if (aClosed !== bClosed) return aClosed - bClosed;
+            return restaurantPriorityRank(a.name) - restaurantPriorityRank(b.name);
+          })
+          .map((restaurant) => {
           const closed = isRestaurantClosed?.(restaurant.name) ?? false;
           const count = dishCountFor(dishCounts, restaurant.name);
           const imageUrl =

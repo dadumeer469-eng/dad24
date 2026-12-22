@@ -1,5 +1,5 @@
 import { Dish, SystemSettings, Banner, Order } from "../types";
-import { DELIVERY_FEE_RS, DELIVERY_TIME_TEXT, isOrderingOpenPKT, nowMinutesPKT, ORDERING_HOURS_TEXT, deliveryFeeForSubtotal, SMALL_ORDER_THRESHOLD_RS } from "../config/siteConfig";
+import { DELIVERY_FEE_RS, DELIVERY_TIME_TEXT, isOrderingOpenPKT, nowMinutesPKT, ORDERING_HOURS_TEXT, deliveryFeeForSubtotal, SMALL_ORDER_THRESHOLD_RS, restaurantHoursPKT } from "../config/siteConfig";
 
 export interface ShopProfile {
   name: string;
@@ -179,9 +179,21 @@ const CATEGORY_ALIASES: Record<string, string> = {
   "beverages": "Drinks",
   "fries": "Fries",
   "fries & sides": "Fries",
-  "desserts": "Desserts",
-  "dessert": "Desserts",
-  "sweets": "Desserts",
+  "desserts": "Dessert",
+  "dessert": "Dessert",
+  "sweets": "Dessert",
+  "beef burgers": "Beef Burgers",
+  "beef burger": "Beef Burgers",
+  "neon burgers": "Neon Burgers",
+  "neon burger": "Neon Burgers",
+  "chinese": "Chinese",
+  "continental": "Continental",
+  "steak": "Steak",
+  "wraps": "Wraps",
+  "snacks": "Snacks",
+  "soup & starters": "Soup & Starters",
+  "cocktails": "Cocktails",
+  "cocktails / limca": "Cocktails",
   "steaks": "Steaks & Grill",
   "steaks & grill": "Steaks & Grill",
   "salads": "Salads",
@@ -200,6 +212,16 @@ export function recategorizeDish(dish: Dish): string {
   const baseCatRaw = normalizeCategoryName(dish.category);
   const baseCat = baseCatRaw.toLowerCase() === "all" ? "Specials" : baseCatRaw;
 
+  // Zavii's Cafe (22 Dec 2026) ki menu categories jaisi hain waisi rahen —
+  // warna naam dekh kar Beef/Neon burger aam Burgers me, Chinese fried
+  // rice Rice & Biryani me, wrap Rolls me aur steak Steaks & Grill me
+  // ghul jata aur restaurant page ki category patti kharab ho jati.
+  const PRESERVED_CATEGORIES = new Set([
+    "Beef Burgers", "Neon Burgers", "Chinese", "Continental", "Steak",
+    "Wraps", "Snacks", "Dessert", "Soup & Starters", "Cocktails",
+  ]);
+  if (PRESERVED_CATEGORIES.has(baseCat)) return baseCat;
+
   // Check Steaks BEFORE Sandwich & Tea so "Grilled Tenderloin Steak Sandwich" and "Prime Ribeye Steak" move to Steaks & Grill
   if (/\b(steak|t-bone|ribeye|sirloin|tenderloin)\b/i.test(nameOnly)) {
     return "Steaks & Grill";
@@ -217,7 +239,7 @@ export function recategorizeDish(dish: Dish): string {
     return "Salads";
   }
   if (/\b(cheesecake|cake|brownie|gulab\s+jamun|kheer|ice\s+cream|custard|halwa|pastry)\b/i.test(nameOnly) && !/\b(shake|milkshake)\b/i.test(nameOnly)) {
-    return "Desserts";
+    return "Dessert";
   }
   if (/\b(chai|doodh\s+patti|green\s+tea|kehwa|kahwa|karak\s+tea|black\s+tea|masala\s+tea|iced\s+tea|tea)\b/i.test(nameOnly)) {
     return "Tea & Chai";
@@ -581,11 +603,9 @@ export function normalizeFoodCategories<
   const firstImageByCat = new Map<string, string>();
 
   for (const dish of normalizedDishes) {
-    if (
-      dish.id?.startsWith("drink_") ||
-      dish.category === "Drinks" ||
-      dish.category === "Beverages"
-    ) {
+    // Sirf checkout wali drink_ items chhupo; restaurant ki apni Drinks
+    // (Zavii 500ml/1.5Ltr, Puff drinks) category patti me aayen.
+    if (dish.id?.startsWith("drink_")) {
       continue;
     }
     const cat = normalizeCategoryName(dish.category);
@@ -798,15 +818,15 @@ export function getShopOpenStatus(
   const specific = systemSettings?.restaurantStatuses?.[shopName];
   const globalStatus = systemSettings?.restaurantStatus;
 
-  // Zero-investment timing: site orders 4 PM - 12 AM Pakistan time,
-  // regardless of older per-shop hours stored in admin/Firestore.
-  // Owner exception (21 Dec 2026): Puff & Stuff Cafe raat 1 baje tak.
-  const isPuff = shopName.trim().toLowerCase() === "puff & stuff cafe";
-  const openStr = isPuff ? "15:00" : "16:00";
-  const closeStr = isPuff ? "01:00" : "00:00";
+  // Asal timing siteConfig se force hoti hai (Pakistan time), admin/
+  // Firestore ki purani setting asar nahi karti: D Pizza 4 PM–12 AM,
+  // Puff 3 PM–1 AM, The Zavii's Cafe 6 PM–3 AM.
+  const forced = restaurantHoursPKT(shopName);
+  const openStr = forced?.open || "16:00";
+  const closeStr = forced?.close || "00:00";
   const openFormatted = formatTime12h(openStr) || "12:00 PM";
   const closeFormatted = formatTime12h(closeStr) || "11:00 PM";
-  const hoursText = isPuff ? "3:00 PM – 1:00 AM" : ORDERING_HOURS_TEXT;
+  const hoursText = forced?.text || ORDERING_HOURS_TEXT;
 
   const isClosed = Boolean(isClosedOverride);
 
@@ -831,8 +851,12 @@ export function getShopOpenStatus(
   const closeMin = toMinutes(closeStr);
   if (openMin !== null && closeMin !== null) {
     const nowMin = nowMinutesPKT();
-    const withinHours = isPuff
-      ? nowMin >= 15 * 60 || nowMin < 60 // 3 PM – 1 AM
+    // Aadhi raat paar wali timing (Puff 1 AM, Zavii 3 AM) bhi sahi:
+    // close open se chhota ho to raat wala hissa bhi khula hai.
+    const withinHours = forced
+      ? closeMin < openMin
+        ? nowMin >= openMin || (closeMin > 0 && nowMin < closeMin)
+        : nowMin >= openMin && nowMin < closeMin
       : isOrderingOpenPKT();
     if (!withinHours) {
       return {
@@ -860,6 +884,11 @@ const SHOP_DESCRIPTIONS: Record<string, { oneLineDescription: string; servesCuis
   "puff & stuff cafe": {
     oneLineDescription: "Pizza, BBQ, karahi, handi and biryani in Dadu. Open 3 PM to 1 AM.",
     servesCuisine: ["Pizza", "BBQ", "Karahi & Handi", "Rice & Biryani"],
+  },
+  "the zavii's cafe": {
+    oneLineDescription:
+      "Pizza, neon burgers, Chinese, steak and cocktails — Gharebbad Muhala, Dawach St, Near Aiman's Spa & Salon, Dadu. Open 6 PM to 3 AM.",
+    servesCuisine: ["Pizza", "Burgers", "Chinese", "Cocktails"],
   },
 };
 

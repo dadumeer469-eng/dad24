@@ -1,4 +1,6 @@
 import React from "react";
+import { getShopOpenStatus } from "../utils/catalogNormalizer";
+import { restaurantPriorityRank, restaurantHoursText } from "../config/siteConfig";
 
 // Directory landing pages (/restaurants and /hotels) for Dadu Food.
 // REAL DATA ONLY — every restaurant, cuisine, description and dish keyword
@@ -16,6 +18,15 @@ export interface DirectoryRestaurant {
 }
 
 export const DIRECTORY_RESTAURANTS: DirectoryRestaurant[] = [
+  {
+    name: "The Zavii's Cafe",
+    slug: "zavii-cafe",
+    cuisines: ["Pizza", "Neon Burgers", "Chinese", "Steak", "Cocktails"],
+    description:
+      "Pizza, neon burgers, Chinese, steak, broast and cocktails — Gharebbad Muhala, Dawach St, Near Aiman's Spa & Salon, Dadu. Open 6 PM to 3 AM.",
+    dishKeywords: ["Pizza", "Neon Burger", "Chinese", "Steak", "Cocktails", "Broast"],
+    imageUrl: "/images/zavii-cafe-hero.webp",
+  },
   {
     name: "D Pizza Food",
     slug: "d-pizza-food",
@@ -85,12 +96,13 @@ const DirectoryView: React.FC<DirectoryViewProps> = ({
         ) : (
           <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
             The best restaurants in Dadu, in one place. Order food online from
-            D Pizza Food and Puff &amp; Stuff Cafe — pizza, lava pizza, broast,
-            BBQ, chicken karahi, biryani, zinger burgers and rolls delivered
+            The Zavii&apos;s Cafe, D Pizza Food and Puff &amp; Stuff Cafe — pizza, lava pizza, broast,
+            BBQ, chicken karahi, biryani, zinger burgers, Chinese, steak and cocktails delivered
             across Dadu city in 25–35 minutes. Delivery charge on every order: Rs 120 below Rs 300, Rs 70 at Rs 300 or more — no free delivery. Dadu mein khana order karein — pay by Cash on
             Delivery or Easypaisa, and track your order live until it arrives.
-            Food delivery Dadu families trust, served from 4:00 PM to 12:00 AM
-            every day in Dadu city.
+            Food delivery Dadu families trust, every day in Dadu city —
+            The Zavii&apos;s Cafe 6:00 PM to 3:00 AM, D Pizza Food 4:00 PM to
+            12:00 AM, Puff &amp; Stuff Cafe 3:00 PM to 1:00 AM (Pakistan time).
           </p>
         )}
         {isHotels && (
@@ -115,7 +127,14 @@ const DirectoryView: React.FC<DirectoryViewProps> = ({
       {/* Restaurant / hotel cards */}
       <section aria-label={`${heading} list`}>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-          {restaurants.map((restaurant) => {
+          {[...restaurants]
+            .sort((a, b) => {
+              const aClosed = getShopOpenStatus(a.name).isOpen ? 0 : 1;
+              const bClosed = getShopOpenStatus(b.name).isOpen ? 0 : 1;
+              if (aClosed !== bClosed) return aClosed - bClosed;
+              return restaurantPriorityRank(a.name) - restaurantPriorityRank(b.name);
+            })
+            .map((restaurant) => {
             const dishCount = dishCounts?.[restaurant.name];
             return (
               <article
@@ -158,7 +177,7 @@ const DirectoryView: React.FC<DirectoryViewProps> = ({
                   </div>
                   <p className="text-xs text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                     Delivery in 25–35 min · Delivery Rs 120 (below Rs 300) / Rs 70 (Rs 300+) · Cash on
-                    Delivery &amp; Easypaisa · 4:00 PM – 12:00 AM
+                    Delivery &amp; Easypaisa · {restaurantHoursText(restaurant.name)}
                     {typeof dishCount === "number" && dishCount > 0
                       ? ` · ${dishCount} dishes on the menu`
                       : ""}
