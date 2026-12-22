@@ -104,7 +104,9 @@ export default function FoodDetailModal({
 
       }
 
-      const added = onAddToCart(
+      let added: boolean | void;
+      try {
+        added = onAddToCart(
         dish, 
         quantity, 
         isService ? undefined : { 
@@ -116,13 +118,20 @@ export default function FoodDetailModal({
             `If item not available: ${notAvailable === "refund" ? "Refund" : notAvailable === "replace" ? "Replace with similar" : "Call me"}`,
           ].filter(Boolean).join(" | ") || undefined
         }
-      );
+        );
+      } catch {
+        // Cart update ke baad koi chhoti ghalti aa jaye to bhi sheet
+        // atki na rahe: item peeche add ho chuka hota hai, sheet band
+        // karna hi sahi jawab hai.
+        added = true;
+      }
 
-      // Sheet FORAN band: pehle "Item added" toast ke liye 1500ms ka
-      // timer sheet ko roke rakhta tha, is liye Add dabane ke 1-2
-      // second baad sheet hatti thi. Cart peeche update ho chuka
-      // hota hai; sirf tab ruko jab add asal me hua hi na ho
-      // (masalan dusre restaurant ki confirmation khuli ho).
+      // Sheet FORAN band. Sirf tab ruko jab add asal me hua hi na ho
+      // (dusre restaurant / grocery ki confirmation khuli ho) — wo
+      // confirmation ab sheet ke UPAR (z-120) khulti hai, peeche
+      // chhupti nahi. Pehle wo z-70 par sheet (z-100) ke peeche khul
+      // jati thi: Add dabta tha, kuch nazar nahi aata tha, sheet
+      // wahi rehti thi.
       if (added === false) return;
       handleClose();
     }

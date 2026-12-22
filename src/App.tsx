@@ -3714,6 +3714,9 @@ export default function App() {
         onConfirm: () => {
           setGroceryCartItems([]);
           handleAddToCart(dish, quantityToAdd, options, true);
+          // Item add ho gaya, peeche khuli detail sheet bhi band karo
+          // warna sheet wahi rehti thi aur lagta tha add nahi hua.
+          setActiveDetailDish(null);
         },
       });
       return false;
@@ -3770,6 +3773,9 @@ export default function App() {
         onConfirm: () => {
           setCartItems([]);
           handleAddToCart(dish, quantityToAdd, options, true);
+          // Item add ho gaya, peeche khuli detail sheet bhi band karo
+          // warna sheet wahi rehti thi aur lagta tha add nahi hua.
+          setActiveDetailDish(null);
         },
       });
       return false;
@@ -6620,7 +6626,7 @@ export default function App() {
           animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
           exit={{ opacity: 0, x: 24, scale: 0.97 }}
           transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-          className="fixed left-4 right-4 bottom-24 sm:left-auto sm:right-6 sm:bottom-6 sm:w-[380px] sm:max-w-[calc(100vw-3rem)] z-50 p-4 bg-zinc-900 border-2 border-[#D70F64]/40 text-zinc-100 rounded-2xl shadow-2xl flex items-start gap-3 cursor-pointer"
+          className="fixed left-4 right-4 bottom-24 sm:left-auto sm:right-6 sm:bottom-6 sm:w-[380px] sm:max-w-[calc(100vw-3rem)] z-[120] p-4 bg-zinc-900 border-2 border-[#D70F64]/40 text-zinc-100 rounded-2xl shadow-2xl flex items-start gap-3 cursor-pointer"
         >
           <div className="bg-[#D70F64] text-white p-2.5 rounded-xl shrink-0">
             <MessageSquare className="w-5 h-5" />
@@ -9021,7 +9027,7 @@ export default function App() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] p-4"
+            className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] p-4"
             onClick={() => setMixedCartConfirm(null)}
           >
             <motion.div
