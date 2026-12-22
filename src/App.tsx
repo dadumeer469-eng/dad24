@@ -66,6 +66,12 @@ import {
   DEFAULT_FOOD_RESTAURANT,
 } from "./utils/whatsappOrder";
 import { getCurrentOrderCoords, isInAppBrowser } from "./utils/orderLocation";
+import {
+  isGenericCheckoutDrink,
+  isSameRestaurant,
+  sameRestaurantDrinkDishes,
+  sameRestaurantPopularDishes,
+} from "./utils/cartUpsell";
 import { isOrderingOpenPKT, nowMinutesPKT, DELIVERY_FEE_RS, GROCERY_LOCKED, ORDER_TRACKING_ENABLED, deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, DELIVERY_FEE_RULE_SHORT, openingTimeDisplay, restaurantHoursPKT, restaurantPriorityRank } from "./config/siteConfig";
 import {
   clearSettingsCache,
@@ -3830,21 +3836,29 @@ export default function App() {
     return true;
   }, []);
 
+  // Cart ke andar wale upsell (Popular / Complete Your Meal) ka Add:
+  // sirf cart wale restaurant ka item jayega. Dusre restaurant ka item
+  // yahan se kabhi cart me nahi ghusega aur na hi purana cart clear
+  // karne wala confirm khulega — ek order, ek restaurant.
+  const handleAddCartUpsellDish = (dish: Dish) => {
+    const cartRestaurantName = cartItemsRef.current[0]?.restaurantName;
+    if (!cartRestaurantName) return false;
+    if (isGenericCheckoutDrink(dish)) {
+      // Generic drink (Cola Next waghera) kisi restaurant ki nahi;
+      // cart wale restaurant ke order ke saath hi jayegi, usi ke naam
+      // par cart me paregi taake rider ko dusri jagah na jana pare.
+      return handleAddToCart({ ...dish, restaurantName: cartRestaurantName });
+    }
+    if (!isSameRestaurant(dish.restaurantName, cartRestaurantName)) {
+      return false;
+    }
+    return handleAddToCart(dish);
+  };
+
   const handleAddExclusiveDrink = (drink: any) => {
-    const firstRestName =
-      cartItems[0]?.restaurantName || "Dadu Fast Food & Kitchen";
-    const dishObj = {
-      id: drink.id,
-      name: drink.name,
-      price: drink.price,
-      description: drink.description,
-      imageUrl: drink.imageUrl,
-      category: "Drinks" as const,
-      isAvailable: true,
-      type: "food" as const,
-      restaurantName: firstRestName,
-    };
-    handleAddToCart(dishObj);
+    // Restaurant ki apni drink ho ya generic checkout drink, dono
+    // upar wale same-restaurant guard se hi cart me jati hain.
+    handleAddCartUpsellDish(drink as Dish);
   };
 
   const handleAddToGroceryCart = (product: GroceryProduct, quantity = 1, skipMixedCartCheck: boolean = false) => {
@@ -5362,9 +5376,10 @@ export default function App() {
     });
   }, [catalogDishes, isDealActive, dealConfig, checkIsRestaurantClosed]);
 
-  // Popular dishes for the cart "Popular with your order" upsell: real
-  // bestsellers first, then any available food dish (max 6, never services).
-  const popularDishesForCart = React.useMemo(() => {
+  // Home ke offers carousel ke popular dishes: real bestsellers first,
+  // then any available food dish (max 6, never services). Ye home
+  // browsing hai, is liye saare restaurants ke item aa sakte hain.
+  const popularDishesForHome = React.useMemo(() => {
     const available = finalDishes.filter(
       (d) => d.type === "food" && d.isAvailable !== false,
     );
@@ -5373,6 +5388,21 @@ export default function App() {
     const seen = new Set<string>();
     return picks.filter((d) => (seen.has(d.id) ? false : (seen.add(d.id), true))).slice(0, 6);
   }, [finalDishes]);
+
+  // Cart ke "Popular with your order" / "Complete Your Meal" upsell:
+  // SIRF cart wale restaurant ke item. Ek order ek restaurant se hota
+  // hai, rider dusre restaurant se item nahi uthayega. Us restaurant
+  // ke item na milen to list khaali (section chhup jayega), dusre
+  // restaurant se kabhi nahi bhari jayegi.
+  const cartRestaurantName = cartItems[0]?.restaurantName;
+  const popularDishesForCart = React.useMemo(
+    () => sameRestaurantPopularDishes(finalDishes, cartRestaurantName),
+    [finalDishes, cartRestaurantName],
+  );
+  const drinkDishesForCart = React.useMemo(
+    () => sameRestaurantDrinkDishes(finalDishes, cartRestaurantName),
+    [finalDishes, cartRestaurantName],
+  );
 
   // --- Featured-deal popup dish (Carroto redesign) ---
   // REAL Dadu Food dish only, never invented: first available
@@ -5940,7 +5970,8 @@ export default function App() {
             onPlaceOrder={handlePlaceOrderSubmit}
             onAddDrink={handleAddExclusiveDrink}
             popularDishes={popularDishesForCart}
-            onAddPopularDish={handleAddToCart}
+            drinkDishes={drinkDishesForCart}
+            onAddPopularDish={handleAddCartUpsellDish}
             userCoords={globalCoords}
             systemSettings={deliverySettings}
             allVouchers={vouchers}
@@ -7607,7 +7638,7 @@ export default function App() {
                     Auto-play
                   </span>
                 </div>
-                <OffersCarousel dishes={popularDishesForCart} onAdd={handleAddToCart} cartByDishId={cartItemByDishId} onUpdateQuantity={handleUpdateCartQuantity} onSelectDetail={setActiveDetailDish} />
+                <OffersCarousel dishes={popularDishesForHome} onAdd={handleAddToCart} cartByDishId={cartItemByDishId} onUpdateQuantity={handleUpdateCartQuantity} onSelectDetail={setActiveDetailDish} />
               </ScrollReveal>
 
               {/* Meal Deals — bundle deals from src/data/deals.ts (10–20% off).

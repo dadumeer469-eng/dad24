@@ -8,6 +8,7 @@ import { MapContainer, TileLayer, Marker, useMap } from "react-leaflet";
 import { UserProfile, OrderItem, Dish, getUserCoins, Voucher, calculateVoucherDiscount, isVoucherExpired, canUserUseVoucher } from "../types";
 import { X, ShoppingBag, MapPin, Phone, User, AlertTriangle, ShieldCheck, Heart, Edit2, Compass, Coins, Ticket, CheckCircle, Tag, ChevronDown, Gift, Check, Loader2, Info } from "lucide-react";
 import { CHECKOUT_DRINKS } from "../data";
+import { filterSameRestaurantDishes } from "../utils/cartUpsell";
 import { LazyImage } from "./LazyImage";
 import UserVouchersModal from "./UserVouchersModal";
 import { doc, setDoc } from "firebase/firestore";
@@ -186,6 +187,7 @@ interface CartDrawerProps {
   }) => Promise<void>;
   onAddDrink: (drink: any) => void;
   popularDishes?: Dish[];
+  drinkDishes?: Dish[];
   onAddPopularDish?: (dish: Dish) => void;
   userCoords?: { latitude: number; longitude: number } | null;
   systemSettings?: any;
@@ -208,6 +210,7 @@ export default function CartDrawer({
   onPlaceOrder,
   onAddDrink,
   popularDishes = [],
+  drinkDishes = [],
   onAddPopularDish,
   userCoords,
   systemSettings,
@@ -244,6 +247,32 @@ export default function CartDrawer({
   // 3-step wizard: 1 Basket, 2 Delivery, 3 Payment (Foodpanda-style — one
   // step at a time, so the user never scrolls through every checkout section).
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
+  // One-restaurant rule: cart ke upsell sections me sirf cart wale
+  // restaurant ke item. Parent jo bhi bhej de, yahan dobara filter
+  // hota hai taake dusre restaurant ka item screen par aa hi na sake.
+  const cartRestaurantName = cartItems[0]?.restaurantName;
+  const sameRestaurantPopularDishes = filterSameRestaurantDishes(
+    popularDishes,
+    cartRestaurantName,
+  );
+  const sameRestaurantDrinkDishes = filterSameRestaurantDishes(
+    drinkDishes,
+    cartRestaurantName,
+  );
+  // Drink pehle restaurant ki apni; agar us ki apni drink hai hi nahi
+  // tabhi generic checkout drink, woh bhi cart wale restaurant ke naam
+  // par jor kar — order usi restaurant ke saath jayega, rider ko dusri
+  // jagah nahi jana parega. Cart ka restaurant maloom na ho to kuch nahi.
+  const completeMealDrinks: Dish[] = !cartRestaurantName
+    ? []
+    : sameRestaurantDrinkDishes.length > 0
+      ? sameRestaurantDrinkDishes
+      : CHECKOUT_DRINKS.map((drink) => ({
+          ...drink,
+          restaurantName: cartRestaurantName,
+        }));
+  const hasOwnRestaurantDrinks = sameRestaurantDrinkDishes.length > 0;
+
   const [isEditingAddress, setIsEditingAddress] = useState(!currentUser?.address);
   const [addressInput, setAddressInput] = useState(() => currentUser?.address || loadGuestCheckout().address);
   const [isSavingAddress, setIsSavingAddress] = useState(false);
@@ -1124,8 +1153,10 @@ export default function CartDrawer({
             </div>
           ) : null}
 
-          {/* Popular with your order — real bestsellers from the live menu */}
-          {cartItems.length > 0 && wizardStep === 1 && popularDishes.length > 0 && onAddPopularDish && (
+          {/* Popular with your order — sirf cart wale restaurant ke item.
+              Us ke item na hon to section chhupa rahega, dusre
+              restaurant se kabhi nahi bharega. */}
+          {cartItems.length > 0 && wizardStep === 1 && sameRestaurantPopularDishes.length > 0 && onAddPopularDish && (
             <div className="bg-gradient-to-br from-[#E21B70]/5 to-white dark:to-zinc-900 border border-[#E21B70]/15 p-4 rounded-3xl mt-4 space-y-3 shadow-xs">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-black uppercase tracking-wider text-[#E21B70] flex items-center gap-1.5">
@@ -1136,11 +1167,11 @@ export default function CartDrawer({
                 </span>
               </div>
               <p className="text-[10px] text-zinc-500 dark:text-zinc-400 font-semibold leading-tight">
-                Dadu's most-loved dishes — tap + to add one to your order.
+                {cartRestaurantName} ke popular items — tap + to add one to your order.
               </p>
 
               <div className="flex gap-3 overflow-x-auto pb-1 pr-3 scrollbar-none snap-x snap-mandatory">
-                {popularDishes.filter((d) => d.isAvailable !== false).map((dish, idx) => {
+                {sameRestaurantPopularDishes.map((dish, idx) => {
                   const alreadyInCart = cartItems.find(item => item.dishId === dish.id);
                   const price = dish.discountPrice && dish.discountPrice > 0 ? dish.discountPrice : dish.price;
                   return (
@@ -1162,7 +1193,7 @@ export default function CartDrawer({
 
                       <div className="space-y-1 min-w-0 flex-1">
                         <h5 className="font-extrabold text-[11px] text-zinc-900 dark:text-zinc-100 truncate leading-tight">{dish.name}</h5>
-                        <p className="text-[9px] text-zinc-500 dark:text-zinc-400 font-semibold truncate leading-none">{dish.restaurantName || "Dadu Fast Food & Kitchen"}</p>
+                        <p className="text-[9px] text-zinc-500 dark:text-zinc-400 font-semibold truncate leading-none">{dish.restaurantName}</p>
                       </div>
 
                       {alreadyInCart ? (
@@ -1201,24 +1232,27 @@ export default function CartDrawer({
             </div>
           )}
 
-          {/* Checkout-Exclusive Drinks Recommendation Section */}
-          {cartItems.length > 0 && wizardStep === 1 && (
+          {/* Complete Your Meal — cart wale restaurant ki apni drinks;
+              apni na hon tabhi generic drink usi restaurant ke order
+              ke saath. Dusre restaurant ki drink kabhi nahi. */}
+          {cartItems.length > 0 && wizardStep === 1 && completeMealDrinks.length > 0 && (
             <div className="bg-gradient-to-br from-[#E21B70]/5 to-white dark:to-zinc-900 border border-[#E21B70]/15 p-4 rounded-3xl mt-4 space-y-3 shadow-xs">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-black uppercase tracking-wider text-[#E21B70] flex items-center gap-1.5">
                   <span className="text-base">🥤</span> Complete Your Meal
                 </span>
                 <span className="bg-[#E21B70]/10 text-[#E21B70] text-[8px] font-black uppercase px-2 py-0.5 rounded-full">
-                  Checkout Exclusive
+                  {hasOwnRestaurantDrinks ? "Same Restaurant" : "Checkout Exclusive"}
                 </span>
               </div>
               <p className="text-[10px] text-zinc-500 dark:text-zinc-400 font-semibold leading-tight">
-                Add an ice-cold beverage to go with your hot food! (Served chilled)
+                {cartRestaurantName} se hi add karein — ek order, ek restaurant. (Served chilled)
               </p>
 
               <div className="flex gap-3 overflow-x-auto pb-1 pr-3 scrollbar-none snap-x snap-mandatory">
-                {CHECKOUT_DRINKS.map((drink) => {
+                {completeMealDrinks.map((drink) => {
                   const alreadyInCart = cartItems.find(item => item.dishId === drink.id);
+                  const drinkPrice = drink.discountPrice && drink.discountPrice > 0 ? drink.discountPrice : drink.price;
                   return (
                     <div 
                       key={drink.id} 
@@ -1232,13 +1266,13 @@ export default function CartDrawer({
                           referrerPolicy="no-referrer"
                         />
                         <div className="absolute top-1 left-1 bg-black/60 backdrop-blur-xs text-[8px] font-black text-white px-1.5 py-0.5 rounded">
-                          Rs. {drink.price}
+                          Rs. {drinkPrice}
                         </div>
                       </div>
                       
                       <div className="space-y-1 min-w-0 flex-1">
                         <h5 className="font-extrabold text-[11px] text-zinc-900 dark:text-zinc-100 truncate leading-tight">{drink.name}</h5>
-                        <p className="text-[9px] text-zinc-500 dark:text-zinc-500 font-semibold truncate leading-none">{drink.description}</p>
+                        <p className="text-[9px] text-zinc-500 dark:text-zinc-500 font-semibold truncate leading-none">{drink.restaurantName}</p>
                       </div>
 
                       {alreadyInCart ? (
