@@ -631,6 +631,9 @@ export default function AdminPanel({
   const [selectedScheduleRestaurant, setSelectedScheduleRestaurant] = useState(
     uniqueRestaurants[0] || "Dadu Fast Food & Kitchen",
   );
+  // Home-hide switch (22 Dec 2026): jis restaurant ka switch band,
+  // wo home par kahin nahi dikhta, store ke andar waisa hi chalta hai.
+  const [homeHideBusy, setHomeHideBusy] = useState<string | null>(null);
 
   // Delivery config state
   const [deliveryChargeInput, setDeliveryChargeInput] = useState(
@@ -2649,6 +2652,44 @@ export default function AdminPanel({
     } catch (err) {
       console.error(err);
       alert("Permission denied or Firestore configuration missing while saving settings.");
+    }
+  };
+
+  // Home par dikhao/chhupao switch — dabate hi save hota hai, Save
+  // button ka intezaar nahi. Sirf hideFromHome field badalta hai,
+  // baaki restaurant settings waisi ki waisi. Refresh signal bhi
+  // jata hai taake khule hue phone par foran lag jaye.
+  const handleToggleHomeHide = async (restaurantName: string, showOnHome: boolean) => {
+    if (homeHideBusy) return;
+    setHomeHideBusy(restaurantName);
+    try {
+      const snap = await getDoc(doc(db, "settings", "delivery_config"));
+      const existingStatuses = (snap.exists() ? (snap.data().restaurantStatuses as Record<string, any>) : {}) || {};
+      const currentRestaurantConfig: any = existingStatuses[restaurantName] || {};
+      await saveDeliveryConfigFields({
+        restaurantStatuses: {
+          ...existingStatuses,
+          [restaurantName]: {
+            ...currentRestaurantConfig,
+            hideFromHome: !showOnHome,
+          },
+        },
+      });
+      await setDoc(
+        doc(db, "settings", "refresh_signal"),
+        { updatedAt: Date.now(), triggeredBy: "admin-home-hide" },
+        { merge: true },
+      ).catch(() => {});
+      alert(
+        showOnHome
+          ? `${restaurantName} ab home par dikhega.`
+          : `${restaurantName} home se chhup gaya. Store ke andar menu/order waisa hi chalega, restaurant band nahi hua.`,
+      );
+    } catch (err) {
+      console.error(err);
+      alert("Switch save nahi hua. Dobara try karein.");
+    } finally {
+      setHomeHideBusy(null);
     }
   };
 
@@ -5858,6 +5899,39 @@ export default function AdminPanel({
                         </label>
                       </div>
 
+                      <div className="flex items-center justify-between bg-white/5 p-3 rounded-xl border border-white/10">
+                        <div>
+                          <h5 className="font-bold text-xs text-white">
+                            Home Par Dikhao
+                          </h5>
+                          <p className="text-[11px] text-white/60 mt-0.5">
+                            Band karne par ye restaurant home par kahin nahi
+                            dikhega — card, items, deals, search sab se
+                            gayab. Store ke andar menu/order waisa hi
+                            chalega. Dabate hi save ho jata hai.
+                          </p>
+                        </div>
+                        <label className="relative inline-flex items-center cursor-pointer group shrink-0">
+                          <input
+                            type="checkbox"
+                            className="sr-only peer"
+                            checked={
+                              deliverySettings?.restaurantStatuses?.[
+                                selectedScheduleRestaurant
+                              ]?.hideFromHome !== true
+                            }
+                            disabled={homeHideBusy === selectedScheduleRestaurant}
+                            onChange={(e) =>
+                              handleToggleHomeHide(
+                                selectedScheduleRestaurant,
+                                e.target.checked,
+                              )
+                            }
+                          />
+                          <div className="w-10 h-5 bg-white/15 rounded-full peer transition-colors duration-300 peer-focus:ring-2 peer-focus:ring-purple-500/40 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white/15 after:border-white/15 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+                        </label>
+                      </div>
+
                       <div className="grid grid-cols-2 gap-3">
                         <div>
                           <label className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">
@@ -6160,8 +6234,9 @@ export default function AdminPanel({
                     {uniqueRestaurants.map((restName) => (
                       <div
                         key={restName}
-                        className="bg-white/5 border border-white/10 rounded-xl p-3 flex items-center justify-between group hover:border-purple-500/30 transition-colors animate-fade-in"
+                        className="bg-white/5 border border-white/10 rounded-xl p-3 flex flex-col gap-2.5 group hover:border-purple-500/30 transition-colors animate-fade-in"
                       >
+                        <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-white line-clamp-1 pr-2">
                           {restName}
                         </span>
@@ -6185,6 +6260,33 @@ export default function AdminPanel({
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
+                        </div>
+                        </div>
+                        <div className="flex items-center justify-between border-t border-white/10 pt-2.5">
+                          <span className="text-[11px] font-bold text-white/80">
+                            Home par dikhao
+                            {deliverySettings?.restaurantStatuses?.[restName]
+                              ?.hideFromHome === true && (
+                              <span className="block text-[10px] font-semibold text-amber-400">
+                                Home se chhupa hai — store andar chal raha hai
+                              </span>
+                            )}
+                          </span>
+                          <label className="relative inline-flex items-center cursor-pointer group shrink-0">
+                            <input
+                              type="checkbox"
+                              className="sr-only peer"
+                              checked={
+                                deliverySettings?.restaurantStatuses?.[restName]
+                                  ?.hideFromHome !== true
+                              }
+                              disabled={homeHideBusy === restName}
+                              onChange={(e) =>
+                                handleToggleHomeHide(restName, e.target.checked)
+                              }
+                            />
+                            <div className="w-10 h-5 bg-white/15 rounded-full peer transition-colors duration-300 peer-focus:ring-2 peer-focus:ring-purple-500/40 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white/15 after:border-white/15 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+                          </label>
                         </div>
                       </div>
                     ))}

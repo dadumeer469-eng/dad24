@@ -282,6 +282,11 @@ export interface AppNotification {
 export interface RestaurantStatusConfig {
   isClosed?: boolean;
   isTemporarilyUnavailable?: boolean;
+  /** Admin switch (22 Dec 2026): true ho to restaurant home par kahin
+   *  nahi dikhta — card, Saare Items, deals, search sab se gayab.
+   *  Store ke andar (direct link) menu/order waisa hi chalta hai.
+   *  Restaurant band nahi hota, sirf home se chhup jata hai. */
+  hideFromHome?: boolean;
   openingTime?: string;
   closingTime?: string;
   imageUrl?: string;

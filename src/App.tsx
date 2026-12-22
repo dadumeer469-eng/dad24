@@ -5448,18 +5448,45 @@ export default function App() {
     });
   }, [catalogDishes, isDealActive, dealConfig, checkIsRestaurantClosed]);
 
+  // Admin home-hide switch (22 Dec 2026): jis restaurant ka
+  // hideFromHome on hai wo home par kahin nahi dikhta — card, Saare
+  // Items, deals, search, rails sab se gayab. Store ke andar (direct
+  // /shop link) menu/order waisa hi chalta hai, restaurant band nahi
+  // hota. Home ki har dish list homeDishes se banti hai; cart upsell
+  // aur restaurant page finalDishes hi istemal karte hain.
+  const homeHiddenRestaurants = React.useMemo(() => {
+    const statuses = deliverySettings?.restaurantStatuses || {};
+    return new Set(
+      Object.entries(statuses)
+        .filter(([, st]: [string, any]) => st?.hideFromHome === true)
+        .map(([name]) => name.trim()),
+    );
+  }, [deliverySettings]);
+  const homeDishes = React.useMemo(
+    () =>
+      homeHiddenRestaurants.size === 0
+        ? finalDishes
+        : finalDishes.filter(
+            (d) =>
+              !homeHiddenRestaurants.has(
+                d.restaurantName?.trim() || "Dadu Fast Food & Kitchen",
+              ),
+          ),
+    [finalDishes, homeHiddenRestaurants],
+  );
+
   // Home ke offers carousel ke popular dishes: real bestsellers first,
   // then any available food dish (max 6, never services). Ye home
   // browsing hai, is liye saare restaurants ke item aa sakte hain.
   const popularDishesForHome = React.useMemo(() => {
-    const available = finalDishes.filter(
+    const available = homeDishes.filter(
       (d) => d.type === "food" && d.isAvailable !== false,
     );
     const bestsellers = available.filter((d) => d.isBestseller);
     const picks = [...bestsellers, ...available.filter((d) => !d.isBestseller)];
     const seen = new Set<string>();
     return picks.filter((d) => (seen.has(d.id) ? false : (seen.add(d.id), true))).slice(0, 6);
-  }, [finalDishes]);
+  }, [homeDishes]);
 
   // Cart ke "Popular with your order" / "Complete Your Meal" upsell:
   // SIRF cart wale restaurant ke item. Ek order ek restaurant se hota
@@ -5485,7 +5512,7 @@ export default function App() {
   // featured. Dishes with sizes/flavors are excluded so "Order Now" is
   // always a valid one-tap handleAddToCart(dish, 1) (see APP_WIRING.md).
   const featuredDealPopupDish = React.useMemo(() => {
-    const discounted = finalDishes.filter(
+    const discounted = homeDishes.filter(
       (d) =>
         d.type === "food" &&
         d.isAvailable !== false &&
@@ -5496,7 +5523,7 @@ export default function App() {
     );
     if (discounted.length === 0) return null;
     return discounted.find((d) => d.isBestseller) ?? discounted[0];
-  }, [finalDishes]);
+  }, [homeDishes]);
 
   // Dismiss + mark seen for this visit (sessionStorage, not localStorage
   // — the popup returns on the next visit / new tab session). Mirrors the
@@ -5542,12 +5569,12 @@ export default function App() {
   // fallback catalogue may not contain the deal names, so fewer deals show.)
   const dishByName = React.useMemo(() => {
     const map = new Map<string, Dish>();
-    for (const d of finalDishes) {
+    for (const d of homeDishes) {
       const key = (d.name || "").trim().toLowerCase();
       if (key && !map.has(key)) map.set(key, d);
     }
     return map;
-  }, [finalDishes]);
+  }, [homeDishes]);
 
   const availableDeals = React.useMemo(() => {
     return DEALS.map((deal) => {
@@ -5629,6 +5656,14 @@ export default function App() {
     });
     return list;
   }, [catalogDishes, checkIsRestaurantClosed, globalCoords, deliverySettings]);
+
+  // Home par dikhne wale restaurants — hideFromHome wale gayab.
+  // uniqueRestaurants waisa hi rehta hai taake direct /shop link se
+  // chhupa restaurant bhi khul sake.
+  const homeRestaurants = React.useMemo(
+    () => uniqueRestaurants.filter((r) => !homeHiddenRestaurants.has(r.trim())),
+    [uniqueRestaurants, homeHiddenRestaurants],
+  );
 
   // Real dish counts per restaurant for the /restaurants + /hotels directory
   // pages, grouped from finalDishes by restaurantName. Only shown when > 0.
@@ -5742,6 +5777,17 @@ export default function App() {
       const isExclusiveDrink = dish.id.startsWith("drink_");
       if (isExclusiveDrink) return false;
 
+      // Home-hide switch: chhupe restaurant ke item home feed, deals,
+      // category, search, favourites — kahin nahi. Store ke andar ka
+      // menu is list se nahi banta, wo waisa hi khulta hai.
+      if (
+        homeHiddenRestaurants.has(
+          dish.restaurantName?.trim() || "Dadu Fast Food & Kitchen",
+        )
+      ) {
+        return false;
+      }
+
       // When searching, search across ALL categories so "biryani" works even when Pizza is selected
       const matchesCategory =
         q.length > 0 || activeCategory === "All" || dish.category === activeCategory;
@@ -5787,7 +5833,7 @@ export default function App() {
       seenKeys.add(dedupeKey);
       return true;
     });
-  }, [finalDishes, activeCategory, selectedRestaurant, showFavoritesOnly, favoriteDishIds, debouncedSearchQuery, quickFilter, deliverySettings, orders]);
+  }, [finalDishes, homeHiddenRestaurants, activeCategory, selectedRestaurant, showFavoritesOnly, favoriteDishIds, debouncedSearchQuery, quickFilter, deliverySettings, orders]);
 
   // Food catalogue batching (same useLazyBatchLoad pattern as GroceryModule):
   // the catalogue used to mount all ~144 dishes at once. The closed-first /
@@ -7057,7 +7103,7 @@ export default function App() {
   // "25–35 min" inside the components). The opening-time expression is the
   // same one the catalog grid uses for each dish card.
   const carrotoDishRailProps = {
-    dishes: finalDishes,
+    dishes: homeDishes,
     onAddToCart: handleAddToCart,
     onSelectDetail: setActiveDetailDish,
     onUpdateCartQuantity: handleUpdateCartQuantity,
@@ -7399,11 +7445,10 @@ export default function App() {
                 >
                   <DirectoryView
                     kind={activeRoute === "hotels" ? "hotels" : "restaurants"}
-                    restaurants={
-                      activeRoute === "hotels"
-                        ? DIRECTORY_RESTAURANTS.filter((r) => r.name === "S M Bilal Hotel")
-                        : DIRECTORY_RESTAURANTS
-                    }
+                    restaurants={(activeRoute === "hotels"
+                      ? DIRECTORY_RESTAURANTS.filter((r) => r.name === "S M Bilal Hotel")
+                      : DIRECTORY_RESTAURANTS
+                    ).filter((r) => !homeHiddenRestaurants.has(r.name.trim()))}
                     dishCounts={directoryDishCounts}
                     onViewMenu={(restaurantName) => handleRestaurantClick(restaurantName)}
                     onGoHome={handleGoToFoodHome}
@@ -7515,7 +7560,7 @@ export default function App() {
                     Today's Deals / Meal Deals / catalog below are untouched. */}
                 <CategoryIconRow
                   foodCategories={normalizedFoodCategories}
-                  dishes={finalDishes}
+                  dishes={homeDishes}
                   activeCategory={activeCategory}
                   onSelectCategory={(cat) => {
                     // Category ek tap me lage: purana search / quick filter /
@@ -7543,14 +7588,14 @@ export default function App() {
                   }}
                 />
                 <PromoBannerCarousel
-                  dishes={finalDishes}
+                  dishes={homeDishes}
                   foodDeliveryFee={foodDeliveryFee}
                   deliveryTimeText={deliveryTimeTextSetting || "25–35 min"}
                   onSelectDish={setActiveDetailDish}
                 />
                 <DiscountedDishes {...carrotoDishRailProps} />
                 <TrendingNow
-                  dishes={finalDishes}
+                  dishes={homeDishes}
                   dishCounts={directoryDishCounts}
                   onOpenRestaurant={handleRestaurantClick}
                   isRestaurantClosed={checkIsRestaurantClosed}
@@ -7677,7 +7722,7 @@ export default function App() {
                         `${deliveryTimeTextSetting || "25–35 min"} delivery`,
                         "Cash on Delivery & Easypaisa",
                         `${groceryProducts.length} groceries in Dadu (locked)`,
-                        `${finalDishes.length} dishes • ${uniqueRestaurants.length} ${uniqueRestaurants.length === 1 ? "restaurant" : "restaurants"}`,
+                        `${homeDishes.length} dishes • ${homeRestaurants.length} ${homeRestaurants.length === 1 ? "restaurant" : "restaurants"}`,
                         "Station Road • College Road • Shahani Paro",
                         "Fresh, hot & fast — Dadu Food",
                       ]}
@@ -8069,7 +8114,7 @@ export default function App() {
                                 : activeCategory
                               : selectedRestaurant}{" "}
                         <span className="text-sm font-semibold text-[#5A5A6B] dark:text-[#A3A3B5] tabular-nums">
-                          ({selectedRestaurant === "All Restaurants" && activeCategory === "All" && !searchQuery && quickFilter === "all" && !showFavoritesOnly ? `${uniqueRestaurants.length} ${uniqueRestaurants.length === 1 ? "kitchen" : "kitchens"}` : `${filteredDishes.length} items`})
+                          ({selectedRestaurant === "All Restaurants" && activeCategory === "All" && !searchQuery && quickFilter === "all" && !showFavoritesOnly ? `${homeRestaurants.length} ${homeRestaurants.length === 1 ? "kitchen" : "kitchens"}` : `${filteredDishes.length} items`})
                         </span>
                       </h2>
                       <div className="flex items-center gap-2">
@@ -8121,7 +8166,7 @@ export default function App() {
                         {!catalogSynced && uniqueRestaurants.length === 0 && (
                           <MenuSkeleton count={6} />
                         )}
-                        {uniqueRestaurants.map((vendor) => {
+                        {homeRestaurants.map((vendor) => {
                             const vendorAllDishes = catalogDishes.filter(
                               (d) =>
                                 (d.restaurantName?.trim() || "Dadu Fast Food & Kitchen") ===
@@ -8592,8 +8637,8 @@ export default function App() {
                     </p>
                     <div className="grid grid-cols-4 gap-2 rounded-2xl bg-[#FFF0F5] dark:bg-[#2A101B] border border-[#E21B70]/15 px-2 py-3">
                       <AnimatedCounter to={groceryProducts.length} label="Groceries" />
-                      <AnimatedCounter to={finalDishes.length} label="Dishes" />
-                      <AnimatedCounter to={uniqueRestaurants.length} label="Restaurants" />
+                      <AnimatedCounter to={homeDishes.length} label="Dishes" />
+                      <AnimatedCounter to={homeRestaurants.length} label="Restaurants" />
                       <AnimatedCounter to={35} suffix=" min" label="Max delivery" />
                     </div>
                     <div className="flex flex-wrap gap-1.5">
@@ -8820,9 +8865,15 @@ export default function App() {
               {DADU_FOOD_BUSINESS.address}
             </p>
             <p className="font-semibold text-[#111118] dark:text-[#F5F5F8]">Khulne ka time (Pakistan time)</p>
-            <p>The Zavii&apos;s Cafe: 6:00 PM – 3:00 AM</p>
-            <p>D Pizza Food: 4:00 PM – 12:00 AM</p>
-            <p>Puff &amp; Stuff Cafe: 3:00 PM – 1:00 AM</p>
+            {!homeHiddenRestaurants.has("The Zavii's Cafe") && (
+              <p>The Zavii&apos;s Cafe: 6:00 PM – 3:00 AM</p>
+            )}
+            {!homeHiddenRestaurants.has("D Pizza Food") && (
+              <p>D Pizza Food: 4:00 PM – 12:00 AM</p>
+            )}
+            {!homeHiddenRestaurants.has("Puff & Stuff Cafe") && (
+              <p>Puff &amp; Stuff Cafe: 3:00 PM – 1:00 AM</p>
+            )}
             <p>
               Support:{" "}
               <a href="mailto:support@dadufood.pk" className="text-[#D70F64] dark:text-[#FF4D94] hover:underline font-bold min-h-[24px] inline-flex items-center">
@@ -8843,15 +8894,21 @@ export default function App() {
           <a href="/pharmacy" onClick={(e) => { e.preventDefault(); handleGoToPharmacyHome(); }} className="hover:text-[#D70F64] dark:hover:text-[#FF4D94] cursor-pointer min-h-[24px] inline-flex items-center">
             Medicine Delivery in Dadu
           </a>
-          <a href="/shop/zavii-cafe" onClick={(e) => { e.preventDefault(); handleRestaurantClick("The Zavii's Cafe"); }} className="hover:text-[#D70F64] dark:hover:text-[#FF4D94] cursor-pointer min-h-[24px] inline-flex items-center">
-            The Zavii&apos;s Cafe
-          </a>
-          <a href="/shop/d-pizza-food" onClick={(e) => { e.preventDefault(); handleRestaurantClick("D Pizza Food"); }} className="hover:text-[#D70F64] dark:hover:text-[#FF4D94] cursor-pointer min-h-[24px] inline-flex items-center">
-            D Pizza Food
-          </a>
-          <a href="/shop/puff-stuff-cafe" onClick={(e) => { e.preventDefault(); handleRestaurantClick("Puff & Stuff Cafe"); }} className="hover:text-[#D70F64] dark:hover:text-[#FF4D94] cursor-pointer min-h-[24px] inline-flex items-center">
-            Puff &amp; Stuff Cafe
-          </a>
+          {!homeHiddenRestaurants.has("The Zavii's Cafe") && (
+            <a href="/shop/zavii-cafe" onClick={(e) => { e.preventDefault(); handleRestaurantClick("The Zavii's Cafe"); }} className="hover:text-[#D70F64] dark:hover:text-[#FF4D94] cursor-pointer min-h-[24px] inline-flex items-center">
+              The Zavii&apos;s Cafe
+            </a>
+          )}
+          {!homeHiddenRestaurants.has("D Pizza Food") && (
+            <a href="/shop/d-pizza-food" onClick={(e) => { e.preventDefault(); handleRestaurantClick("D Pizza Food"); }} className="hover:text-[#D70F64] dark:hover:text-[#FF4D94] cursor-pointer min-h-[24px] inline-flex items-center">
+              D Pizza Food
+            </a>
+          )}
+          {!homeHiddenRestaurants.has("Puff & Stuff Cafe") && (
+            <a href="/shop/puff-stuff-cafe" onClick={(e) => { e.preventDefault(); handleRestaurantClick("Puff & Stuff Cafe"); }} className="hover:text-[#D70F64] dark:hover:text-[#FF4D94] cursor-pointer min-h-[24px] inline-flex items-center">
+              Puff &amp; Stuff Cafe
+            </a>
+          )}
         </div>
         <div className="pt-4 border-t border-[#E6E6EE] dark:border-[#272733] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
           <p className="font-bold text-[#111118] dark:text-[#F5F5F8]">
