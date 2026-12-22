@@ -686,7 +686,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
                   setSizeDish(null);
                 }
               }}
-              className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl px-5 pt-2 pb-7 shadow-2xl will-change-transform"
+              className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-white rounded-t-3xl sm:rounded-3xl px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl will-change-transform"
               onClick={(e) => e.stopPropagation()}
             >
               <div
@@ -696,23 +696,23 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               >
                 <span className="w-11 h-1.5 rounded-full bg-slate-300" />
               </div>
-              <h3 className="text-base font-black text-slate-900">{sizeDish.name}</h3>
+              <h3 className="text-base font-black text-slate-900 leading-tight break-words">{sizeDish.name}</h3>
               <p className="text-xs text-slate-500 mt-0.5">Size chunein — har size ka price saath likha hai</p>
-              <div className="mt-4 space-y-2">
+              <div className="mt-3 space-y-2">
                 {sizeDish.sizes.map((sz) => (
                   <button
                     key={sz.name}
                     type="button"
                     onClick={() => setSelectedSize(sz.name)}
                     aria-pressed={selectedSize === sz.name}
-                    className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl border-2 text-sm font-black transition-[border-color,background-color] duration-180 cursor-pointer active:scale-[0.99] ${
+                    className={`w-full min-h-[54px] flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl border-2 text-sm font-black transition-[border-color,background-color] duration-180 cursor-pointer active:scale-[0.99] ${
                       selectedSize === sz.name
                         ? "border-[#D70F64] bg-pink-50 text-slate-900"
                         : "border-slate-200 text-slate-700"
                     }`}
                   >
-                    <span>{sz.name}</span>
-                    <span className="tabular-nums">Rs. {sz.price}</span>
+                    <span className="text-left leading-tight break-words">{sz.name}</span>
+                    <span className="tabular-nums whitespace-nowrap text-[15px]">Rs. {sz.price}</span>
                   </button>
                 ))}
               </div>
@@ -722,7 +722,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
                   const added = onAddToCart(sizeDish, 1, { size: selectedSize });
                   if (added !== false) setSizeDish(null);
                 }}
-                className="mt-4 w-full py-3.5 rounded-2xl bg-[#D70F64] hover:bg-[#b80c55] text-white font-black text-sm active:scale-[0.98] transition-transform cursor-pointer"
+                className="mt-3 w-full min-h-[52px] py-3.5 rounded-2xl bg-[#D70F64] hover:bg-[#b80c55] text-white font-black text-sm active:scale-[0.98] transition-transform cursor-pointer"
               >
                 Cart me dalo — Rs. {sizeDish.sizes.find((sz) => sz.name === selectedSize)?.price}
               </button>

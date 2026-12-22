@@ -197,7 +197,7 @@ export default function FoodDetailModal({
               {/* Header Image (also swipeable down on mobile) */}
               <div
                 onPointerDown={(e) => dragControls.start(e)}
-                className="h-48 sm:h-64 relative shrink-0 bg-zinc-100 dark:bg-zinc-800 touch-pan-x"
+                className="h-36 sm:h-64 relative shrink-0 bg-zinc-100 dark:bg-zinc-800 touch-pan-x"
               >
                 <LazyImage src={dish.imageUrl || "/images/dishes/pizza.jpg"} alt={dish.name} className="w-full h-full" referrerPolicy="no-referrer" />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
@@ -213,9 +213,9 @@ export default function FoodDetailModal({
               </div>
 
               {/* Content Body */}
-              <div className="p-5 sm:p-7 overflow-y-auto scrollbar-none flex-grow">
-                <h3 id="food-detail-heading" className="font-black text-zinc-900 dark:text-zinc-100 text-2xl tracking-tight">{dish.name}</h3>
-                <p className="text-sm text-zinc-500 dark:text-zinc-400 font-medium leading-relaxed mt-2">{dish.description}</p>
+              <div className="px-5 py-4 sm:p-7 overflow-y-auto scrollbar-none flex-grow">
+                <h3 id="food-detail-heading" className="font-black text-zinc-900 dark:text-zinc-100 text-xl sm:text-2xl tracking-tight leading-tight">{dish.name}</h3>
+                <p className="text-sm text-zinc-500 dark:text-zinc-400 font-medium leading-snug mt-1.5 line-clamp-2">{dish.description}</p>
 
                 {isService && (
                   <div className="mt-4 bg-amber-50/50 dark:bg-amber-950/30 border border-amber-200/50 dark:border-amber-800/40 text-amber-700 dark:text-amber-300 text-xs p-3.5 rounded-xl flex items-start gap-2 leading-relaxed font-semibold">
@@ -234,15 +234,21 @@ export default function FoodDetailModal({
                 )}
 
             {!isService && ((dish.sizes && dish.sizes.length > 0) || (dish.flavors && dish.flavors.length > 0) || (dish.addOns && dish.addOns.length > 0)) && (
-              <div className="space-y-5 mt-6 border-t border-zinc-100 dark:border-zinc-800 pt-5">
+              <div className="space-y-5 mt-4 border-t border-zinc-100 dark:border-zinc-800 pt-4">
                 {/* Size Selection */}
                 {dish.sizes && dish.sizes.length > 0 && (
                   <div>
-                    <h4 className="text-sm font-bold text-zinc-800 dark:text-zinc-200 mb-3 flex items-center justify-between">
+                    <h4 className="text-sm font-bold text-zinc-800 dark:text-zinc-200 mb-2.5 flex items-center justify-between">
                       Select Size
                       {sizeError && <span className="text-xs font-bold text-pink-500">Please select a size first</span>}
                     </h4>
-                    <div className={`grid grid-cols-2 sm:grid-cols-3 gap-3 ${sizeError ? "p-3 border border-red-500 rounded-2xl bg-pink-50/50 dark:bg-pink-950/30" : ""}`}>
+                    {/* Teeno size (Small/Medium/Large) ek hi row me — pehle mobile par
+                        grid-cols-2 tha, Large dusri row me neeche kat jata tha aur
+                        scroll kiye baghair dabta nahi tha. */}
+                    <div
+                      className={`grid gap-2 sm:gap-3 ${sizeError ? "p-2 border border-red-500 rounded-2xl bg-pink-50/50 dark:bg-pink-950/30" : ""}`}
+                      style={{ gridTemplateColumns: `repeat(${Math.min(dish.sizes.length, 3)}, minmax(0, 1fr))` }}
+                    >
                       {dish.sizes.map((sizeObj, idx) => (
                         <button
                           key={`${sizeObj.name}-${idx}`}
@@ -252,7 +258,7 @@ export default function FoodDetailModal({
                             setSizeError(false);
                           }}
                           aria-pressed={selectedSizeObj?.name === sizeObj.name}
-                          className={`min-w-0 min-h-[48px] flex flex-col items-center justify-center p-3 rounded-xl transition-all duration-300 border focus-visible:outline-2 focus-visible:outline-[#D70F64] ${
+                          className={`min-w-0 min-h-[60px] flex flex-col items-center justify-center px-1.5 py-2.5 rounded-xl transition-all duration-300 border-2 cursor-pointer active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-[#D70F64] ${
                             selectedSizeObj?.name === sizeObj.name
                               ? "bg-[#D70F64]/10 border-[#D70F64] text-[#D70F64]" 
                               : "bg-white dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-600"
@@ -261,8 +267,8 @@ export default function FoodDetailModal({
                           {sizeObj.imageUrl && (
                             <LazyImage src={sizeObj.imageUrl} alt={sizeObj.name} className="w-12 h-12 rounded-full overflow-hidden mb-2" referrerPolicy="no-referrer" />
                           )}
-                          <div className="text-xs font-bold truncate max-w-full">{sizeObj.name}</div>
-                          <div className="text-[10px] mt-0.5 opacity-80">Rs. {sizeObj.price}</div>
+                          <div className="text-[13px] sm:text-sm font-black leading-tight text-center break-words max-w-full">{sizeObj.name}</div>
+                          <div className="text-xs sm:text-sm font-extrabold mt-1 tabular-nums whitespace-nowrap">Rs. {sizeObj.price}</div>
                         </button>
                       ))}
                     </div>

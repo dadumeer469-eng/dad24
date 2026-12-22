@@ -81,6 +81,7 @@ import {
 import { isOrderingOpenPKT, nowMinutesPKT, DELIVERY_FEE_RS, GROCERY_LOCKED, ORDER_TRACKING_ENABLED, deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, DELIVERY_FEE_RULE_SHORT, openingTimeDisplay, restaurantHoursPKT, restaurantPriorityRank } from "./config/siteConfig";
 import {
   clearSettingsCache,
+  hasSettingsCache,
   readSettingsCache,
   writeSettingsCache,
 } from "./utils/settingsCache";
@@ -207,6 +208,8 @@ import {
   generateUniqueOrderId,
   formatOrderId,
   calculateDeliveryFee,
+  restaurantNameKey,
+  findRestaurantStatus,
 } from "./utils/catalogNormalizer";
 import {
   syncPageSeo,
@@ -3061,13 +3064,15 @@ export default function App() {
     };
   }, [catalogRefreshTick]);
   // Admin "Refresh All Users" signal — checked via lightweight throttled getDoc
-  // (once every 1 hour per device on mount / tab return) instead of holding
-  // an always-on WebSocket listener open for every guest visitor. Free
-  // quota bachane ke liye pehle wale 10-minute session check se lamba kiya;
-  // admin Refresh customer tak zyada se zyada ~1 ghante me pahunchega.
+  // (once every 10 minutes per device on mount / tab return) instead of holding
+  // an always-on WebSocket listener open for every guest visitor. 1 ghante
+  // wali had par admin ka home-hide/shop-band switch customer ko ghanton
+  // nazar hi nahi aata tha ("band nahi ho raha"); 10 minute par zyada se
+  // zyada 10 minute me lag jata hai, quota par bojh phir bhi halka hai
+  // (sirf mount/tab-return par, har 10 minute se pehle nahi).
   useEffect(() => {
     let cancelled = false;
-    const CHECK_INTERVAL_MS = 60 * 60 * 1000;
+    const CHECK_INTERVAL_MS = 10 * 60 * 1000;
     const LAST_CHECK_KEY = "dadu_refresh_signal_checked_at";
     const LAST_SEEN_KEY = "dadu_refresh_signal_seen_ts";
 
@@ -3084,11 +3089,16 @@ export default function App() {
         if (!ts) return;
 
         const prevSeen = Number(localStorage.getItem(LAST_SEEN_KEY) || 0);
-        if (!prevSeen) {
+        if (!prevSeen && !hasSettingsCache("delivery_config")) {
+          // Bilkul naya device: cache hai hi nahi, settings taaza
+          // Firestore se aayengi — sirf signal yaad kar lo.
           localStorage.setItem(LAST_SEEN_KEY, String(ts));
           lastRefreshSignalRef.current = ts;
           return;
         }
+        // prevSeen khaali magar purana settings cache maujood hai to
+        // signal ko naya samajh kar cache saaf karo, warna home-hide
+        // jaisi tabdeeli 6 ghante ke cache ke peeche chhupi rehti thi.
         if (ts > prevSeen) {
           localStorage.setItem(LAST_SEEN_KEY, String(ts));
           lastRefreshSignalRef.current = ts;
@@ -5322,19 +5332,21 @@ export default function App() {
     // in dono par asar nahi karegi; sirf band karne wala toggle chalega.
     const forcedHours = restaurantHoursPKT(nameToUse);
     if (forcedHours) {
-      const st = deliverySettings?.restaurantStatuses?.[nameToUse];
+      const st: any = findRestaurantStatus(deliverySettings?.restaurantStatuses, nameToUse);
       if (st?.isTemporarilyUnavailable) return true;
       return !isWithinHours(forcedHours.open, forcedHours.close);
     }
     if (!isOrderingOpenPKT()) return true;
 
-    // Check specific restaurant status first
-    if (
-      deliverySettings?.restaurantStatuses &&
-      deliverySettings.restaurantStatuses[nameToUse]
-    ) {
+    // Check specific restaurant status first (naam-key match: admin ka
+    // raw naam aur dish ka normalized naam farq ho to bhi mile)
+    const specificStatus: any = findRestaurantStatus(
+      deliverySettings?.restaurantStatuses,
+      nameToUse,
+    );
+    if (specificStatus) {
       const { isTemporarilyUnavailable, openingTime, closingTime } =
-        deliverySettings.restaurantStatuses[nameToUse];
+        specificStatus;
 
       if (isTemporarilyUnavailable) return true;
 
@@ -5408,7 +5420,7 @@ export default function App() {
     // Hide band shops from the user panel only; admin still sees raw dishes.
     const statuses = deliverySettings?.restaurantStatuses || {};
     return all.filter((d) => {
-      const st: any = statuses[(d.restaurantName || "").trim()];
+      const st: any = findRestaurantStatus(statuses, d.restaurantName || "");
       return !(st && (st.isTemporarilyUnavailable || st.isHiddenFromUsers));
     });
   }, [dishes, deliverySettings]);
@@ -5465,12 +5477,14 @@ export default function App() {
   // /shop link) menu/order waisa hi chalta hai, restaurant band nahi
   // hota. Home ki har dish list homeDishes se banti hai; cart upsell
   // aur restaurant page finalDishes hi istemal karte hain.
+  // Set me restaurantNameKey rakha hai (chhoti-bari/spacing/spelling
+  // farq par bhi match) — exact naam par switch miss ho jata tha.
   const homeHiddenRestaurants = React.useMemo(() => {
     const statuses = deliverySettings?.restaurantStatuses || {};
     return new Set(
       Object.entries(statuses)
         .filter(([, st]: [string, any]) => st?.hideFromHome === true)
-        .map(([name]) => name.trim()),
+        .map(([name]) => restaurantNameKey(name)),
     );
   }, [deliverySettings]);
   const homeDishes = React.useMemo(
@@ -5480,7 +5494,7 @@ export default function App() {
         : finalDishes.filter(
             (d) =>
               !homeHiddenRestaurants.has(
-                d.restaurantName?.trim() || "Dadu Fast Food & Kitchen",
+                restaurantNameKey(d.restaurantName || "Dadu Fast Food & Kitchen"),
               ),
           ),
     [finalDishes, homeHiddenRestaurants],
@@ -5672,7 +5686,7 @@ export default function App() {
   // uniqueRestaurants waisa hi rehta hai taake direct /shop link se
   // chhupa restaurant bhi khul sake.
   const homeRestaurants = React.useMemo(
-    () => uniqueRestaurants.filter((r) => !homeHiddenRestaurants.has(r.trim())),
+    () => uniqueRestaurants.filter((r) => !homeHiddenRestaurants.has(restaurantNameKey(r))),
     [uniqueRestaurants, homeHiddenRestaurants],
   );
 
@@ -5793,7 +5807,7 @@ export default function App() {
       // menu is list se nahi banta, wo waisa hi khulta hai.
       if (
         homeHiddenRestaurants.has(
-          dish.restaurantName?.trim() || "Dadu Fast Food & Kitchen",
+          restaurantNameKey(dish.restaurantName || "Dadu Fast Food & Kitchen"),
         )
       ) {
         return false;
@@ -7460,7 +7474,7 @@ export default function App() {
                     restaurants={(activeRoute === "hotels"
                       ? DIRECTORY_RESTAURANTS.filter((r) => r.name === "S M Bilal Hotel")
                       : DIRECTORY_RESTAURANTS
-                    ).filter((r) => !homeHiddenRestaurants.has(r.name.trim()))}
+                    ).filter((r) => !homeHiddenRestaurants.has(restaurantNameKey(r.name)))}
                     dishCounts={directoryDishCounts}
                     onViewMenu={(restaurantName) => handleRestaurantClick(restaurantName)}
                     onGoHome={handleGoToFoodHome}
@@ -7608,6 +7622,7 @@ export default function App() {
                 <DiscountedDishes {...carrotoDishRailProps} />
                 <TrendingNow
                   dishes={homeDishes}
+                  hiddenRestaurantKeys={homeHiddenRestaurants}
                   dishCounts={directoryDishCounts}
                   onOpenRestaurant={handleRestaurantClick}
                   isRestaurantClosed={checkIsRestaurantClosed}
@@ -8768,6 +8783,18 @@ export default function App() {
             onClose={() => setIsAdminConsoleOpen(false)}
             adminUsername={currentUser?.name || currentUser?.phone || "Admin"}
             deliverySettings={deliverySettings}
+            onRestaurantStatusesChange={(restaurantStatuses) => {
+              // Admin switch save hote hi isi device par foran lagao —
+              // warna deliverySettings 6 ghante ke cache se purana rehta
+              // tha, switch wapas ON ho jata aur home par restaurant
+              // dikhta rehta tha ("band nahi ho raha").
+              setDeliverySettings((prev) => {
+                const next = { ...prev, restaurantStatuses };
+                setCachedData("dadu_cached_delivery_settings", next);
+                writeSettingsCache("delivery_config", next);
+                return next;
+              });
+            }}
             foodCategories={foodCategories}
             groceryCategories={groceryCategories}
             groceryProducts={groceryProducts}

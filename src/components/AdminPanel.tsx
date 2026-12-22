@@ -37,7 +37,7 @@ import {
 } from "firebase/firestore";
 import { db, firebaseConfig, databaseId, cleanObject, storage, handleFirestoreError, app } from "../firebase";
 import { recordCatalogChange, recordCatalogFull, clearCatalogDelta } from "../utils/catalogDelta";
-import { formatOrderId } from "../utils/catalogNormalizer";
+import { formatOrderId, findRestaurantStatus, restaurantNameKey } from "../utils/catalogNormalizer";
 import { DADU_FOOD_BUSINESS } from "../utils/seoManager";
 import { getDatabase, ref, set as setRtdb, onValue, off } from "firebase/database";
 import { initializeApp, deleteApp } from "firebase/app";
@@ -129,6 +129,9 @@ interface AdminPanelProps {
   onClose: () => void;
   adminUsername: string;
   deliverySettings: SystemSettings;
+  /** Switch save ke baad App ki deliverySettings foran update karne ke
+   *  liye — warna switch purane cache ki wajah se wapas ON dikhta tha. */
+  onRestaurantStatusesChange?: (restaurantStatuses: Record<string, any>) => void;
   foodCategories: FoodCategory[];
   groceryCategories: GroceryCategory[];
   groceryProducts: GroceryProduct[];
@@ -540,6 +543,7 @@ export default function AdminPanel({
   onClose,
   adminUsername,
   deliverySettings,
+  onRestaurantStatusesChange,
   foodCategories = [],
   groceryCategories = [],
   groceryProducts = [],
@@ -634,6 +638,16 @@ export default function AdminPanel({
   // Home-hide switch (22 Dec 2026): jis restaurant ka switch band,
   // wo home par kahin nahi dikhta, store ke andar waisa hi chalta hai.
   const [homeHideBusy, setHomeHideBusy] = useState<string | null>(null);
+  // Switch dabate hi UI badlo (optimistic): checked sirf deliverySettings
+  // prop se aata tha jo 6 ghante ke cache se purana hota hai, is liye
+  // save hone ke baad bhi switch wapas ON ho jata tha. Key = naam-key,
+  // value = home par dikhao (true/false). Fail par override hata do.
+  const [homeShowOverride, setHomeShowOverride] = useState<Record<string, boolean>>({});
+  const isShownOnHome = (restaurantName: string): boolean => {
+    const override = homeShowOverride[restaurantNameKey(restaurantName)];
+    if (override !== undefined) return override;
+    return findRestaurantStatus(deliverySettings?.restaurantStatuses, restaurantName)?.hideFromHome !== true;
+  };
 
   // Delivery config state
   const [deliveryChargeInput, setDeliveryChargeInput] = useState(
@@ -897,8 +911,10 @@ export default function AdminPanel({
       setAnnouncementId(deliverySettings.announcement?.id || "");
 
       // Load specific restaurant status or fallback to global/default
-      const specificStatus =
-        deliverySettings.restaurantStatuses?.[selectedScheduleRestaurant];
+      const specificStatus = findRestaurantStatus(
+        deliverySettings.restaurantStatuses,
+        selectedScheduleRestaurant,
+      );
       if (specificStatus) {
         setRestStatusUnavailable(specificStatus.isTemporarilyUnavailable ?? false);
         setRestOpeningTime(specificStatus.openingTime || "12:00");
@@ -2625,29 +2641,42 @@ export default function AdminPanel({
     try {
       const snap = await getDoc(doc(db, "settings", "delivery_config"));
       const existingStatuses = (snap.exists() ? (snap.data().restaurantStatuses as Record<string, any>) : {}) || {};
-      const currentRestaurantConfig: any = existingStatuses[selectedScheduleRestaurant] || {};
-      await saveDeliveryConfigFields({
-        restaurantStatuses: {
-          ...existingStatuses,
-          [selectedScheduleRestaurant]: {
-            ...currentRestaurantConfig,
-            isTemporarilyUnavailable: restStatusUnavailable,
-            openingTime: restOpeningTime,
-            closingTime: restClosingTime,
-            imageUrl: restImageUrl || currentRestaurantConfig.imageUrl || "",
-            bgImageUrl: restBgImageUrl || currentRestaurantConfig.bgImageUrl || "",
-            phone: restPhone || currentRestaurantConfig.phone || "",
-            minOrder: restMinOrder ? String(restMinOrder) : (currentRestaurantConfig.minOrder || null),
-            deliveryCharge: restDeliveryCharge || currentRestaurantConfig.deliveryCharge || "",
-            deliveryTime: restDeliveryTime || currentRestaurantConfig.deliveryTime || "",
-            tagline: restTagline || currentRestaurantConfig.tagline || "",
-            coords: (restLat && restLng ? { lat: parseFloat(restLat), lng: parseFloat(restLng) } : null) || currentRestaurantConfig.coords || null,
-            commissionEnabled: restCommissionEnabled,
-            commissionType: restCommissionType,
-            commissionValue: restCommissionValue ? Number(restCommissionValue) : (currentRestaurantConfig.commissionValue || 0),
-          },
+      // Purani entry dusri spelling/case se ho to usi ko update karo,
+      // duplicate entry se shop-band/WhatsApp save miss ho jata tha.
+      const statusKey =
+        Object.keys(existingStatuses).find(
+          (k) => restaurantNameKey(k) === restaurantNameKey(selectedScheduleRestaurant),
+        ) || selectedScheduleRestaurant;
+      const currentRestaurantConfig: any = existingStatuses[statusKey] || {};
+      const nextStatuses = {
+        ...existingStatuses,
+        [statusKey]: {
+          ...currentRestaurantConfig,
+          isTemporarilyUnavailable: restStatusUnavailable,
+          openingTime: restOpeningTime,
+          closingTime: restClosingTime,
+          imageUrl: restImageUrl || currentRestaurantConfig.imageUrl || "",
+          bgImageUrl: restBgImageUrl || currentRestaurantConfig.bgImageUrl || "",
+          phone: restPhone || currentRestaurantConfig.phone || "",
+          minOrder: restMinOrder ? String(restMinOrder) : (currentRestaurantConfig.minOrder || null),
+          deliveryCharge: restDeliveryCharge || currentRestaurantConfig.deliveryCharge || "",
+          deliveryTime: restDeliveryTime || currentRestaurantConfig.deliveryTime || "",
+          tagline: restTagline || currentRestaurantConfig.tagline || "",
+          coords: (restLat && restLng ? { lat: parseFloat(restLat), lng: parseFloat(restLng) } : null) || currentRestaurantConfig.coords || null,
+          commissionEnabled: restCommissionEnabled,
+          commissionType: restCommissionType,
+          commissionValue: restCommissionValue ? Number(restCommissionValue) : (currentRestaurantConfig.commissionValue || 0),
         },
-      });
+      };
+      await saveDeliveryConfigFields({ restaurantStatuses: nextStatuses });
+      onRestaurantStatusesChange?.(nextStatuses);
+      // Customer ke phone par 6 ghante ka settings cache hai — refresh
+      // signal baghair shop-band/timing/WhatsApp tabdeeli der se lagti thi.
+      await setDoc(
+        doc(db, "settings", "refresh_signal"),
+        { updatedAt: Date.now(), triggeredBy: "admin-restaurant-status" },
+        { merge: true },
+      ).catch(() => {});
       alert(`Settings successfully saved for ${selectedScheduleRestaurant}!`);
     } catch (err) {
       console.error(err);
@@ -2662,19 +2691,27 @@ export default function AdminPanel({
   const handleToggleHomeHide = async (restaurantName: string, showOnHome: boolean) => {
     if (homeHideBusy) return;
     setHomeHideBusy(restaurantName);
+    setHomeShowOverride((prev) => ({ ...prev, [restaurantNameKey(restaurantName)]: showOnHome }));
     try {
       const snap = await getDoc(doc(db, "settings", "delivery_config"));
       const existingStatuses = (snap.exists() ? (snap.data().restaurantStatuses as Record<string, any>) : {}) || {};
-      const currentRestaurantConfig: any = existingStatuses[restaurantName] || {};
-      await saveDeliveryConfigFields({
-        restaurantStatuses: {
-          ...existingStatuses,
-          [restaurantName]: {
-            ...currentRestaurantConfig,
-            hideFromHome: !showOnHome,
-          },
+      // Purani entry kisi aur spelling/case se save ho to usi ko update
+      // karo — dusri duplicate entry banne se home par purani wali
+      // (hideFromHome baghair) jeet jati thi.
+      const existingKey =
+        Object.keys(existingStatuses).find(
+          (k) => restaurantNameKey(k) === restaurantNameKey(restaurantName),
+        ) || restaurantName;
+      const currentRestaurantConfig: any = existingStatuses[existingKey] || {};
+      const nextStatuses = {
+        ...existingStatuses,
+        [existingKey]: {
+          ...currentRestaurantConfig,
+          hideFromHome: !showOnHome,
         },
-      });
+      };
+      await saveDeliveryConfigFields({ restaurantStatuses: nextStatuses });
+      onRestaurantStatusesChange?.(nextStatuses);
       await setDoc(
         doc(db, "settings", "refresh_signal"),
         { updatedAt: Date.now(), triggeredBy: "admin-home-hide" },
@@ -2687,7 +2724,12 @@ export default function AdminPanel({
       );
     } catch (err) {
       console.error(err);
-      alert("Switch save nahi hua. Dobara try karein.");
+      setHomeShowOverride((prev) => {
+        const next = { ...prev };
+        delete next[restaurantNameKey(restaurantName)];
+        return next;
+      });
+      alert("Switch save nahi hua — internet check karke dobara try karein.");
     } finally {
       setHomeHideBusy(null);
     }
@@ -2802,9 +2844,15 @@ export default function AdminPanel({
     setOrderingEnabledInput(nextState);
     try {
       await saveDeliveryConfigFields({ orderingEnabled: nextState });
+      await setDoc(
+        doc(db, "settings", "refresh_signal"),
+        { updatedAt: Date.now(), triggeredBy: "admin-ordering-toggle" },
+        { merge: true },
+      ).catch(() => {});
     } catch (err) {
       console.error("Quick toggle ordering failed:", err);
       setOrderingEnabledInput(!nextState);
+      alert("Ordering ON/OFF save nahi hua — dobara try karein.");
     } finally {
       setQuickToggleBusy(false);
     }
@@ -2984,6 +3032,7 @@ export default function AdminPanel({
       recordCatalogChange("groceryCategories", catId, "upsert");
     } catch (err) {
       console.error(err);
+      alert("Category ON/OFF nahi hui — dobara try karein.");
     }
   };
 
@@ -2996,6 +3045,7 @@ export default function AdminPanel({
       setEditingCategoryId(null);
     } catch (err) {
       console.error("Failed to update category image", err);
+      alert("Category ki photo save nahi hui — dobara try karein.");
     }
   };
 
@@ -3023,6 +3073,7 @@ export default function AdminPanel({
           recordCatalogFull("groceryProducts");
         } catch (err) {
           console.error(err);
+          alert("Category delete nahi hui — dobara try karein.");
         }
       },
     });
@@ -3039,6 +3090,7 @@ export default function AdminPanel({
       recordCatalogChange("groceryProducts", prodId, "upsert");
     } catch (err) {
       console.error(err);
+      alert("Product ON/OFF nahi hua — dobara try karein.");
     }
   };
 
@@ -3052,6 +3104,7 @@ export default function AdminPanel({
           recordCatalogChange("groceryProducts", prodId, "delete");
         } catch (err) {
           console.error(err);
+          alert("Product delete nahi hua — dobara try karein.");
         }
       },
     });
@@ -3069,6 +3122,7 @@ export default function AdminPanel({
       setEditingGProductId(null);
     } catch (err) {
       console.error(err);
+      alert("Product ki price save nahi hui — dobara try karein.");
     }
   };
 
@@ -3145,6 +3199,7 @@ export default function AdminPanel({
       recordCatalogChange("menu", dish.id, "upsert");
     } catch (err) {
       console.error(err);
+      alert("Featured ON/OFF nahi hua — dobara try karein.");
     }
   };
 
@@ -3156,6 +3211,7 @@ export default function AdminPanel({
       recordCatalogChange("menu", dish.id, "upsert");
     } catch (err) {
       console.error(err);
+      alert("Bestseller ON/OFF nahi hua — dobara try karein.");
     }
   };
 
@@ -5928,11 +5984,7 @@ export default function AdminPanel({
                           <input
                             type="checkbox"
                             className="sr-only peer"
-                            checked={
-                              deliverySettings?.restaurantStatuses?.[
-                                selectedScheduleRestaurant
-                              ]?.hideFromHome !== true
-                            }
+                            checked={isShownOnHome(selectedScheduleRestaurant)}
                             disabled={homeHideBusy === selectedScheduleRestaurant}
                             onChange={(e) =>
                               handleToggleHomeHide(
@@ -6278,8 +6330,7 @@ export default function AdminPanel({
                         <div className="flex items-center justify-between border-t border-white/10 pt-2.5">
                           <span className="text-[11px] font-bold text-white/80">
                             Home par dikhao
-                            {deliverySettings?.restaurantStatuses?.[restName]
-                              ?.hideFromHome === true && (
+                            {!isShownOnHome(restName) && (
                               <span className="block text-[10px] font-semibold text-amber-400">
                                 Home se chhupa hai — store andar chal raha hai
                               </span>
@@ -6289,10 +6340,7 @@ export default function AdminPanel({
                             <input
                               type="checkbox"
                               className="sr-only peer"
-                              checked={
-                                deliverySettings?.restaurantStatuses?.[restName]
-                                  ?.hideFromHome !== true
-                              }
+                              checked={isShownOnHome(restName)}
                               disabled={homeHideBusy === restName}
                               onChange={(e) =>
                                 handleToggleHomeHide(restName, e.target.checked)

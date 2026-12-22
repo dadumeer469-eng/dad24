@@ -69,6 +69,7 @@ import type { LucideIcon } from "lucide-react";
 import { springSnappy } from "../utils/motion";
 import { LazyImage } from "./LazyImage";
 import { DIRECTORY_RESTAURANTS } from "./DirectoryView";
+import { restaurantNameKey } from "../utils/catalogNormalizer";
 import type { Dish, FoodCategory } from "../types";
 
 export type CarrotoQuickFilter =
@@ -924,6 +925,10 @@ export function DiscountedDishes(props: CarrotoDishRailProps) {
 export interface TrendingNowProps {
   /** App.tsx finalDishes — only used for real restaurant photos. */
   dishes: Dish[];
+  /** Admin home-hide switch: in restaurantNameKey walon ka card Trending
+   *  me bhi nahi dikhega (pehle DIRECTORY list bina filter ke aati thi,
+   *  chhupa restaurant yahan leak ho jata tha). */
+  hiddenRestaurantKeys?: Set<string>;
   /** App.tsx directoryDishCounts (real counts, keyed by restaurant name). */
   dishCounts?: Record<string, number>;
   onOpenRestaurant: (restaurantName: string) => void;
@@ -937,6 +942,7 @@ export interface TrendingNowProps {
 
 export function TrendingNow({
   dishes,
+  hiddenRestaurantKeys,
   dishCounts,
   onOpenRestaurant,
   isRestaurantClosed,
@@ -946,6 +952,10 @@ export function TrendingNow({
   isRiderRangeExceeded = false,
 }: TrendingNowProps) {
   const vendorImages = useVendorImageByName(dishes);
+  const visibleRestaurants = DIRECTORY_RESTAURANTS.filter(
+    (r) => !hiddenRestaurantKeys?.has(restaurantNameKey(r.name)),
+  );
+  if (visibleRestaurants.length === 0) return null;
 
   return (
     <section aria-label="Trending restaurants" className="max-w-7xl mx-auto mt-6">
@@ -958,7 +968,7 @@ export function TrendingNow({
         </p>
       </div>
       <NoClipScroller ariaLabel="Trending restaurants">
-        {[...DIRECTORY_RESTAURANTS]
+        {[...visibleRestaurants]
           .sort((a, b) => {
             const aClosed = isRestaurantClosed?.(a.name) ? 1 : 0;
             const bClosed = isRestaurantClosed?.(b.name) ? 1 : 0;

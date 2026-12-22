@@ -61,6 +61,34 @@ export function fixSpelling(text: string | undefined | null): string {
   return out.replace(/\s{2,}/g, " ").trim();
 }
 
+/** Restaurant naam ka matching key: admin raw naam save karta hai
+ *  ("Puff & Stuff Cafe " / chhoti-bari spelling), home par dish ka naam
+ *  normalizeCatalog se fixSpelling hokar aata hai. Exact string match
+ *  par home-hide / shop-band switch chup-chaap miss ho jata tha, is liye
+ *  har status lookup isi key se hota hai. */
+export function restaurantNameKey(name: string | undefined | null): string {
+  return fixSpelling(name || "")
+    .replace(/[\u2018\u2019]/g, "'")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** restaurantStatuses map me naam se status dhoondo — pehle exact,
+ *  phir restaurantNameKey match (case/spacing/spelling farq bardasht). */
+export function findRestaurantStatus<T>(
+  statuses: Record<string, T> | undefined | null,
+  name: string | undefined | null,
+): T | undefined {
+  if (!statuses || !name) return undefined;
+  if (statuses[name]) return statuses[name];
+  const key = restaurantNameKey(name);
+  for (const [k, v] of Object.entries(statuses)) {
+    if (restaurantNameKey(k) === key) return v;
+  }
+  return undefined;
+}
+
 export function stripEmbeddedPrice(name: string): string {
   if (!name) return "";
   let cleaned = fixSpelling(name);

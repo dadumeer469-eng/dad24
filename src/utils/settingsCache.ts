@@ -61,6 +61,17 @@ const SETTINGS_CACHE_KEYS = [
   "app_version",
 ] as const;
 
+/** Kya is device par pehle se settings cache maujood hai? Refresh-signal
+ *  handler isi se faisla karta hai ke pehli dafa signal dekhne par bhi
+ *  purana cache saaf karna hai ya nahi. */
+export function hasSettingsCache(key: string): boolean {
+  try {
+    return localStorage.getItem(PREFIX + key) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /** Drop all settings cache entries (admin "Refresh All Users" signal). */
 export function clearSettingsCache(): void {
   SETTINGS_CACHE_KEYS.forEach((key) => {
