@@ -5941,7 +5941,10 @@ export default function App() {
         onOpenCart={() => setIsCartOpen(true)}
         onOpenGroceryCart={() => setIsGroceryCartOpen(true)}
         user={currentUser}
-        onOpenAuth={() => setIsAuthOpen(true)}
+        onOpenAuth={() => {
+          setAuthInitialStaffMode(false);
+          setIsAuthOpen(true);
+        }}
         onOpenAccount={() => setIsMobileAccountOpen(true)}
       />
 

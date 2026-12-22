@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { springBouncy, springSnappy } from "../utils/motion";
-import { Utensils, ShoppingBasket, Search, ShoppingBag, User, ChevronRight } from "lucide-react";
+import { Utensils, ShoppingBasket, Search, ShoppingBag, User, LogIn, ChevronRight } from "lucide-react";
 import { RollingPrice } from "./CartMotionEffects";
 
 interface BottomNavBarProps {
@@ -186,7 +186,7 @@ export default function BottomNavBar({
             </svg>
           </span>
 
-          <div className="relative flex items-center justify-between rounded-full bg-white/85 dark:bg-[#1B1B23]/85 backdrop-blur-md px-2 py-1 shadow-[0_10px_30px_rgba(215,15,100,0.28),0_4px_14px_rgba(0,0,0,0.10)] ring-1 ring-[#F6C9DD]/70 dark:ring-[#2A1A22]">
+          <div className="relative flex items-stretch justify-between rounded-full bg-white/85 dark:bg-[#1B1B23]/85 backdrop-blur-md px-1.5 py-1.5 shadow-[0_10px_30px_rgba(215,15,100,0.28),0_4px_14px_rgba(0,0,0,0.10)] ring-1 ring-[#F6C9DD]/70 dark:ring-[#2A1A22]">
             {/* Food Tab */}
             <motion.button
               type="button"
@@ -195,7 +195,7 @@ export default function BottomNavBar({
               aria-current={activeModule === "food" ? "page" : undefined}
               whileTap={{ scale: 0.9 }}
               transition={springSnappy}
-              className="relative flex flex-1 flex-col items-center justify-center gap-0.5 py-1 select-none cursor-pointer"
+              className="relative flex min-h-[48px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-0.5 px-1 py-1 select-none cursor-pointer"
             >
               {activeModule === "food" && (
                 <motion.span
@@ -221,9 +221,10 @@ export default function BottomNavBar({
                 >
                   Food
                 </span>
-                {activeModule === "food" && (
-                  <span aria-hidden="true" className="mt-0.5 h-[2.5px] w-5 rounded-full bg-white/70" />
-                )}
+                <span
+                  aria-hidden="true"
+                  className={`mt-0.5 h-[2.5px] w-5 rounded-full ${activeModule === "food" ? "bg-white/70" : "bg-transparent"}`}
+                />
               </span>
             </motion.button>
 
@@ -235,7 +236,7 @@ export default function BottomNavBar({
               aria-current={activeModule === "grocery" ? "page" : undefined}
               whileTap={{ scale: 0.9 }}
               transition={springSnappy}
-              className="relative flex flex-1 flex-col items-center justify-center gap-0.5 py-1 select-none cursor-pointer"
+              className="relative flex min-h-[48px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-0.5 px-1 py-1 select-none cursor-pointer"
             >
               {activeModule === "grocery" && (
                 <motion.span
@@ -261,9 +262,10 @@ export default function BottomNavBar({
                 >
                   Grocery
                 </span>
-                {activeModule === "grocery" && (
-                  <span aria-hidden="true" className="mt-0.5 h-[2.5px] w-5 rounded-full bg-white/70" />
-                )}
+                <span
+                  aria-hidden="true"
+                  className={`mt-0.5 h-[2.5px] w-5 rounded-full ${activeModule === "grocery" ? "bg-white/70" : "bg-transparent"}`}
+                />
               </span>
             </motion.button>
 
@@ -275,7 +277,7 @@ export default function BottomNavBar({
               aria-label="Search food and groceries"
               whileTap={{ scale: 0.88 }}
               transition={springSnappy}
-              className="relative flex flex-1 items-center justify-center select-none cursor-pointer"
+              className="relative flex min-h-[48px] min-w-0 flex-1 basis-0 items-center justify-center select-none cursor-pointer"
             >
               <span className="absolute -top-5 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-b from-[#F01E6E] to-[#D70F64] shadow-[0_12px_24px_rgba(215,15,100,0.55)] ring-4 ring-white dark:ring-[#1B1B23]">
                 <span className="absolute inset-0 rounded-full bg-[#D70F64] animate-ping opacity-20" aria-hidden="true" />
@@ -283,22 +285,35 @@ export default function BottomNavBar({
               </span>
             </motion.button>
 
-            {/* Account Tab — hidden for guests; login only appears at order time */}
-            {!user ? <span className="flex flex-1" aria-hidden="true" /> : (
+            {/* Account / Login Tab — hamesha dikhta hai: guest ko "Login",
+                login user ko uska naam. Chaaron tab barabar flex-1 basis-0
+                hain taake dock balanced aur poora bhara hua lage. */}
             <motion.button
               type="button"
               onClick={() => handleTabClick("account")}
-              aria-label={user ? "Open my account" : "Sign in"}
+              aria-label={user ? "Open my account" : "Login"}
               whileTap={{ scale: 0.9 }}
               transition={springSnappy}
-              className="relative flex flex-1 flex-col items-center justify-center gap-0.5 py-1 select-none cursor-pointer"
+              className="relative flex min-h-[48px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-0.5 px-1 py-1 select-none cursor-pointer"
             >
-              <User className="w-5 h-5 stroke-2 text-[#3A3A48] dark:text-[#C9C9D6]" />
-              <span className="text-[10px] leading-none font-semibold text-[#3A3A48] dark:text-[#C9C9D6]">
-                {user ? (user.name?.split(" ")[0] || "Account") : "Profile"}
+              {user ? (
+                <User className="w-5 h-5 shrink-0 stroke-2 text-[#3A3A48] dark:text-[#C9C9D6]" />
+              ) : (
+                <LogIn className="w-5 h-5 shrink-0 stroke-2 text-[#D70F64] dark:text-[#FF4D94]" />
+              )}
+              <span
+                className={`max-w-full truncate text-[10px] leading-none ${
+                  user
+                    ? "font-semibold text-[#3A3A48] dark:text-[#C9C9D6]"
+                    : "font-extrabold text-[#D70F64] dark:text-[#FF4D94]"
+                }`}
+              >
+                {user ? user.name?.split(" ")[0] || "Account" : "Login"}
               </span>
+              {/* Food/Grocery underline jitni jagah reserve — teeno labeled
+                  tab ke icon ek line me rehte hain */}
+              <span aria-hidden="true" className="mt-0.5 h-[2.5px] w-5 rounded-full bg-transparent" />
             </motion.button>
-            )}
           </div>
         </div>
       </motion.nav>

@@ -469,20 +469,41 @@ export default function MobileAccountDrawer({
                   </button>
                 </div>
 
-                {/* Admin Console Button */}
-                {(user.role === "admin" || user.role === "staff") && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onOpenAdmin();
-                    }}
-                    className="w-full min-h-[48px] font-extrabold text-xs text-white bg-[#E21B70] hover:bg-[#C2145E] px-4 py-3 rounded-2xl transition flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
-                  >
-                    <ShieldAlert className="w-4 h-4 shrink-0" />
-                    <span>Open Admin Console</span>
-                  </button>
-                )}
+                {/* Admin Login / Console Button — sab ko dikhta hai.
+                    Admin/staff login ho to seedha Admin Console khulta hai,
+                    warna staff/admin login khulta hai (App onOpenAdmin). */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenAdmin();
+                  }}
+                  aria-label={
+                    user.role === "admin" || user.role === "staff"
+                      ? "Open Admin Console"
+                      : "Admin Login"
+                  }
+                  className="w-full min-h-[56px] text-white bg-gradient-to-r from-[#E21B70] to-[#C40E5C] hover:from-[#C2145E] hover:to-[#A80B4F] px-4 py-3 rounded-2xl shadow-[0_8px_20px_rgba(215,15,100,0.35)] transition flex items-center justify-between gap-3 cursor-pointer active:scale-[0.98]"
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <span className="w-10 h-10 shrink-0 rounded-xl bg-white/20 flex items-center justify-center">
+                      <ShieldAlert className="w-5 h-5" />
+                    </span>
+                    <span className="text-left min-w-0">
+                      <span className="block text-sm font-black leading-tight">
+                        {user.role === "admin" || user.role === "staff"
+                          ? "Open Admin Console"
+                          : "Admin Login"}
+                      </span>
+                      <span className="block text-[11px] font-semibold text-white/85 leading-tight mt-0.5">
+                        {user.role === "admin" || user.role === "staff"
+                          ? "Admin panel kholein"
+                          : "Staff email / password se login karein"}
+                      </span>
+                    </span>
+                  </span>
+                  <ChevronRight className="w-5 h-5 shrink-0" />
+                </button>
 
                 {/* Sign Out */}
                 <button

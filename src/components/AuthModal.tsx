@@ -651,20 +651,8 @@ export default function AuthModal({
         initial={{ opacity: 0, scale: 0.96, y: 16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={springSmooth}
-        className="relative w-full sm:max-w-sm bg-white dark:bg-[#14141A] rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl border border-[#E6E6EE] dark:border-[#272733]"
+        className="relative w-full sm:max-w-sm max-h-[94dvh] overflow-y-auto bg-white dark:bg-[#14141A] rounded-t-3xl sm:rounded-3xl shadow-2xl border border-[#E6E6EE] dark:border-[#272733]"
       >
-        <button
-          type="button"
-          onClick={() => {
-            setIsStaffMode(!isStaffMode);
-            resetForStaffToggle();
-          }}
-          className="absolute top-4 left-4 min-h-[48px] min-w-[48px] flex items-center justify-center bg-black/20 hover:bg-black/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 text-white rounded-full z-10 transition-all duration-180 active:scale-[0.97] active:brightness-110 cursor-pointer"
-          title={isStaffMode ? "Back to Customer Sign-In" : "Staff / Admin Login"}
-          aria-label={isStaffMode ? "Switch to customer login" : "Switch to staff login"}
-        >
-          <UserCog className="w-5 h-5" />
-        </button>
         <button
           type="button"
           onClick={onClose}
@@ -1044,6 +1032,32 @@ export default function AuthModal({
               </button>
             </form>
           )}
+
+          {/* Admin / Staff Login — saaf likha hua bara button (pehle sirf
+              chhota bina-label icon tha jo nazar nahi aata tha). Staff mode
+              me yehi button customer login par wapas le jata hai. */}
+          <div className="pt-1">
+            <div className="relative flex items-center justify-center py-1">
+              <div className="w-full border-t border-zinc-200 dark:border-zinc-800" />
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIsStaffMode(!isStaffMode);
+                resetForStaffToggle();
+              }}
+              aria-label={isStaffMode ? "Switch to customer login" : "Admin / Staff Login"}
+              className="w-full min-h-[52px] mt-2 bg-[#E21B70]/[0.06] dark:bg-[#E21B70]/10 hover:bg-[#E21B70]/10 dark:hover:bg-[#E21B70]/15 border-2 border-[#E21B70]/40 hover:border-[#E21B70] text-[#C40E5C] dark:text-[#FF4D94] font-black text-sm rounded-2xl px-4 py-3 flex items-center justify-center gap-2.5 shadow-2xs transition-all duration-180 active:scale-[0.97] cursor-pointer"
+            >
+              {isStaffMode ? (
+                <User className="w-5 h-5 shrink-0" />
+              ) : (
+                <UserCog className="w-5 h-5 shrink-0" />
+              )}
+              <span>{isStaffMode ? "Customer Login" : "Admin / Staff Login"}</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
+            </button>
+          </div>
         </div>
       </motion.div>
     </div>
