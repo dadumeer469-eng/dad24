@@ -4281,11 +4281,10 @@ export default function App() {
       setIsVerificationModalOpen(true);
       return;
     }
-    if (!currentUser) {
-      closeWhatsappTabs();
-      setIsAuthOpen(true);
-      return;
-    }
+    // Guest checkout: bina login bhi order hoga — naam/number/address
+    // checkout se aata hai, PIN/account majboori nahi.
+    const isGuestOrder = !currentUser;
+    const guestPhone = (details.phone || "").replace(/\D/g, "");
 
     // Never write an invalid order: empty cart, or (for food) no street
     // address or bad phone number.
@@ -4343,6 +4342,26 @@ export default function App() {
           setToastNotification({ title: "Voucher Unavailable", message: "The applied voucher is no longer valid or reached its usage limit." });
           return;
         }
+      }
+    }
+
+    if (isGuestOrder && details.orderType === "food" && /^03\d{9}$/.test(guestPhone)) {
+      try {
+        const [blacklistSnap, guestSnap] = await Promise.all([
+          getDoc(doc(db, "blacklist", guestPhone)),
+          getDoc(doc(db, "users", guestPhone)),
+        ]);
+        const guestData = guestSnap.exists() ? guestSnap.data() : null;
+        if (blacklistSnap.exists() || guestData?.status === "blocked" || guestData?.isBlacklisted) {
+          closeWhatsappTabs();
+          setToastNotification({
+            title: "Order Failed",
+            message: "Is number se order nahi ho sakta. Madad ke liye Contact page se rabta karein.",
+          });
+          return;
+        }
+      } catch {
+        // Read fail ho to order mat roko — asal order WhatsApp par jata hai.
       }
     }
 
@@ -4420,7 +4439,8 @@ export default function App() {
     const uniqueOrderId = generateUniqueOrderId("DF");
     const orderModel: Order = {
       id: uniqueOrderId,
-      userId: currentUser.uid,
+      userId: currentUser?.uid || guestPhone || "guest",
+      isGuestOrder: isGuestOrder || undefined,
       userName: details.name,
       name: details.name,
       userPhone: details.phone,
@@ -4590,25 +4610,73 @@ export default function App() {
       // order is already saved and WhatsApp is already opening, so none of
       // this may block the user.
       void setDoc(doc(db, "devices", deviceId), {
+        lastUserUid: currentUser?.uid || guestPhone,
         lastUserName: details.name,
         lastUserPhone: details.phone,
+        lastUserRole: currentUser?.role || "buyer",
         lastActive: { seconds: Date.now() / 1000 }
       }, { merge: true }).catch(() => {});
 
-      let finalCoins = (currentUser.loyaltyCoins || 0);
+      if (isGuestOrder && /^03\d{9}$/.test(guestPhone)) {
+        // Guest record number par bina PIN ke — admin report me naya user
+        // aur order dikhega. Baad me yehi banda PIN bana kar login kar
+        // sakta hai, record wahi rahega (phonePinAuth usi doc par PIN
+        // set karta hai). Maujooda account ho to usay chhedo mat, sirf
+        // order count barhao; staff/admin/rider record kabhi na badlo.
+        void (async () => {
+          try {
+            const guestRef = doc(db, "users", guestPhone);
+            const snap = await getDoc(guestRef);
+            if (!snap.exists()) {
+              await setDoc(guestRef, {
+                uid: guestPhone,
+                name: details.name,
+                phone: guestPhone,
+                address: `${details.location.area}, ${details.location.street}`,
+                role: "buyer",
+                status: "guest",
+                isGuest: true,
+                verified: false,
+                ordersCount: 1,
+                totalOrders: 1,
+                isBlacklisted: false,
+                createdAt: Date.now(),
+                lastOrderAt: Date.now(),
+                lastOrderDevice: getLoginDeviceName(),
+                savedLocation: details.location,
+              });
+            } else {
+              const data = snap.data();
+              if (!["admin", "staff", "rider"].includes(data.role)) {
+                await setDoc(guestRef, {
+                  ordersCount: increment(1),
+                  totalOrders: increment(1),
+                  lastOrderAt: Date.now(),
+                  lastOrderDevice: getLoginDeviceName(),
+                }, { merge: true });
+              }
+            }
+          } catch {
+            // Non-critical; order already placed on WhatsApp.
+          }
+        })();
+      }
+
+      let finalCoins = (currentUser?.loyaltyCoins || 0);
       if (details.coinsUsed) {
         finalCoins = Math.max(0, finalCoins - details.coinsUsed);
       }
-      const updatedProfile = {
+      const updatedProfile = currentUser ? {
         ...currentUser,
         name: details.name,
         phone: details.phone,
         address: `${details.location.area}, ${details.location.street}`,
         ordersCount: (currentUser.ordersCount || 0) + 1,
         loyaltyCoins: finalCoins,
-      };
-      setCurrentUser(updatedProfile);
+      } : null;
+      if (updatedProfile) setCurrentUser(updatedProfile);
       void (async () => {
+        if (!currentUser || !updatedProfile) return;
         try {
           const profileRef = doc(db, "users", currentUser.uid);
           const prevProfile = await getDoc(profileRef);

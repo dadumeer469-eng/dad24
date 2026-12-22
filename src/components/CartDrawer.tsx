@@ -18,6 +18,31 @@ import { RollingPrice } from "./CartMotionEffects";
 import { DEFAULT_FOOD_RESTAURANT, WhatsappTabHandle } from "../utils/whatsappOrder";
 import { deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, SMALL_ORDER_THRESHOLD_RS } from "../config/siteConfig";
 
+// Guest checkout (CEO improvement): bina login order — naam/number/address
+// phone me save rehta hai taake agli dafa bhara mile, account/PIN majboori nahi.
+const GUEST_CHECKOUT_KEY = "dadu_guest_checkout";
+function loadGuestCheckout(): { name: string; phone: string; address: string } {
+  try {
+    const raw = localStorage.getItem(GUEST_CHECKOUT_KEY);
+    if (!raw) return { name: "", phone: "", address: "" };
+    const parsed = JSON.parse(raw);
+    return {
+      name: typeof parsed?.name === "string" ? parsed.name : "",
+      phone: typeof parsed?.phone === "string" ? parsed.phone : "",
+      address: typeof parsed?.address === "string" ? parsed.address : "",
+    };
+  } catch {
+    return { name: "", phone: "", address: "" };
+  }
+}
+function saveGuestCheckout(info: { name: string; phone: string; address: string }) {
+  try {
+    localStorage.setItem(GUEST_CHECKOUT_KEY, JSON.stringify(info));
+  } catch {
+    // ignore storage failures
+  }
+}
+
 const OSM_TILE_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
 const OSM_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
@@ -110,8 +135,8 @@ export default function CartDrawer({
   const [isBenefitsOpen, setIsBenefitsOpen] = useState(false);
 
   // Customer Name, Phone, Payment, Schedule, Tip & Address states
-  const [nameInput, setNameInput] = useState(currentUser?.name || "");
-  const [phoneInput, setPhoneInput] = useState(currentUser?.phone || "");
+  const [nameInput, setNameInput] = useState(() => currentUser?.name || loadGuestCheckout().name);
+  const [phoneInput, setPhoneInput] = useState(() => currentUser?.phone || loadGuestCheckout().phone);
   const [paymentMethod, setPaymentMethod] = useState<"COD" | "Easypaisa">(() => {
     const saved = localStorage.getItem("dadu_preferred_payment");
     return saved === "Easypaisa" ? "Easypaisa" : "COD";
@@ -131,7 +156,7 @@ export default function CartDrawer({
   // step at a time, so the user never scrolls through every checkout section).
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
   const [isEditingAddress, setIsEditingAddress] = useState(!currentUser?.address);
-  const [addressInput, setAddressInput] = useState(currentUser?.address || "");
+  const [addressInput, setAddressInput] = useState(() => currentUser?.address || loadGuestCheckout().address);
   const [isSavingAddress, setIsSavingAddress] = useState(false);
   const [addressSaveSuccess, setAddressSaveSuccess] = useState(false);
   const [addressError, setAddressError] = useState<string | null>(null);
@@ -179,7 +204,12 @@ export default function CartDrawer({
       }
     } else {
       setSavedAddresses([]);
+      const guest = loadGuestCheckout();
+      if (guest.name && !nameInput) setNameInput(guest.name);
+      if (guest.phone && !phoneInput) setPhoneInput(guest.phone);
+      if (guest.address && !addressInput) setAddressInput(guest.address);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser]);
 
   const handleStartEditAddress = () => {
@@ -444,7 +474,7 @@ export default function CartDrawer({
   const validateDeliveryStep = (): string | null => {
     const trimmedName = (nameInput.trim() || currentUser?.name || "").trim();
     if (!trimmedName) return "Apna naam enter karein (Please enter your name).";
-    const currentAddr = (addressInput.trim() || currentUser.address || "").trim();
+    const currentAddr = (addressInput.trim() || currentUser?.address || "").trim();
     if (!currentAddr || currentAddr.length < 4) return "Ghar ya shop ka delivery address enter karein.";
     const hasManualAddress = currentAddr.length >= 6;
     if (!userCoords && !hasManualAddress) {
@@ -452,8 +482,8 @@ export default function CartDrawer({
       onRequireLocation?.();
       return "Aapka order sahi address par pahunche, is liye location zaroori hai. Apni location on karein ya complete Dadu address enter karein.";
     }
-    const cleanPhone = (phoneInput || currentUser.phone || "").replace(/\D/g, "");
-    if (!/^03\d{9}$/.test(cleanPhone)) return "Please enter a valid 11-digit mobile number (03XXXXXXXXX) for rider contact.";
+    const cleanPhone = (phoneInput || currentUser?.phone || "").replace(/\D/g, "");
+    if (!/^03\d{9}$/.test(cleanPhone)) return "Mobile number sahi nahi hai — 11 digit ka number likhein, masalan 03XXXXXXXXX.";
     return null;
   };
 
@@ -465,16 +495,19 @@ export default function CartDrawer({
   };
 
   const handleNextFromDelivery = () => {
-    if (!currentUser) {
-      onOpenAuth();
-      return;
-    }
     const err = validateDeliveryStep();
     if (err) {
       setCheckoutError(err);
       return;
     }
     setCheckoutError(null);
+    if (!currentUser) {
+      saveGuestCheckout({
+        name: nameInput.trim(),
+        phone: phoneInput.replace(/\D/g, ""),
+        address: addressInput.trim(),
+      });
+    }
     setWizardStep(3);
   };
 
@@ -494,19 +527,14 @@ export default function CartDrawer({
     setCheckoutError(null);
     if (cartItems.length === 0) return;
 
-    if (!currentUser) {
-      onOpenAuth();
-      return;
-    }
-
-    const trimmedName = (nameInput.trim() || currentUser.name || "").trim();
+    const trimmedName = (nameInput.trim() || currentUser?.name || "").trim();
     if (!trimmedName) {
       setCheckoutError("Apna naam enter karein (Please enter your name).");
       setWizardStep(2);
       return;
     }
 
-    const currentAddr = (addressInput.trim() || currentUser.address || "").trim();
+    const currentAddr = (addressInput.trim() || currentUser?.address || "").trim();
     if (!currentAddr || currentAddr.length < 4) {
       setIsEditingAddress(true);
       setCheckoutError("Ghar ya shop ka delivery address enter karein.");
@@ -517,17 +545,22 @@ export default function CartDrawer({
     setSubmitting(true);
 
     const finalName = trimmedName;
-    const cleanPhoneInput = (phoneInput || currentUser.phone || "").replace(/\D/g, "");
+    const cleanPhoneInput = (phoneInput || currentUser?.phone || "").replace(/\D/g, "");
     if (!/^03\d{9}$/.test(cleanPhoneInput)) {
-      setCheckoutError("Please enter a valid 11-digit mobile number (03XXXXXXXXX) for rider contact.");
+      setCheckoutError("Mobile number sahi nahi hai — 11 digit ka number likhein, masalan 03XXXXXXXXX.");
       setSubmitting(false);
       setWizardStep(2);
       return;
     }
     const finalPhone = cleanPhoneInput;
 
-    // Auto-save address if updated
-    if (currentAddr !== currentUser.address) {
+    // Guest ki maloomat phone me save — agli dafa bhari milegi.
+    if (!currentUser) {
+      saveGuestCheckout({ name: finalName, phone: finalPhone, address: currentAddr });
+    }
+
+    // Auto-save address if updated (login user)
+    if (currentUser && currentAddr !== currentUser.address) {
       const parts = currentAddr.split(",");
       const areaPart = parts[0]?.trim() || currentAddr;
       const streetPart = parts.slice(1).join(",")?.trim() || currentAddr;
@@ -1224,8 +1257,49 @@ export default function CartDrawer({
                     </div>
                   </div>
                 ) : (
-                  <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-4 rounded-xl text-center">
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 font-semibold">Please sign in to place your order</p>
+                  <div className="space-y-3">
+                    <div className="bg-[#E21B70]/10 border border-[#E21B70]/30 p-3 rounded-xl">
+                      <p className="text-xs font-black text-zinc-900 dark:text-zinc-100">Login ki zaroorat nahi hai</p>
+                      <p className="text-[11px] text-zinc-600 dark:text-zinc-400 font-semibold mt-0.5">
+                        Sirf naam, mobile number aur address likhein — order WhatsApp par chala jayega, paisay ghar par (COD).
+                      </p>
+                      <button
+                        type="button"
+                        onClick={onOpenAuth}
+                        className="text-[11px] font-black text-[#E21B70] hover:underline cursor-pointer mt-1"
+                      >
+                        Pehle se account hai? Login karein
+                      </button>
+                    </div>
+                    <div className="bg-white dark:bg-zinc-950 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-1.5">
+                      <span className="text-[10px] font-black uppercase text-zinc-500 dark:text-zinc-400 tracking-wider block">Aapka Naam *</span>
+                      <input
+                        type="text"
+                        value={nameInput}
+                        onChange={(e) => {
+                          setNameInput(e.target.value);
+                          if (checkoutError) setCheckoutError(null);
+                        }}
+                        placeholder="Apna naam likhein (e.g. Ali Ahmed)..."
+                        className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70] rounded-lg px-2.5 py-2 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none font-bold"
+                      />
+                    </div>
+                    <div className="bg-white dark:bg-zinc-950 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-1.5">
+                      <span className="text-[10px] font-black uppercase text-zinc-500 dark:text-zinc-400 tracking-wider flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-[#E21B70]" />
+                        Delivery Address *
+                      </span>
+                      <textarea
+                        value={addressInput}
+                        onChange={(e) => {
+                          setAddressInput(e.target.value);
+                          if (checkoutError) setCheckoutError(null);
+                        }}
+                        placeholder="Ghar/shop ka poora address likhein (House/Shop #, Street, Area, Dadu)..."
+                        rows={3}
+                        className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70] rounded-xl p-2.5 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none resize-none font-medium leading-relaxed"
+                      />
+                    </div>
                   </div>
                 )}
 
