@@ -5,7 +5,7 @@ import { AlertTriangle, Clock, Plus, Minus, X, Check } from "lucide-react";
 import { motion, AnimatePresence, useDragControls } from "motion/react";
 import { LazyImage } from "./LazyImage";
 import { useFocusTrap } from "../hooks/useFocusTrap";
-import { springSmooth } from "../utils/motion";
+import { springSmooth, usePrefersReducedMotion } from "../utils/motion";
 import { RollingPrice } from "./CartMotionEffects";
 
 interface FoodDetailModalProps {
@@ -16,11 +16,20 @@ interface FoodDetailModalProps {
 }
 
 export default function FoodDetailModal({
-  dish,
+  dish: dishProp,
   onClose,
   onAddToCart,
   isActiveDetailDishClosed,
 }: FoodDetailModalProps) {
+  // Exit animation ke liye aakhri dish yaad rakho: band hote hi dish null
+  // ho jata tha aur sheet baghair sarke gayab ho jati thi. Ab AnimatePresence
+  // ke andar sheet neeche sarak kar band hoti hai.
+  const [lastDish, setLastDish] = useState<Dish | null>(dishProp);
+  React.useEffect(() => {
+    if (dishProp) setLastDish(dishProp);
+  }, [dishProp]);
+  const dish = dishProp ?? lastDish;
+  const reducedMotion = usePrefersReducedMotion();
   const [quantity, setQuantity] = useState(1);
   const [selectedSizeObj, setSelectedSizeObj] = useState<{name: string, price: number, imageUrl?: string} | null>(null);
   const [selectedFlavorObj, setSelectedFlavorObj] = useState<{name: string, price: number, imageUrl?: string} | null>(null);
@@ -66,14 +75,14 @@ export default function FoodDetailModal({
   // below so the hook order never changes.
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const dragControls = useDragControls();
-  useFocusTrap(dialogRef, !!dish, handleClose);
+  useFocusTrap(dialogRef, !!dishProp, handleClose);
 
   React.useEffect(() => {
-    if (dish) {
+    if (dishProp) {
       resetSelections();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dish]);
+  }, [dishProp]);
 
   if (!dish) return null;
 
@@ -132,6 +141,7 @@ export default function FoodDetailModal({
 
   return createPortal(
     <AnimatePresence>
+      {dishProp && (
       <motion.div
         ref={dialogRef}
         initial={{ opacity: 0 }}
@@ -148,11 +158,11 @@ export default function FoodDetailModal({
           aria-modal="true"
           aria-labelledby="food-detail-heading"
           tabIndex={-1}
-          initial={{ y: "100%", opacity: 0.85, scale: 0.98 }}
+          initial={reducedMotion ? false : { y: "100%", opacity: 0.85, scale: 0.98 }}
           animate={{ y: 0, opacity: 1, scale: 1 }}
-          exit={{ y: "100%", opacity: 0.7 }}
-          transition={springSmooth}
-          drag="y"
+          exit={reducedMotion ? { opacity: 0 } : { y: "100%", opacity: 0.7 }}
+          transition={reducedMotion ? { duration: 0 } : springSmooth}
+          drag={reducedMotion ? false : "y"}
           dragControls={dragControls}
           dragListener={false}
           dragConstraints={{ top: 0, bottom: 0 }}
@@ -484,6 +494,7 @@ export default function FoodDetailModal({
           )}
         </AnimatePresence>
       </motion.div>
+      )}
     </AnimatePresence>,
     document.body
   );

@@ -8,12 +8,19 @@ export interface LazyImageProps {
   referrerPolicy?: React.ImgHTMLAttributes<HTMLImageElement>["referrerPolicy"];
   loading?: "lazy" | "eager";
   fallbackSrc?: string;
+  /** Band restaurant jaisi haalat: load ke baad bhi halki grey/dhundli. */
+  dimmed?: boolean;
 }
 
 // Local fallback: external Unsplash slow net par khud late aata tha, is liye
 // pic gayab lagti thi. Apni site ki pic foran cache se aati hai.
 const DEFAULT_FALLBACK = "/images/dishes/biryani.jpg";
 
+/**
+ * Blur-up tasveer: load hone tak chamakta skeleton (shimmer), phir tasveer
+ * dhundli se saaf (350ms, sirf opacity + halka blur — index.css
+ * .lazy-blur-img). Khali safed jagah kabhi nahi dikhti.
+ */
 export const LazyImage: React.FC<LazyImageProps> = ({
   src,
   alt,
@@ -22,6 +29,7 @@ export const LazyImage: React.FC<LazyImageProps> = ({
   referrerPolicy = "no-referrer",
   loading = "lazy",
   fallbackSrc = DEFAULT_FALLBACK,
+  dimmed = false,
 }) => {
   const [imgSrc, setImgSrc] = useState<string>(src || fallbackSrc);
   const [loaded, setLoaded] = useState<boolean>(false);
@@ -63,9 +71,9 @@ export const LazyImage: React.FC<LazyImageProps> = ({
         referrerPolicy={referrerPolicy}
         onLoad={() => setLoaded(true)}
         onError={handleError}
-        className={`w-full h-full object-cover transition-opacity duration-300 ${
-          loaded ? "opacity-100" : "opacity-0"
-        } ${imgClassName}`}
+        data-loaded={loaded ? "true" : "false"}
+        data-dim={dimmed ? "true" : undefined}
+        className={`lazy-blur-img w-full h-full object-cover ${imgClassName}`}
       />
     </div>
   );

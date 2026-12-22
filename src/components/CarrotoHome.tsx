@@ -305,30 +305,41 @@ export const CarrotoDishCard = React.memo(function CarrotoDishCard({
         )}
 
         {showStepper ? (
-          <div
+          <motion.div
+            initial={reduceMotion ? false : { scale: 0.82, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={springSnappy}
             className="absolute bottom-2 right-2 z-10 flex items-center bg-white dark:bg-[#14141A] rounded-full shadow-lg border border-black/5 p-0.5"
             onClick={(e) => e.stopPropagation()}
           >
-            <button
+            <motion.button
               type="button"
+              whileTap={reduceMotion ? undefined : { scale: 0.88 }}
               onClick={() => onUpdateCartQuantity!(dish.id, quantityInCart - 1)}
               aria-label="Decrease quantity"
               className="w-8 h-8 rounded-full flex items-center justify-center text-[#E21B70] hover:bg-[#FDE7F0] dark:hover:bg-[#2A121D] cursor-pointer"
             >
               <Minus className="w-4 h-4" strokeWidth={2.5} />
-            </button>
-            <span className="text-sm font-bold text-[#14141A] dark:text-white min-w-[20px] text-center">
+            </motion.button>
+            <motion.span
+              key={quantityInCart}
+              initial={reduceMotion ? false : { scale: 1.35 }}
+              animate={{ scale: 1 }}
+              transition={springSnappy}
+              className="text-sm font-bold text-[#14141A] dark:text-white min-w-[20px] text-center"
+            >
               {quantityInCart}
-            </span>
-            <button
+            </motion.span>
+            <motion.button
               type="button"
+              whileTap={reduceMotion ? undefined : { scale: 0.88 }}
               onClick={() => onUpdateCartQuantity!(dish.id, quantityInCart + 1)}
               aria-label="Increase quantity"
               className="w-8 h-8 rounded-full flex items-center justify-center text-[#E21B70] hover:bg-[#FDE7F0] dark:hover:bg-[#2A121D] cursor-pointer"
             >
               <Plus className="w-4 h-4" strokeWidth={2.5} />
-            </button>
-          </div>
+            </motion.button>
+          </motion.div>
         ) : (
           <motion.button
             type="button"
@@ -953,7 +964,8 @@ export function TrendingNow({
                     src={imageUrl}
                     alt={`${restaurant.name} in Dadu`}
                     className="w-full h-full"
-                    imgClassName={`object-cover w-full h-full ${closed ? "grayscale-[35%] opacity-80" : ""}`}
+                    dimmed={closed}
+                    imgClassName="object-cover w-full h-full"
                   />
                 ) : (
                   <span className="w-full h-full flex items-center justify-center">

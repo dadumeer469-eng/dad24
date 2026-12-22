@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Search,
@@ -6,13 +6,25 @@ import {
   Clock,
   Heart,
   Plus,
+  Minus,
   ShoppingBag,
   AlertTriangle,
   MapPin,
 } from "lucide-react";
+import {
+  AnimatePresence,
+  motion,
+  useAnimationControls,
+  useDragControls,
+  useMotionValueEvent,
+  useScroll,
+  useTransform,
+} from "motion/react";
 import { Dish, Order, OrderItem, SystemSettings } from "../types";
 import { getDefaultRestaurantImage } from "../data";
 import { LazyImage } from "./LazyImage";
+import { RollingPrice } from "./CartMotionEffects";
+import { springSmooth, springSnappy, usePrefersReducedMotion } from "../utils/motion";
 import { restaurantHoursText } from "../config/siteConfig";
 import { matchesFoodSearch } from "../utils/catalogNormalizer";
 
@@ -27,6 +39,9 @@ interface FoodpandaRestaurantPageProps {
   onBack: () => void;
   onOpenShop: (shopName: string) => void;
   onAddToCart: (dish: Dish, quantity?: number, options?: { size?: string }) => void;
+  onUpdateQuantity?: (dishId: string, qty: number) => void;
+  /** Catalog abhi sync ho raha hai — khali menu ki jagah skeleton dikhao. */
+  isLoading?: boolean;
   cartItems: OrderItem[];
   cartCountTotal: number;
   cartPriceTotal: number;
@@ -37,6 +52,9 @@ interface FoodpandaRestaurantPageProps {
   distanceDisplay?: string | null;
 }
 
+const categorySectionId = (cat: string) =>
+  `restaurant-cat-${cat.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+
 const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   restaurantName,
   dishes,
@@ -46,6 +64,8 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   bgImageUrl,
   onBack,
   onAddToCart,
+  onUpdateQuantity,
+  isLoading = false,
   cartItems,
   cartCountTotal,
   cartPriceTotal,
@@ -55,6 +75,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   isRiderRangeExceeded = false,
   distanceDisplay,
 }) => {
+  const reducedMotion = usePrefersReducedMotion();
   const [searchQuery, setSearchQuery] = useState("");
   // Size option sheet: karahi/handi/pizza jaise items par Add dabane se
   // pehle Half (½ kg) / Full (1 kg) type options price ke saath show hon,
@@ -62,6 +83,12 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   const [sizeDish, setSizeDish] = useState<Dish | null>(null);
   const [selectedSize, setSelectedSize] = useState<string>("");
   const [activeCategory, setActiveCategory] = useState<string>(initialCategory || "All");
+  const sizeSheetDrag = useDragControls();
+  const chipsScrollerRef = useRef<HTMLDivElement | null>(null);
+  const chipRefs = useRef(new Map<string, HTMLButtonElement>());
+  // Tap se scroll karte waqt scrollspy beech wali categories par chip na
+  // badle — manzil tak spy khamosh rehta hai.
+  const spyLockUntilRef = useRef(0);
 
   const restaurantDishes = useMemo(() => {
     const normalized = restaurantName.trim().toLowerCase();
@@ -78,17 +105,24 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
     return ["All", ...Array.from(set)];
   }, [restaurantDishes]);
 
-  const filteredDishes = useMemo(() => {
+  // Menu category sections me banta hai: chip tap = us section par smooth
+  // scroll, scroll = chip khud badle (scrollspy). Search ke waqt sirf
+  // matching items ke sections rehte hain.
+  const sections = useMemo(() => {
     const q = searchQuery.trim();
-    return restaurantDishes.filter((d) => {
-      // Search ke waqt category filter rok nahi banta, warna "biryani"
-      // likhne par bhi purani category ki wajah se result khali aata tha.
-      if (!q && activeCategory !== "All" && d.category !== activeCategory)
-        return false;
-      if (!q) return true;
-      return matchesFoodSearch(d, q);
-    });
-  }, [restaurantDishes, activeCategory, searchQuery]);
+    const visible = q
+      ? restaurantDishes.filter((d) => matchesFoodSearch(d, q))
+      : restaurantDishes;
+    return categories
+      .filter((cat) => cat !== "All")
+      .map((cat) => ({
+        category: cat,
+        dishes: visible.filter((d) => d.category === cat),
+      }))
+      .filter((section) => section.dishes.length > 0);
+  }, [restaurantDishes, categories, searchQuery]);
+
+  const visibleCount = sections.reduce((sum, s) => sum + s.dishes.length, 0);
 
   const restaurantConfig = deliverySettings?.restaurantStatuses?.[restaurantName];
   const heroImage =
@@ -98,50 +132,333 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
     restaurantDishes[0]?.imageUrl ||
     getDefaultRestaurantImage(restaurantName);
 
-  const deliveryTime =
-    "25–35 min";
+  const deliveryTime = "25–35 min";
 
   const getDishQtyInCart = (dishId: string) =>
     (cartItems || [])
       .filter((i) => i.dishId === dishId || i.baseDishId === dishId)
       .reduce((sum, i) => sum + (i.quantity || 0), 0);
 
+  /* ---- Sikudta header: hero scroll par sikudta hai, upar chipka chhota
+     header (naam + khula/band + back) spring se utar aata hai. ---- */
+  const heroRef = useRef<HTMLDivElement | null>(null);
+  const { scrollYProgress: heroProgress } = useScroll({
+    target: heroRef,
+    offset: ["start start", "end start"],
+  });
+  const heroImgY = useTransform(heroProgress, [0, 1], [0, 36]);
+  const heroImgScale = useTransform(heroProgress, [0, 1], [1, 1.06]);
+  const heroTextOpacity = useTransform(heroProgress, [0, 0.55], [1, 0]);
+  const heroTextY = useTransform(heroProgress, [0, 0.55], [0, -14]);
+
+  const { scrollY } = useScroll();
+  const [showMiniHeader, setShowMiniHeader] = useState(false);
+  useMotionValueEvent(scrollY, "change", (y) => {
+    const heroH = heroRef.current?.offsetHeight ?? 208;
+    setShowMiniHeader((prev) => {
+      const next = y > heroH - 64;
+      return prev === next ? prev : next;
+    });
+  });
+
+  /* ---- Scrollspy: jo section screen ke upar wale hisse me hai, usi ka
+     chip roshan. Chip patti khud bhi us chip tak sarak jati hai. ---- */
+  useEffect(() => {
+    const els = sections
+      .map((s) => document.getElementById(categorySectionId(s.category)))
+      .filter((el): el is HTMLElement => !!el);
+    if (els.length === 0) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (Date.now() < spyLockUntilRef.current) return;
+        const hit = entries.find((e) => e.isIntersecting);
+        const cat = hit?.target.getAttribute("data-category");
+        if (cat) setActiveCategory((prev) => (prev === cat ? prev : cat));
+      },
+      // Upar chipki pattiyon ke neeche wala hissa hi "active" mana jaye.
+      { rootMargin: "-180px 0px -62% 0px", threshold: 0 },
+    );
+    els.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [sections]);
+
+  useEffect(() => {
+    // Tap se category badli ho to chip pehle se nazar me hai; patti ko
+    // sarakana window ke smooth scroll ko cancel kar deta hai, is liye
+    // tap ke baad ye auto-scroll nahi chalta. Scrollspy par chalta hai.
+    if (Date.now() < spyLockUntilRef.current) return;
+    const scroller = chipsScrollerRef.current;
+    const chip = chipRefs.current.get(activeCategory);
+    if (!scroller || !chip) return;
+    const target =
+      chip.offsetLeft - scroller.clientWidth / 2 + chip.clientWidth / 2;
+    scroller.scrollTo({
+      left: Math.max(0, target),
+      behavior: reducedMotion ? "auto" : "smooth",
+    });
+  }, [activeCategory, reducedMotion]);
+
+  // Kisi category ke saath page khula ho to seedha wahan le jao.
+  const initialScrollDoneRef = useRef(false);
+  useEffect(() => {
+    if (initialScrollDoneRef.current || !initialCategory || initialCategory === "All") return;
+    const el = document.getElementById(categorySectionId(initialCategory));
+    if (el) {
+      initialScrollDoneRef.current = true;
+      const top = el.getBoundingClientRect().top + window.scrollY - 186;
+      window.scrollTo({ top: Math.max(0, top), behavior: "instant" as ScrollBehavior });
+    }
+  }, [initialCategory, sections]);
+
+  const scrollToCategory = (cat: string) => {
+    setActiveCategory(cat);
+    spyLockUntilRef.current = Date.now() + 900;
+    const el = document.getElementById(
+      cat === "All" ? "restaurant-menu-top" : categorySectionId(cat),
+    );
+    if (!el) return;
+    // Chipke header + category patti ke neeche section ka sar aaye.
+    const top =
+      el.getBoundingClientRect().top + window.scrollY - (cat === "All" ? 64 : 186);
+    window.scrollTo({
+      top: Math.max(0, top),
+      behavior: reducedMotion ? "auto" : "smooth",
+    });
+  };
+
+  /* ---- Basket banner: urti tasveer utre to halka uchhle, total ghume. ---- */
+  const basketControls = useAnimationControls();
+  const [basketPulse, setBasketPulse] = useState(0);
+  useEffect(() => {
+    const onLanded = () => setBasketPulse((p) => p + 1);
+    window.addEventListener("dadu-cart-landed", onLanded);
+    return () => window.removeEventListener("dadu-cart-landed", onLanded);
+  }, []);
+  const basketVisible = cartCountTotal > 0;
+  useEffect(() => {
+    if (!basketVisible || reducedMotion) return;
+    basketControls.start({ opacity: 1, y: 0, scale: 1, transition: springSnappy });
+  }, [basketVisible, reducedMotion, basketControls]);
+  useEffect(() => {
+    if (basketPulse === 0 || reducedMotion) return;
+    basketControls.start({
+      scale: [1, 1.045, 0.995, 1],
+      y: [0, -3, 0, 0],
+      transition: { duration: 0.42, ease: [0.22, 1, 0.36, 1] },
+    });
+  }, [basketPulse, reducedMotion, basketControls]);
+
+  const openBadge = (compact: boolean) => (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border text-white font-extrabold shadow-md ${
+        compact ? "px-2.5 py-1 text-[10px] border-white/25" : "px-3 py-1.5 text-[11px] backdrop-blur-md border-white/25"
+      } ${isRestaurantClosed ? "bg-[#B91C1C]/95" : "bg-[#15803D]/95"}`}
+    >
+      <span className="w-1.5 h-1.5 rounded-full bg-white" aria-hidden="true" />
+      {isRestaurantClosed ? "Band hai · shaam 4 baje khulega" : "Khula hai"}
+    </span>
+  );
+
+  const renderDishCard = (dish: Dish, idx: number) => {
+    const isFav = favoriteDishIds.includes(dish.id);
+    const qty = getDishQtyInCart(dish.id);
+    const unavailable = dish.isAvailable === false || isRestaurantClosed;
+    const displayPrice =
+      dish.discountPrice && dish.discountPrice < dish.price
+        ? dish.discountPrice
+        : dish.price;
+    const hasSizes = !!(dish.sizes && dish.sizes.length > 1);
+
+    return (
+      <div
+        key={`${dish.id}-${idx}`}
+        className="bg-white rounded-2xl border border-slate-200/80 p-3 flex gap-3 shadow-sm hover:border-pink-200 transition-all"
+      >
+        <div className="flex-1 min-w-0 flex flex-col justify-between">
+          <div>
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="text-sm font-black text-slate-900 leading-snug line-clamp-2">
+                {dish.name}
+              </h3>
+              <button
+                type="button"
+                onClick={() => toggleFavorite(dish.id)}
+                aria-label="Toggle favorite"
+                className="shrink-0 p-1 text-slate-400 hover:text-[#D70F64]"
+              >
+                <Heart
+                  className={`w-4 h-4 ${isFav ? "fill-[#D70F64] text-[#D70F64]" : ""}`}
+                />
+              </button>
+            </div>
+            {dish.description && (
+              <p className="text-[11px] text-slate-500 line-clamp-2 mt-1">
+                {dish.description}
+              </p>
+            )}
+          </div>
+
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <div className="flex items-baseline gap-1.5">
+              {hasSizes ? (
+                <span className="text-[11.5px] font-black text-[#D70F64] leading-tight tabular-nums">
+                  {dish.sizes!
+                    .map((sz) => `${sz.name} Rs. ${sz.price}`)
+                    .join("  ·  ")}
+                </span>
+              ) : (
+                <>
+                  <span className="text-base font-black text-[#D70F64] tabular-nums">
+                    Rs. {displayPrice}
+                  </span>
+                  {dish.discountPrice && dish.discountPrice < dish.price && (
+                    <span className="text-[11px] font-bold text-slate-400 line-through">
+                      Rs. {dish.price}
+                    </span>
+                  )}
+                </>
+              )}
+            </div>
+
+            {qty > 0 && onUpdateQuantity && !unavailable ? (
+              /* Stepper wahi jagah spring se khulta hai jahan Add tha. */
+              <motion.div
+                initial={reducedMotion ? false : { scale: 0.82, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={springSnappy}
+                className="flex items-center bg-[#D70F64] rounded-full shadow-sm p-0.5 shrink-0"
+              >
+                <motion.button
+                  type="button"
+                  whileTap={reducedMotion ? undefined : { scale: 0.88 }}
+                  onClick={() => onUpdateQuantity(dish.id, qty - 1)}
+                  aria-label={`Decrease quantity of ${dish.name}`}
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-white cursor-pointer"
+                >
+                  <Minus className="w-4 h-4" strokeWidth={2.5} />
+                </motion.button>
+                <motion.span
+                  key={qty}
+                  initial={reducedMotion ? false : { scale: 1.35 }}
+                  animate={{ scale: 1 }}
+                  transition={springSnappy}
+                  className="text-sm font-black text-white min-w-[22px] text-center tabular-nums"
+                >
+                  {qty}
+                </motion.span>
+                <motion.button
+                  type="button"
+                  whileTap={reducedMotion ? undefined : { scale: 0.88 }}
+                  onClick={() => {
+                    if (hasSizes) {
+                      setSizeDish(dish);
+                      setSelectedSize(dish.sizes![0].name);
+                    } else {
+                      onUpdateQuantity(dish.id, qty + 1);
+                    }
+                  }}
+                  aria-label={`Increase quantity of ${dish.name}`}
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-white cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" strokeWidth={2.5} />
+                </motion.button>
+              </motion.div>
+            ) : (
+              <motion.button
+                type="button"
+                whileTap={reducedMotion || unavailable ? undefined : { scale: 0.92 }}
+                disabled={unavailable}
+                onClick={() => {
+                  if (hasSizes) {
+                    setSizeDish(dish);
+                    setSelectedSize(dish.sizes![0].name);
+                  } else {
+                    onAddToCart(dish, 1);
+                  }
+                }}
+                className={`inline-flex items-center justify-center gap-1 min-h-[40px] px-4 py-2 rounded-full text-xs font-black transition-[color,background-color] duration-180 shrink-0 ${
+                  unavailable
+                    ? "bg-slate-100 text-slate-400 cursor-not-allowed"
+                    : "bg-[#D70F64] hover:bg-[#b80c55] text-white shadow-sm cursor-pointer"
+                }`}
+              >
+                <Plus className="w-4 h-4" />
+                {isRestaurantClosed ? "Band hai" : "Add"}
+              </motion.button>
+            )}
+          </div>
+        </div>
+
+        <div className="w-24 h-24 rounded-xl overflow-hidden shrink-0 border border-slate-100">
+          <LazyImage src={dish.imageUrl} alt={dish.name} className="w-full h-full" />
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 pb-28">
-      {/* Restaurant Hero Banner */}
-      <div className="relative h-52 sm:h-64 w-full overflow-hidden bg-slate-900">
-        <LazyImage
-          src={heroImage}
-          alt={restaurantName}
-          className="w-full h-full"
-          imgClassName="opacity-85"
-          loading="eager"
-        />
+      {/* Chipka chhota header — hero sikudne ke baad utar aata hai.
+          Glass sirf header par (usool). */}
+      <AnimatePresence>
+        {showMiniHeader && (
+          <motion.div
+            initial={reducedMotion ? false : { y: -56, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={reducedMotion ? { opacity: 0 } : { y: -56, opacity: 0 }}
+            transition={springSmooth}
+            className="fixed top-0 left-0 right-0 z-40 bg-white/85 backdrop-blur-md border-b border-slate-200/70 shadow-[0_4px_18px_rgba(15,23,42,0.08)]"
+          >
+            <div className="max-w-5xl mx-auto px-4 h-14 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Back"
+                className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 shadow-sm active:scale-95 shrink-0 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <p className="flex-1 min-w-0 truncate text-sm font-black text-slate-900">
+                {restaurantName}
+              </p>
+              {openBadge(true)}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Restaurant Hero Banner — scroll par tasveer dheere sikudti/parallax
+          hoti hai aur naam ghul kar chipke header me badal jata hai. */}
+      <div ref={heroRef} className="relative h-52 sm:h-64 w-full overflow-hidden bg-slate-900">
+        <motion.div
+          style={reducedMotion ? undefined : { y: heroImgY, scale: heroImgScale }}
+          className="absolute inset-0 will-change-transform"
+        >
+          <LazyImage
+            src={heroImage}
+            alt={restaurantName}
+            className="w-full h-full"
+            loading="eager"
+          />
+        </motion.div>
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-black/30" />
 
         <div className="absolute top-4 left-4 right-4 flex items-center justify-between">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/95 hover:bg-white text-slate-900 font-black text-xs shadow-lg active:scale-95"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/95 hover:bg-white text-slate-900 font-black text-xs shadow-lg active:scale-95 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
             Back
           </button>
-
-          <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full backdrop-blur-md border border-white/25 text-white text-[11px] font-extrabold shadow-md ${
-              isRestaurantClosed ? "bg-[#B91C1C]/95" : "bg-[#15803D]/95"
-            }`}
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-white" aria-hidden="true" />
-            {isRestaurantClosed
-              ? "Band hai · shaam 4 baje khulega"
-              : "Khula hai"}
-          </span>
+          {openBadge(false)}
         </div>
 
-        <div className="absolute bottom-4 left-4 right-4 text-white">
+        <motion.div
+          style={reducedMotion ? undefined : { opacity: heroTextOpacity, y: heroTextY }}
+          className="absolute bottom-4 left-4 right-4 text-white will-change-transform"
+        >
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight drop-shadow">
             {restaurantName}
           </h1>
@@ -166,11 +483,11 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               </span>
             )}
           </div>
-        </div>
+        </motion.div>
       </div>
 
-      {/* Alerts */}
       <div className="max-w-5xl mx-auto px-4 pt-4 space-y-3">
+        {/* Alerts */}
         {(isRestaurantClosed || isRiderRangeExceeded) && (
           <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 flex items-center gap-2.5 text-amber-900 text-xs font-bold">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
@@ -182,11 +499,17 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
           </div>
         )}
 
-        {/* Search & Category Tabs */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-3 shadow-sm space-y-3">
+        {/* Search + chipki category patti: scroll ke saath upar chipki
+            rehti hai (chipke header ke neeche), active chip scrollspy se
+            khud badalta hai, tap par section par smooth le jati hai. */}
+        <div
+          id="restaurant-menu-top"
+          className="sticky top-16 z-30 bg-white rounded-2xl border border-slate-200/80 p-3 shadow-[0_6px_20px_rgba(15,23,42,0.08)] space-y-3 scroll-mt-20"
+        >
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
+              id="restaurant-search-input"
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -205,27 +528,66 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
             )}
           </div>
 
-          <div className="flex gap-2 overflow-x-auto pb-0.5 no-scrollbar">
-            {categories.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setActiveCategory(cat)}
-                aria-pressed={activeCategory === cat}
-                className={`shrink-0 min-h-[40px] px-4 py-2 rounded-full text-xs font-black transition-[color,background-color,transform] duration-180 active:scale-95 cursor-pointer ${
-                  activeCategory === cat
-                    ? "bg-[#D70F64] text-white shadow-[0_6px_16px_rgba(215,15,100,0.30)]"
-                    : "bg-slate-100 text-slate-700 hover:bg-pink-50 hover:text-[#D70F64]"
-                }`}
-              >
-                {cat === "All" ? "Saare" : cat}
-              </button>
-            ))}
+          <div
+            ref={chipsScrollerRef}
+            className="relative flex gap-2 overflow-x-auto pb-0.5 no-scrollbar"
+          >
+            {categories.map((cat) => {
+              const isActive = activeCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  ref={(el) => {
+                    if (el) chipRefs.current.set(cat, el);
+                    else chipRefs.current.delete(cat);
+                  }}
+                  type="button"
+                  onClick={() => scrollToCategory(cat)}
+                  aria-pressed={isActive}
+                  className={`relative shrink-0 min-h-[40px] px-4 py-2 rounded-full text-xs font-black cursor-pointer active:scale-95 transition-transform ${
+                    isActive
+                      ? "text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-pink-50 hover:text-[#D70F64]"
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="restaurant-category-pill"
+                      aria-hidden="true"
+                      transition={reducedMotion ? { duration: 0 } : springSnappy}
+                      className="absolute inset-0 rounded-full bg-[#D70F64] shadow-[0_6px_16px_rgba(215,15,100,0.30)]"
+                    />
+                  )}
+                  <span className="relative z-10">{cat === "All" ? "Saare" : cat}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Dish Grid */}
-        {filteredDishes.length === 0 ? (
+        {/* Menu: category sections / skeleton / khali haalat */}
+        {visibleCount === 0 && isLoading ? (
+          <div
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"
+            aria-label="Menu load ho raha hai"
+            role="status"
+          >
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div
+                key={i}
+                aria-hidden="true"
+                className="bg-white rounded-2xl border border-slate-200/80 p-3 flex gap-3 shadow-sm"
+              >
+                <div className="flex-1 space-y-2.5 py-1">
+                  <div className="skeleton-box h-4 w-3/4 rounded-full" />
+                  <div className="skeleton-box h-3 w-1/2 rounded-full" />
+                  <div className="skeleton-box h-4 w-1/3 rounded-full mt-4" />
+                </div>
+                <div className="skeleton-box w-24 h-24 rounded-xl shrink-0" />
+              </div>
+            ))}
+          </div>
+        ) : visibleCount === 0 ? (
           <div className="py-12 px-6 text-center bg-white rounded-3xl border border-slate-200/70">
             <span className="mx-auto mb-3 flex w-14 h-14 items-center justify-center rounded-full bg-zinc-100 border border-zinc-200">
               <Search className="w-6 h-6 text-[#D70F64]" aria-hidden="true" />
@@ -243,7 +605,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               type="button"
               onClick={() => {
                 setSearchQuery("");
-                setActiveCategory("All");
+                scrollToCategory("All");
               }}
               className="mt-4 min-h-[44px] px-6 rounded-full bg-[#D70F64] hover:bg-[#b80c55] text-white text-xs font-black cursor-pointer active:scale-95 transition-transform"
             >
@@ -251,175 +613,138 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {filteredDishes.map((dish, idx) => {
-              const isFav = favoriteDishIds.includes(dish.id);
-              const qty = getDishQtyInCart(dish.id);
-              const unavailable = dish.isAvailable === false || isRestaurantClosed;
-              const displayPrice =
-                dish.discountPrice && dish.discountPrice < dish.price
-                  ? dish.discountPrice
-                  : dish.price;
-
-              return (
-                <div
-                  key={`${dish.id}-${idx}`}
-                  className="bg-white rounded-2xl border border-slate-200/80 p-3 flex gap-3 shadow-sm hover:border-pink-200 transition-all"
-                >
-                  <div className="flex-1 min-w-0 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="text-sm font-black text-slate-900 leading-snug line-clamp-2">
-                          {dish.name}
-                        </h3>
-                        <button
-                          type="button"
-                          onClick={() => toggleFavorite(dish.id)}
-                          aria-label="Toggle favorite"
-                          className="shrink-0 p-1 text-slate-400 hover:text-[#D70F64]"
-                        >
-                          <Heart
-                            className={`w-4 h-4 ${
-                              isFav ? "fill-[#D70F64] text-[#D70F64]" : ""
-                            }`}
-                          />
-                        </button>
-                      </div>
-                      {dish.description && (
-                        <p className="text-[11px] text-slate-500 line-clamp-2 mt-1">
-                          {dish.description}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-between gap-2">
-                      <div className="flex items-baseline gap-1.5">
-                        {dish.sizes && dish.sizes.length > 1 ? (
-                          <span className="text-[11.5px] font-black text-[#D70F64] leading-tight tabular-nums">
-                            {dish.sizes
-                              .map((sz) => `${sz.name} Rs. ${sz.price}`)
-                              .join("  ·  ")}
-                          </span>
-                        ) : (
-                          <>
-                            <span className="text-base font-black text-[#D70F64] tabular-nums">
-                              Rs. {displayPrice}
-                            </span>
-                            {dish.discountPrice && dish.discountPrice < dish.price && (
-                              <span className="text-[11px] font-bold text-slate-400 line-through">
-                                Rs. {dish.price}
-                              </span>
-                            )}
-                          </>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        disabled={unavailable}
-                        onClick={() => {
-                          if (dish.sizes && dish.sizes.length > 1) {
-                            setSizeDish(dish);
-                            setSelectedSize(dish.sizes[0].name);
-                          } else {
-                            onAddToCart(dish, 1);
-                          }
-                        }}
-                        className={`inline-flex items-center justify-center gap-1 min-h-[40px] px-4 py-2 rounded-full text-xs font-black transition-[color,background-color,transform] duration-180 ${
-                          unavailable
-                            ? "bg-slate-100 text-slate-400 cursor-not-allowed"
-                            : "bg-[#D70F64] hover:bg-[#b80c55] text-white shadow-sm active:scale-95"
-                        }`}
-                      >
-                        <Plus className="w-4 h-4" />
-                        {isRestaurantClosed
-                          ? "Band hai"
-                          : qty > 0
-                            ? `Add (${qty})`
-                            : "Add"}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="w-24 h-24 rounded-xl overflow-hidden shrink-0 border border-slate-100">
-                    <LazyImage
-                      src={dish.imageUrl}
-                      alt={dish.name}
-                      className="w-full h-full"
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          sections.map((section) => (
+            <section
+              key={section.category}
+              id={categorySectionId(section.category)}
+              data-category={section.category}
+              aria-label={section.category}
+              className="scroll-mt-[190px]"
+            >
+              <h2 className="text-sm sm:text-base font-black tracking-tight text-slate-900 pt-2 pb-2.5">
+                {section.category}
+                <span className="ml-2 text-[11px] font-bold text-slate-400 tabular-nums">
+                  {section.dishes.length} items
+                </span>
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {section.dishes.map((dish, idx) => renderDishCard(dish, idx))}
+              </div>
+            </section>
+          ))
         )}
       </div>
 
-      {/* Size option sheet (Half ½ kg / Full 1 kg wagera, price ke saath) */}
-      {sizeDish && sizeDish.sizes && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50" onClick={() => setSizeDish(null)}>
-          <div
-            className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 pb-7 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
+      {/* Size option sheet (Half ½ kg / Full 1 kg wagera, price ke saath) —
+          neeche se spring ke saath aati hai, kheench kar ya bahir tap karke
+          band hoti hai. */}
+      <AnimatePresence>
+        {sizeDish && sizeDish.sizes && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55"
+            onClick={() => setSizeDish(null)}
           >
-            <h3 className="text-base font-black text-slate-900">{sizeDish.name}</h3>
-            <p className="text-xs text-slate-500 mt-0.5">Size chunein — har size ka price saath likha hai</p>
-            <div className="mt-4 space-y-2">
-              {sizeDish.sizes.map((sz) => (
-                <button
-                  key={sz.name}
-                  type="button"
-                  onClick={() => setSelectedSize(sz.name)}
-                  className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl border-2 text-sm font-black transition-all ${
-                    selectedSize === sz.name
-                      ? "border-[#D70F64] bg-pink-50 text-slate-900"
-                      : "border-slate-200 text-slate-700"
-                  }`}
-                >
-                  <span>{sz.name}</span>
-                  <span>Rs. {sz.price}</span>
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                onAddToCart(sizeDish, 1, { size: selectedSize });
-                setSizeDish(null);
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`${sizeDish.name} size chunein`}
+              initial={reducedMotion ? false : { y: "100%" }}
+              animate={{ y: 0 }}
+              exit={reducedMotion ? { opacity: 0 } : { y: "100%" }}
+              transition={springSmooth}
+              drag={reducedMotion ? false : "y"}
+              dragControls={sizeSheetDrag}
+              dragListener={false}
+              dragConstraints={{ top: 0, bottom: 0 }}
+              dragElastic={{ top: 0, bottom: 0.45 }}
+              onDragEnd={(_, info) => {
+                if (info.offset.y > 90 || info.velocity.y > 480) {
+                  setSizeDish(null);
+                }
               }}
-              className="mt-4 w-full py-3.5 rounded-2xl bg-[#D70F64] hover:bg-[#b80c55] text-white font-black text-sm active:scale-[0.98] transition-all"
+              className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl px-5 pt-2 pb-7 shadow-2xl will-change-transform"
+              onClick={(e) => e.stopPropagation()}
             >
-              Cart me dalo — Rs. {sizeDish.sizes.find((sz) => sz.name === selectedSize)?.price}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSizeDish(null)}
-              className="mt-2 w-full py-2.5 rounded-2xl text-slate-500 font-bold text-sm"
-            >
-              Band karo
-            </button>
-          </div>
-        </div>
-      )}
+              <div
+                onPointerDown={(e) => sizeSheetDrag.start(e)}
+                className="sm:hidden -mx-5 px-5 pt-2 pb-3 flex items-center justify-center touch-none cursor-grab active:cursor-grabbing"
+                aria-hidden="true"
+              >
+                <span className="w-11 h-1.5 rounded-full bg-slate-300" />
+              </div>
+              <h3 className="text-base font-black text-slate-900">{sizeDish.name}</h3>
+              <p className="text-xs text-slate-500 mt-0.5">Size chunein — har size ka price saath likha hai</p>
+              <div className="mt-4 space-y-2">
+                {sizeDish.sizes.map((sz) => (
+                  <button
+                    key={sz.name}
+                    type="button"
+                    onClick={() => setSelectedSize(sz.name)}
+                    aria-pressed={selectedSize === sz.name}
+                    className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl border-2 text-sm font-black transition-[border-color,background-color] duration-180 cursor-pointer active:scale-[0.99] ${
+                      selectedSize === sz.name
+                        ? "border-[#D70F64] bg-pink-50 text-slate-900"
+                        : "border-slate-200 text-slate-700"
+                    }`}
+                  >
+                    <span>{sz.name}</span>
+                    <span className="tabular-nums">Rs. {sz.price}</span>
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onAddToCart(sizeDish, 1, { size: selectedSize });
+                  setSizeDish(null);
+                }}
+                className="mt-4 w-full py-3.5 rounded-2xl bg-[#D70F64] hover:bg-[#b80c55] text-white font-black text-sm active:scale-[0.98] transition-transform cursor-pointer"
+              >
+                Cart me dalo — Rs. {sizeDish.sizes.find((sz) => sz.name === selectedSize)?.price}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSizeDish(null)}
+                className="mt-2 w-full py-2.5 rounded-2xl text-slate-500 font-bold text-sm cursor-pointer"
+              >
+                Band karo
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {/* Floating Cart Bar */}
+      {/* Floating Cart Bar — urti tasveer ka nishana yahi hai
+          (data-cart-target), utarne par uchhalta hai, total ghumta hai. */}
       {cartCountTotal > 0 && (
-        <div className="fixed bottom-[84px] lg:bottom-4 left-4 right-4 z-40 max-w-lg mx-auto animate-slide-up">
+        <motion.div
+          data-cart-target="mobile"
+          initial={reducedMotion ? false : { opacity: 0, y: 18 }}
+          animate={basketControls}
+          className="fixed bottom-[84px] lg:bottom-4 left-4 right-4 z-40 max-w-lg mx-auto will-change-transform"
+        >
           <button
             type="button"
             onClick={onViewCart}
             className="w-full min-h-[52px] py-3.5 px-5 rounded-2xl bg-[#D70F64]/95 backdrop-blur-md border border-white/25 hover:bg-[#b80c55] text-white shadow-xl shadow-pink-600/30 flex items-center justify-between font-black text-sm active:scale-[0.98] transition-[background-color,transform] duration-180 cursor-pointer"
           >
             <span className="inline-flex items-center gap-2">
-              <span className="w-6 h-6 rounded-lg bg-white/20 flex items-center justify-center text-xs">
+              <span
+                key={cartCountTotal}
+                className="animate-cart-pop w-6 h-6 rounded-lg bg-white/20 flex items-center justify-center text-xs tabular-nums"
+              >
                 {cartCountTotal}
               </span>
               <ShoppingBag className="w-4 h-4" />
               View Basket
             </span>
-            <span>Rs. {Math.round(cartPriceTotal).toLocaleString()}</span>
+            <RollingPrice value={cartPriceTotal} prefix="Rs. " />
           </button>
-        </div>
+        </motion.div>
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
-import { motion } from "motion/react";
-import { springSmooth } from "../utils/motion";
+import { AnimatePresence, motion, useDragControls } from "motion/react";
+import { springSmooth, usePrefersReducedMotion } from "../utils/motion";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -402,7 +402,33 @@ export default function CartDrawer({
     if (isOpen) setWizardStep(1);
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  /* Bottom sheet (mobile) / side drawer (desktop): band hone par bhi
+     naram exit animation chale, is liye early return nahi — neeche
+     AnimatePresence isOpen ko sambhalta hai. */
+  const reducedMotion = usePrefersReducedMotion();
+  const sheetDragControls = useDragControls();
+  const [isMobileSheet, setIsMobileSheet] = useState(
+    () => typeof window !== "undefined" && window.innerWidth < 768,
+  );
+  React.useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const onChange = () => setIsMobileSheet(mq.matches);
+    onChange();
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  // Checkout steps slide: aage jao to dayein se, peeche aao to bayein se.
+  const prevWizardStepRef = useRef(wizardStep);
+  const [stepDirection, setStepDirection] = useState(1);
+  const stepScrollRef = useRef<HTMLDivElement | null>(null);
+  React.useEffect(() => {
+    if (prevWizardStepRef.current !== wizardStep) {
+      setStepDirection(wizardStep > prevWizardStepRef.current ? 1 : -1);
+      prevWizardStepRef.current = wizardStep;
+      stepScrollRef.current?.scrollTo({ top: 0 });
+    }
+  }, [wizardStep]);
 
   const totalFoodItemsPrice = cartItems.reduce((acc, item) => acc + item.price * item.quantity, 0);
   
@@ -832,29 +858,72 @@ export default function CartDrawer({
   };
 
   return (
+    <AnimatePresence>
+      {isOpen && (
     <motion.div
       ref={dialogRef}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
-      className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-[2px]"
+      onClick={(e) => {
+        // Bahir (andhere par) tap = band.
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-end justify-center md:items-stretch md:justify-end bg-black/60 backdrop-blur-[2px]"
     >
-      {/* Tap space to slide out drawer */}
-      <div className="flex-1" onClick={onClose}></div>
-
       <motion.div
         role="dialog"
         aria-modal="true"
         aria-labelledby="cart-drawer-heading"
         tabIndex={-1}
-        initial={{ x: "100%", opacity: 0.92 }}
-        animate={{ x: 0, opacity: 1 }}
-        transition={springSmooth}
-        className="w-full max-w-md bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 h-full flex flex-col shadow-2xl border-l border-zinc-200 dark:border-zinc-800 will-change-transform"
+        initial={
+          reducedMotion
+            ? false
+            : isMobileSheet
+              ? { y: "100%" }
+              : { x: "100%", opacity: 0.92 }
+        }
+        animate={{ x: 0, y: 0, opacity: 1 }}
+        exit={
+          reducedMotion
+            ? { opacity: 0 }
+            : isMobileSheet
+              ? { y: "100%" }
+              : { x: "100%", opacity: 0.92 }
+        }
+        transition={reducedMotion ? { duration: 0 } : springSmooth}
+        drag={isMobileSheet && !reducedMotion ? "y" : false}
+        dragControls={sheetDragControls}
+        dragListener={false}
+        dragConstraints={{ top: 0, bottom: 0 }}
+        dragElastic={{ top: 0, bottom: 0.45 }}
+        onDragEnd={(_, info) => {
+          if (info.offset.y > 110 || info.velocity.y > 520) onClose();
+        }}
+        className="w-full max-w-md bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 h-[92dvh] md:h-full rounded-t-3xl md:rounded-none flex flex-col shadow-2xl border-t md:border-t-0 md:border-l border-zinc-200 dark:border-zinc-800 will-change-transform overflow-hidden"
       >
-        
-        {/* Banner with close */}
-        <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex items-center justify-between shadow-xs">
+        {/* Kheenchne wala handle (sirf mobile sheet par) */}
+        <div
+          onPointerDown={(e) => sheetDragControls.start(e)}
+          className="md:hidden pt-2.5 pb-1 flex items-center justify-center touch-none cursor-grab active:cursor-grabbing shrink-0 bg-white dark:bg-zinc-950"
+          aria-hidden="true"
+        >
+          <span className="w-11 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+        </div>
+
+        {/* Banner with close — header pakad kar bhi sheet kheench sakte hain */}
+        <div
+          onPointerDown={(e) => {
+            if (
+              isMobileSheet &&
+              !(e.target as Element).closest("button")
+            ) {
+              sheetDragControls.start(e);
+            }
+          }}
+          className="p-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex items-center justify-between shadow-xs shrink-0"
+        >
           <div className="flex items-center gap-2">
             <ShoppingBag className="w-5 h-5 text-[#D70F64]" />
             <h3 id="cart-drawer-heading" className="font-extrabold text-sm tracking-wide text-zinc-900 dark:text-zinc-100 uppercase">Your Food Cart</h3>
@@ -910,11 +979,26 @@ export default function CartDrawer({
           </div>
         )}
 
-        {/* List of items inside the drawer */}
-        <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-4 bg-white dark:bg-zinc-950">
+        {/* List of items inside the drawer — step badle to poora content
+            direction ke hisab se slide hota hai. */}
+        <div
+          ref={stepScrollRef}
+          className="flex-1 overflow-y-auto overscroll-contain p-4 bg-white dark:bg-zinc-950"
+        >
+          <motion.div
+            key={cartItems.length === 0 ? "empty" : wizardStep}
+            initial={
+              reducedMotion
+                ? false
+                : { opacity: 0, x: stepDirection * 28 }
+            }
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+            className="space-y-4 will-change-transform"
+          >
           
           {cartItems.length === 0 ? (
-            <div className="text-center py-16 px-6 space-y-3 animate-fade-in">
+            <div className="text-center py-16 px-6 space-y-3">
               <span className="mx-auto flex w-16 h-16 items-center justify-center rounded-full bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/10">
                 <ShoppingBag className="w-7 h-7 text-[#D70F64]" aria-hidden="true" />
               </span>
@@ -934,7 +1018,7 @@ export default function CartDrawer({
               </button>
             </div>
           ) : wizardStep === 1 ? (
-            <div className="space-y-3 animate-fade-in">
+            <div className="space-y-3">
               {hasFood && <DeliveryFeeProgress subtotal={totalFoodItemsPrice} />}
               {cartItems.filter((item) => item.quantity > 0).map((item, idx) => (
                 <div key={`${item.dishId}-${idx}`} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3.5 rounded-2xl shadow-xs transition-transform duration-300 md:hover:-translate-y-0.5">
@@ -1486,7 +1570,7 @@ export default function CartDrawer({
 
           {/* Step 3 — Payment: method + receipt, offers, pricing summary */}
           {cartItems.length > 0 && wizardStep === 3 && (
-            <div className="space-y-4 animate-fade-in">
+            <div className="space-y-4">
               {/* Payment Method Selector (ONLY Cash on Delivery & Easypaisa) */}
               <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3.5 rounded-xl space-y-2">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">
@@ -1861,7 +1945,7 @@ export default function CartDrawer({
               </div>
             </div>
           )}
-
+          </motion.div>
         </div>
 
         {/* Sticky wizard footer — Back / Next / Submit always visible, never scrolled away */}
@@ -1980,5 +2064,7 @@ export default function CartDrawer({
         }}
       />
     </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { motion } from "motion/react";
-import { springBouncy, springSnappy } from "../utils/motion";
+import { motion, useAnimationControls } from "motion/react";
+import { springSnappy, usePrefersReducedMotion } from "../utils/motion";
 import { Utensils, ShoppingBasket, Search, ShoppingBag, User, LogIn, ChevronRight } from "lucide-react";
 import { RollingPrice } from "./CartMotionEffects";
 
@@ -40,12 +40,34 @@ export default function BottomNavBar({
   const currentCartCount = activeModule === "grocery" ? groceryCartCount : cartCount;
   const currentCartTotal = activeModule === "grocery" ? groceryCartTotal : cartTotal;
   const [cartPulse, setCartPulse] = useState(0);
+  const reducedMotion = usePrefersReducedMotion();
+  const cartBarControls = useAnimationControls();
 
   useEffect(() => {
     const onLanded = () => setCartPulse((p) => p + 1);
     window.addEventListener("dadu-cart-landed", onLanded);
     return () => window.removeEventListener("dadu-cart-landed", onLanded);
   }, []);
+
+  // Urti tasveer cart par utre to banner halka uchhle. Pehle key badal kar
+  // poora banner remount hota tha, jis se RollingPrice ka odometer roll
+  // toot jata tha (total seedha nayi qeemat par kud jata tha). Ab wahi
+  // banner controls se uchhalta hai, total saath ghum kar badalta hai.
+  // Pehla item aate hi banner neeche se spring ke saath ubhre.
+  const cartBarVisible = !hideFloatingCart && currentCartCount > 0;
+  useEffect(() => {
+    if (!cartBarVisible || reducedMotion) return;
+    cartBarControls.start({ opacity: 1, y: 0, scale: 1, transition: springSnappy });
+  }, [cartBarVisible, reducedMotion, cartBarControls]);
+
+  useEffect(() => {
+    if (cartPulse === 0 || reducedMotion) return;
+    cartBarControls.start({
+      scale: [1, 1.045, 0.995, 1],
+      y: [0, -3, 0, 0],
+      transition: { duration: 0.42, ease: [0.22, 1, 0.36, 1] },
+    });
+  }, [cartPulse, reducedMotion, cartBarControls]);
 
   const handleTabClick = (tab: "food" | "grocery" | "search" | "account") => {
     if (tab === "food") {
@@ -95,10 +117,8 @@ export default function BottomNavBar({
       {!hideFloatingCart && currentCartCount > 0 && (
         <motion.div
           data-cart-target="mobile"
-          key={`floating-cart-wrap-${cartPulse}`}
-          initial={cartPulse > 0 ? { scale: 1.045, y: -2 } : { opacity: 0, y: 18 }}
-          animate={{ scale: 1, y: 0, opacity: 1 }}
-          transition={cartPulse > 0 ? springBouncy : springSnappy}
+          initial={reducedMotion ? false : { opacity: 0, y: 18 }}
+          animate={cartBarControls}
           className="fixed bottom-[84px] left-3 right-3 z-40 lg:hidden will-change-transform"
         >
           {activeModule === "grocery" ? (

@@ -62,10 +62,48 @@ export interface FlyToCartPayload {
 type FlyListener = (payload: FlyToCartPayload) => void;
 const flyListeners = new Set<FlyListener>();
 
-// Passively tracks the most recent tap/click position so ANY Add button in the
-// entire app triggers Fly-to-Cart from the exact button coordinates.
-let lastPointerPos: { x: number; y: number; ts: number } | null = null;
+// Passively tracks the most recent tap/click so ANY Add button in the entire
+// app triggers Fly-to-Cart. Tap ke saath us card ki sab se bari tasveer ka
+// centre bhi note kar lete hain — urti hui gol tasveer button se nahi, item
+// ki asal tasveer se uthti hai, is liye aankh ko saaf pata chalta hai ke
+// konsa item cart me gaya (home feed, deals rail, restaurant page, detail
+// sheet — sab jagah bina har card ko chhede).
+interface PointerSnapshot {
+  x: number;
+  y: number;
+  ts: number;
+  imgX?: number;
+  imgY?: number;
+}
+let lastPointerPos: PointerSnapshot | null = null;
 let pointerTrackerAttached = false;
+
+function findCardImageCenter(target: EventTarget | null): { x: number; y: number } | null {
+  if (!(target instanceof Element)) return null;
+  let node: Element | null = target;
+  // Button se upar card tak chadho; pehli satah jahan koi bari tasveer mile
+  // wahi item ki tasveer hai (vendor logo jaisi chhoti tasveer chhod do).
+  for (let depth = 0; node && depth < 7; depth++) {
+    const imgs = node.querySelectorAll?.("img");
+    if (imgs && imgs.length > 0) {
+      let best: { x: number; y: number; area: number } | null = null;
+      imgs.forEach((img) => {
+        const rect = img.getBoundingClientRect();
+        const area = rect.width * rect.height;
+        if (rect.width >= 56 && rect.height >= 56 && (!best || area > best.area)) {
+          best = {
+            x: rect.left + rect.width / 2,
+            y: rect.top + rect.height / 2,
+            area,
+          };
+        }
+      });
+      if (best) return best;
+    }
+    node = node.parentElement;
+  }
+  return null;
+}
 
 function ensurePointerTracker() {
   if (pointerTrackerAttached || typeof window === "undefined") return;
@@ -73,7 +111,14 @@ function ensurePointerTracker() {
   window.addEventListener(
     "pointerdown",
     (e: PointerEvent) => {
-      lastPointerPos = { x: e.clientX, y: e.clientY, ts: Date.now() };
+      const imgCenter = findCardImageCenter(e.target);
+      lastPointerPos = {
+        x: e.clientX,
+        y: e.clientY,
+        ts: Date.now(),
+        imgX: imgCenter?.x,
+        imgY: imgCenter?.y,
+      };
     },
     { passive: true, capture: true },
   );
@@ -81,12 +126,14 @@ function ensurePointerTracker() {
 
 export function triggerFlyToCart(payload: FlyToCartPayload = {}) {
   if (typeof window === "undefined") return;
+  ensurePointerTracker();
   const recentPointer =
     lastPointerPos && Date.now() - lastPointerPos.ts < 1800 ? lastPointerPos : null;
   const resolved: FlyToCartPayload = {
     imageUrl: payload.imageUrl,
-    x: payload.x ?? recentPointer?.x ?? window.innerWidth * 0.5,
-    y: payload.y ?? recentPointer?.y ?? window.innerHeight * 0.45,
+    // Tasveer ka centre pehle, warna tap ki jagah.
+    x: payload.x ?? recentPointer?.imgX ?? recentPointer?.x ?? window.innerWidth * 0.5,
+    y: payload.y ?? recentPointer?.imgY ?? recentPointer?.y ?? window.innerHeight * 0.45,
   };
   flyListeners.forEach((fn) => fn(resolved));
 }
@@ -163,10 +210,10 @@ export function FlyToCartLayer() {
 
         window.setTimeout(() => {
           window.dispatchEvent(new CustomEvent("dadu-cart-landed"));
-        }, 440);
+        }, 360);
         window.setTimeout(() => {
           setFlights((prev) => prev.filter((f) => f.id !== id));
-        }, 620);
+        }, 560);
       });
     };
 
@@ -203,7 +250,7 @@ export function FlyToCartLayer() {
             }}
             exit={{ opacity: 0 }}
             transition={{
-              duration: 0.52,
+              duration: 0.46,
               times: [0, 0.42, 1],
               ease: [0.22, 1, 0.36, 1],
             }}
@@ -227,7 +274,11 @@ export function FlyToCartLayer() {
 }
 
 /* ============================================================================
-   3. HERO PARALLAX BANNER (GPU scroll-linked depth for Hero rider artwork)
+   3. HERO BANNER — Ken Burns dheemi zoom + scroll parallax.
+   Wahi halki WebP (hero-banner.webp, ~75KB), koi nayi bhari tasveer nahi.
+   Zoom CSS transform animation hai (GPU); screen se bahir jate hi ruk jati
+   hai. Jagah aspect-ratio se pehle reserve hai, is liye load par layout
+   nahi hilta aur peeche garam pink rang dikhta hai, khali safed nahi.
    ============================================================================ */
 export function HeroParallaxBanner({
   src,
@@ -240,31 +291,56 @@ export function HeroParallaxBanner({
 }) {
   const reduced = usePrefersReducedMotion();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const { scrollYProgress } = useScroll({
     target: containerRef,
     offset: ["start start", "end start"],
   });
 
-  // Subtle depth parallax: image drifts smoothly and scales slightly as user scrolls past hero
-  const imageY = useTransform(scrollYProgress, [0, 1], [0, 28]);
-  const imageScale = useTransform(scrollYProgress, [0, 1], [1, 1.045]);
+  // Scroll par halki gehrai: tasveer content se dheere sarakti hai.
+  const imageY = useTransform(scrollYProgress, [0, 1], [0, 24]);
+
+  // Ken Burns sirf tab chale jab hero screen par ho.
+  useEffect(() => {
+    const container = containerRef.current;
+    const img = imgRef.current;
+    if (!container || !img || reduced) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        img.style.animationPlayState = entries[0]?.isIntersecting
+          ? "running"
+          : "paused";
+      },
+      { threshold: 0.05 },
+    );
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [reduced]);
 
   return (
     <motion.div
       ref={containerRef}
-      className={`rounded-[28px] overflow-hidden shadow-[0_10px_28px_rgba(31,27,22,0.09)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.42)] relative ${className}`}
+      className={`rounded-[28px] overflow-hidden shadow-[0_10px_28px_rgba(31,27,22,0.09)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.42)] relative aspect-[1154/721] bg-[#E21B70] ${className}`}
       initial={reduced ? false : { opacity: 0, y: 14, scale: 0.99 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
     >
-      <motion.img
-        src={src}
-        alt={alt}
-        style={reduced ? undefined : { y: imageY, scale: imageScale }}
-        className="w-full h-auto block will-change-transform"
-        loading="eager"
-        decoding="async"
-      />
+      <motion.div
+        style={reduced ? undefined : { y: imageY }}
+        className="absolute inset-0 will-change-transform"
+      >
+        <img
+          ref={imgRef}
+          src={src}
+          alt={alt}
+          className={`absolute inset-0 w-full h-full object-cover ${
+            reduced ? "" : "hero-kenburns"
+          }`}
+          loading="eager"
+          fetchPriority="high"
+          decoding="async"
+        />
+      </motion.div>
     </motion.div>
   );
 }

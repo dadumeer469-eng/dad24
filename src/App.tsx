@@ -540,7 +540,16 @@ export default function App() {
   const [dishes, setDishes] = useState<Dish[]>(() =>
     initialDishes.length > 0 ? initialDishes : LOCAL_DISHES,
   );
-  const [isLoadingDishes, setIsLoadingDishes] = useState(false);
+  // Catalog pehli dafa sync ho gaya? Menu local bundle/cache se foran
+  // paint hota hai, is liye skeleton sirf wahan dikhta hai jahan dikhane
+  // ko kuch nahi (search/filter/restaurant khali) aur sync baqi hai —
+  // asal content kabhi skeleton ke peeche nahi chhupta.
+  const [catalogSynced, setCatalogSynced] = useState(false);
+  useEffect(() => {
+    // Slow net par sync atke to skeleton hamesha ke liye na rahe.
+    const t = window.setTimeout(() => setCatalogSynced(true), 6000);
+    return () => window.clearTimeout(t);
+  }, []);
   const [orders, setOrders] = useState<Order[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [deliverySettings, setDeliverySettings] = useState<SystemSettings>(() => 
@@ -1975,7 +1984,7 @@ export default function App() {
   useEffect(() => {
     console.log("Trace: Initializing Menu collection listener...");
     let cancelled = false;
-    const fetchMenu = async () => {
+    const fetchMenuInner = async () => {
       // 24h TTL catalogue cache + granular delta: a fresh cache costs 0
       // catalogue reads, but the delta doc (1 cheap read, shared across
       // all 5 collections) patches in only the items the admin changed
@@ -2061,7 +2070,6 @@ export default function App() {
             list,
             patched.mode === "patched" ? patched.readAt : Date.now(),
           );
-          setIsLoadingDishes(false);
           preloadImages(list.slice(0, 4).map((d) => d.imageUrl));
           return;
         }
@@ -2074,7 +2082,6 @@ export default function App() {
         if (snapshot.empty) {
           console.log("Menu database is empty.");
           setDishes([]);
-          setIsLoadingDishes(false);
         } else {
           const list: Dish[] = [];
           snapshot.forEach((doc) => {
@@ -2084,7 +2091,6 @@ export default function App() {
             (a, b) => (a.position || 0) - (b.position || 0),
           );
           setDishes(mergedList);
-          setIsLoadingDishes(false);
           setCachedData("dadu_cached_dishes", mergedList);
           writeCatalogCache("menu", mergedList);
           preloadImages(mergedList.slice(0, 4).map((d) => d.imageUrl));
@@ -2136,10 +2142,16 @@ export default function App() {
       } catch (err) {
         if (cancelled) return;
         console.warn("Menu listening notice:", handleFirestoreError(err));
-        setIsLoadingDishes(false);
         // Offline/quota fallback: show the bundled dishes so the menu
         // never goes blank when Firestore can't be read.
         setDishes((prev) => (prev.length > 0 ? prev : LOCAL_DISHES));
+      }
+    };
+    const fetchMenu = async () => {
+      try {
+        await fetchMenuInner();
+      } finally {
+        if (!cancelled) setCatalogSynced(true);
       }
     };
     fetchMenu();
@@ -3634,7 +3646,7 @@ export default function App() {
       return;
     }
 
-    if (quantityToAdd > 0) {
+    if (quantityToAdd > 0 && !isCartOpen) {
       const selectedSizeImg = options?.size
         ? dish.sizes?.find((s) => s.name === options.size)?.imageUrl
         : undefined;
@@ -3721,7 +3733,7 @@ export default function App() {
         },
       ];
     });
-  }, [currentUser, groceryDeliveryConfig, groceryCartItems.length, cartItems]);
+  }, [currentUser, groceryDeliveryConfig, groceryCartItems.length, cartItems, isCartOpen]);
 
   const handleAddExclusiveDrink = (drink: any) => {
     const firstRestName =
@@ -4190,6 +4202,19 @@ export default function App() {
   };
 
   const handleUpdateCartQuantity = (dishId: string, qty: number) => {
+    // Stepper ka + bhi Add hai: tasveer cart tak ure (cart drawer khula ho
+    // to nahi — wahan nishana drawer ke peeche chhupa hota hai).
+    if (!isCartOpen) {
+      const currentQty = cartItems
+        .filter((item) => (item.baseDishId || item.dishId) === dishId || item.dishId === dishId)
+        .reduce((sum, item) => sum + item.quantity, 0);
+      if (qty > currentQty) {
+        const imgItem = cartItems.find(
+          (item) => item.dishId === dishId || (item.baseDishId || item.dishId) === dishId,
+        );
+        triggerFlyToCart({ imageUrl: imgItem?.imageUrl });
+      }
+    }
     // Exact match first (plain items and cart-drawer rows carry the real id).
     const exact = cartItems.find((item) => item.dishId === dishId);
     if (exact) {
@@ -5728,6 +5753,11 @@ export default function App() {
 
   const commonModals = (
     <Suspense fallback={null}>
+      {/* GPU Fly-to-Cart Arc Layer — commonModals me hai taake restaurant
+          page par bhi Add dabane se tasveer cart tak ure (pehle ye sirf
+          home wale return me tha, restaurant page par flight hoti hi
+          nahi thi). */}
+      <FlyToCartLayer />
       {/* Cart Slider Drawer */}
       {(() => {
         const firstItem = cartItems[0];
@@ -6706,6 +6736,8 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: "instant" });
           }}
           onAddToCart={handleAddToCart}
+          onUpdateQuantity={handleUpdateCartQuantity}
+          isLoading={!catalogSynced}
           cartItems={cartItems}
           cartCountTotal={cartCountTotal}
           cartPriceTotal={cartPriceTotal}
@@ -6811,9 +6843,6 @@ export default function App() {
         logoSrc={daduLogo}
         onSkip={handleSkipSplash}
       />
-
-      {/* GPU Fly-to-Cart Arc Layer */}
-      <FlyToCartLayer />
 
       {/* Google Maps Platform Quota Notice Banner */}
       {gmpQuotaExceeded && (
@@ -7111,9 +7140,48 @@ export default function App() {
                   transition={motionTransition(prefersReducedMotion, viewTransition)}
                 >
               <>
-                {/* Dadu Food hero banner — Foodpanda-style, richer: headline + rider + 4 service tiles */}
-                <section className="max-w-7xl mx-auto px-3.5 sm:px-4 pt-2 pb-1">
-                  {/* Hero banner with subtle scroll-linked depth parallax */}
+                {/* Pehli screen: saaf Roman Urdu jumla + bari garam tasveer
+                    (Ken Burns dheemi zoom ke saath, wahi halki WebP).
+                    Jumla <p> hai, heading nahi — SEO structure waisa hi. */}
+                <section className="max-w-7xl mx-auto px-3.5 sm:px-4 pt-3 pb-1">
+                  <motion.div
+                    initial={prefersReducedMotion ? false : "hidden"}
+                    animate="show"
+                    variants={{
+                      hidden: {},
+                      show: { transition: { staggerChildren: 0.07 } },
+                    }}
+                    className="pb-2.5"
+                  >
+                    <p className="text-[26px] leading-tight sm:text-4xl font-black tracking-tight text-[#14141A] dark:text-[#F5F5F8]">
+                      {["Dadu,", "bhook", "lagi", "hai?"].map((word, i) => (
+                        <motion.span
+                          key={word}
+                          variants={{
+                            hidden: { opacity: 0, y: 16 },
+                            show: {
+                              opacity: 1,
+                              y: 0,
+                              transition: { type: "spring", stiffness: 320, damping: 24 },
+                            },
+                          }}
+                          className={`inline-block ${i === 1 ? "text-[#D70F64] dark:text-[#FF4D94]" : ""} ${i > 0 ? "ml-[0.28em]" : ""}`}
+                        >
+                          {word}
+                        </motion.span>
+                      ))}
+                    </p>
+                    <motion.p
+                      variants={{
+                        hidden: { opacity: 0, y: 10 },
+                        show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1] } },
+                      }}
+                      className="mt-1 text-[13px] sm:text-sm font-semibold text-[#5A5A6B] dark:text-[#A3A3B5]"
+                    >
+                      Garam khana chunein — hum seedha aapke ghar tak layenge.
+                    </motion.p>
+                  </motion.div>
+                  {/* Hero banner: Ken Burns zoom + scroll parallax */}
                   <HeroParallaxBanner
                     src="/images/home/hero-banner.webp"
                     alt="Dadu Food — Fast Delivery, 25–35 min, COD & EasyPaisa"
@@ -7771,6 +7839,9 @@ export default function App() {
 
                     {selectedRestaurant === "All Restaurants" && activeCategory === "All" && !searchQuery && quickFilter === "all" && !showFavoritesOnly ? (
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+                        {!catalogSynced && uniqueRestaurants.length === 0 && (
+                          <MenuSkeleton count={6} />
+                        )}
                         {uniqueRestaurants.map((vendor) => {
                             const vendorAllDishes = catalogDishes.filter(
                               (d) =>
@@ -7833,7 +7904,8 @@ export default function App() {
                                       src={vendorImageUrl}
                                       alt={`${vendor} restaurant in Dadu`}
                                       className="w-full h-full"
-                                      imgClassName={`object-cover transition-transform duration-300 ${!openStatus.isOpen ? "grayscale-[35%]" : ""}`}
+                                      dimmed={!openStatus.isOpen}
+                                      imgClassName="object-cover"
                                     />
                                   ) : (
                                     <div className="w-full h-full flex items-center justify-center bg-[#1D1D26]">
@@ -7947,7 +8019,7 @@ export default function App() {
                       </div>
                     ) : (
                       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
-                        {isLoadingDishes
+                        {!catalogSynced && filteredDishes.length === 0
                         ? <MenuSkeleton count={8} />
                         : visibleFoodDishes.map((dish, idx) => {
                             const dishRestaurantName =
@@ -7980,18 +8052,16 @@ export default function App() {
                               />
                             );
                           })}
-                      {!isLoadingDishes && foodBatchHasMore && (
+                      {foodBatchHasMore && (
                         <div
                           ref={foodBatchObserverRef}
-                          className="col-span-full flex items-center justify-center gap-2 py-4"
+                          className="col-span-full grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5"
                           aria-hidden="true"
                         >
-                          <span className="text-xs font-semibold text-[#5A5A6B] dark:text-[#A3A3B5]">
-                            Loading more dishes…
-                          </span>
+                          <MenuSkeleton count={4} />
                         </div>
                       )}
-                      {!isLoadingDishes && !foodBatchHasMore && filteredDishes.length > 0 && (
+                      {!foodBatchHasMore && filteredDishes.length > 0 && (
                         <p className="col-span-full text-center text-[11px] font-semibold text-[#5A5A6B] dark:text-[#A3A3B5] py-2">
                           Showing {visibleFoodDishes.length} of {filteredDishes.length} dishes
                         </p>
@@ -7999,7 +8069,7 @@ export default function App() {
                       </div>
                     )}
 
-                    {!isLoadingDishes && filteredDishes.length === 0 && (
+                    {catalogSynced && filteredDishes.length === 0 && (
                       <div className="bg-white dark:bg-[#14141A] border border-[#E6E6EE] dark:border-[#272733] p-8 sm:p-10 rounded-3xl text-center space-y-4 shadow-xs max-w-md mx-auto">
                         <div className="w-14 h-14 bg-[#D70F64]/10 rounded-2xl flex items-center justify-center mx-auto">
                           {showFavoritesOnly ? (

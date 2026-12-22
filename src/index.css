@@ -298,6 +298,49 @@
   }
 }
 
+/* Blur-up image reveal (LazyImage): tasveer dhundli se saaf hoti hai.
+   Sirf opacity + halka blur, 350ms — kamzor phone par bhi sasta hai kyunke
+   chhoti thumbnails par lagta hai aur load ke baad filter hat jata hai.
+   data-loaded=false par opacity 0 hai taake shimmer skeleton pehle dikhe,
+   phir tasveer dhundli ubhar kar saaf ho. */
+.lazy-blur-img {
+  /* scale bhi shaamil hai taake card hover-zoom (Tailwind scale property)
+     is transition se takra kar jhatka na khaye. */
+  transition: opacity 0.35s ease-out, filter 0.35s ease-out, scale 0.3s ease-out;
+}
+.lazy-blur-img[data-loaded="false"] {
+  opacity: 0;
+  filter: blur(6px) saturate(1.15);
+}
+.lazy-blur-img[data-loaded="true"] {
+  opacity: 1;
+  filter: blur(0) saturate(1);
+}
+/* Band restaurant ki tasveer halki grey rehti hai — blur-up ke baad bhi.
+   (Tailwind ki grayscale/opacity utility filter/opacity par is class se
+   takrati thi, is liye wo haalat yahan data attribute se sambhali hai.) */
+.lazy-blur-img[data-loaded="true"][data-dim="true"] {
+  opacity: 0.8;
+  filter: grayscale(35%);
+}
+
+/* Hero Ken Burns: bari tasveer bohat dheere zoom hoti hai (18s, aage-peeche).
+   Sirf transform, GPU par chalta hai. Screen se bahir jane par JS
+   animation-play-state paused kar deta hai taake battery/CPU bache.
+   Reduced-motion par upar wali global rule isay band kar deti hai. */
+@keyframes hero-kenburns {
+  from {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  to {
+    transform: scale(1.08) translate3d(-1.2%, -1.5%, 0);
+  }
+}
+.hero-kenburns {
+  animation: hero-kenburns 18s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
 @keyframes pulse-subtle {
   0%, 100% {
     opacity: 0.72;

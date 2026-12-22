@@ -98,7 +98,8 @@ export const DashboardMenuItemCard = React.memo(function DashboardMenuItemCard({
           }
           alt={`${dish.name} from ${dishRestaurantName}`}
           className="w-full h-full"
-          imgClassName={`object-cover group-hover:scale-[1.07] transition-transform duration-300 ease-out will-change-transform ${isRestaurantClosed ? "grayscale-[35%] opacity-80" : ""}`}
+          dimmed={isRestaurantClosed}
+          imgClassName="object-cover group-hover:scale-[1.07] transition-transform duration-300 ease-out will-change-transform"
         />
 
         {dish.isAvailable && quantityInCart > 0 ? (
