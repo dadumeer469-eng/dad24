@@ -802,11 +802,11 @@ export function getShopOpenStatus(
   // regardless of older per-shop hours stored in admin/Firestore.
   // Owner exception (21 Dec 2026): Puff & Stuff Cafe raat 1 baje tak.
   const isPuff = shopName.trim().toLowerCase() === "puff & stuff cafe";
-  const openStr = "16:00";
+  const openStr = isPuff ? "15:00" : "16:00";
   const closeStr = isPuff ? "01:00" : "00:00";
   const openFormatted = formatTime12h(openStr) || "12:00 PM";
   const closeFormatted = formatTime12h(closeStr) || "11:00 PM";
-  const hoursText = isPuff ? "4:00 PM – 1:00 AM" : ORDERING_HOURS_TEXT;
+  const hoursText = isPuff ? "3:00 PM – 1:00 AM" : ORDERING_HOURS_TEXT;
 
   const isClosed = Boolean(isClosedOverride);
 
@@ -832,7 +832,7 @@ export function getShopOpenStatus(
   if (openMin !== null && closeMin !== null) {
     const nowMin = nowMinutesPKT();
     const withinHours = isPuff
-      ? nowMin >= 16 * 60 || nowMin < 60 // 4 PM – 1 AM
+      ? nowMin >= 15 * 60 || nowMin < 60 // 3 PM – 1 AM
       : isOrderingOpenPKT();
     if (!withinHours) {
       return {
@@ -858,7 +858,7 @@ const SHOP_DESCRIPTIONS: Record<string, { oneLineDescription: string; servesCuis
     servesCuisine: ["Pizza", "Broast", "BBQ", "Rolls"],
   },
   "puff & stuff cafe": {
-    oneLineDescription: "Pizza, BBQ, karahi, handi and biryani in Dadu. Open 4 PM to 1 AM.",
+    oneLineDescription: "Pizza, BBQ, karahi, handi and biryani in Dadu. Open 3 PM to 1 AM.",
     servesCuisine: ["Pizza", "BBQ", "Karahi & Handi", "Rice & Biryani"],
   },
 };

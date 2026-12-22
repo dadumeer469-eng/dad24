@@ -377,7 +377,7 @@ const RESTAURANT_DEFAULT_HOURS: Record<string, { open: string; close: string }> 
   // out of hours.
   "D Pizza Food": { open: "16:00", close: "00:00" },
   // 21 Dec 2026: Puff & Stuff Cafe, 4pm–1am Pakistan time (owner: raat 1 baje tak).
-  "Puff & Stuff Cafe": { open: "16:00", close: "01:00" },
+  "Puff & Stuff Cafe": { open: "15:00", close: "01:00" },
 };
 const DEFAULT_FOOD_HOURS = { open: "09:00", close: "23:00" };
 
@@ -5094,7 +5094,7 @@ export default function App() {
   const checkIsRestaurantClosed = React.useCallback((restaurantName?: string) => {
     const fallbackName = "Dadu Fast Food & Kitchen";
     const nameToUse = restaurantName || fallbackName;
-    // Asal timing force (22 Dec 2026): D Pizza 4 PM–12 AM, Puff 4 PM–1 AM
+    // Asal timing force (22 Dec 2026): D Pizza 4 PM–12 AM, Puff 3 PM–1 AM
     // Pakistan time. Admin/Firestore ki purani setting (masalan 09:00)
     // in dono par asar nahi karegi; sirf band karne wala toggle chalega.
     const forcedHours = restaurantHoursPKT(nameToUse);
@@ -7930,7 +7930,7 @@ export default function App() {
                                     <span>
                                       {openStatus.isOpen
                                         ? "Khula hai"
-                                        : "Band hai · shaam 4 baje khulega"}
+                                        : `Band hai · ${openingTimeDisplay(vendor)} khulega`}
                                     </span>
                                   </div>
 
@@ -8538,7 +8538,7 @@ export default function App() {
             </p>
             <p className="font-semibold text-[#111118] dark:text-[#F5F5F8]">Khulne ka time (Pakistan time)</p>
             <p>D Pizza Food: 4:00 PM – 12:00 AM</p>
-            <p>Puff &amp; Stuff Cafe: 4:00 PM – 1:00 AM</p>
+            <p>Puff &amp; Stuff Cafe: 3:00 PM – 1:00 AM</p>
             <p>
               Support:{" "}
               <a href="mailto:support@dadufood.pk" className="text-[#D70F64] dark:text-[#FF4D94] hover:underline font-bold min-h-[24px] inline-flex items-center">

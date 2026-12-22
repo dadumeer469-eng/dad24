@@ -979,7 +979,7 @@ export function TrendingNow({
                   }`}
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-white" aria-hidden="true" />
-                  {closed ? "Band hai · shaam 4 baje khulega" : "Khula hai"}
+                  {closed ? `Band hai · ${openingTimeDisplay(restaurant.name)} khulega` : "Khula hai"}
                 </span>
               </button>
               <div className="p-4 flex flex-col gap-1 flex-1">

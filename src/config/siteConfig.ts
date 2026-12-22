@@ -69,11 +69,11 @@ export const ORDERING_HOURS_TEXT = "4:00 PM – 12:00 AM";
  * Asal restaurant timing (Pakistan time) — single source of truth.
  * Admin/Firestore me purani setting (masalan subah 09:00) pari ho to bhi
  * user ko yehi time dikhega aur ordering yehi time par khulegi.
- * D Pizza Food: 4:00 PM – 12:00 AM. Puff & Stuff Cafe: 4:00 PM – 1:00 AM.
+ * D Pizza Food: 4:00 PM – 12:00 AM. Puff & Stuff Cafe: 3:00 PM – 1:00 AM.
  */
 export const RESTAURANT_HOURS_PKT: Record<string, { open: string; close: string; text: string }> = {
   "d pizza food": { open: "16:00", close: "00:00", text: "4:00 PM – 12:00 AM" },
-  "puff & stuff cafe": { open: "16:00", close: "01:00", text: "4:00 PM – 1:00 AM" },
+  "puff & stuff cafe": { open: "15:00", close: "01:00", text: "3:00 PM – 1:00 AM" },
 };
 
 export function restaurantHoursPKT(restaurantName?: string | null) {

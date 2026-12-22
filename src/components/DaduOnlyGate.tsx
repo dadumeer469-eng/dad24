@@ -354,8 +354,8 @@ export default function DaduOnlyGate({
             color: "#8a7a82",
           }}
         >
-          Dadu me khana shaam 4:00 baje se raat 12:00 baje tak milta hai
-          (Puff &amp; Stuff Cafe raat 1:00 baje tak).
+          Dadu me khana shaam 3:00 baje se milta hai — Puff &amp; Stuff Cafe
+          3:00 PM se raat 1:00 baje tak, D Pizza Food 4:00 PM se raat 12:00 baje tak.
         </p>
       </div>
     </div>

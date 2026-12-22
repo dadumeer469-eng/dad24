@@ -25,7 +25,7 @@ import { getDefaultRestaurantImage } from "../data";
 import { LazyImage } from "./LazyImage";
 import { RollingPrice } from "./CartMotionEffects";
 import { springSmooth, springSnappy, usePrefersReducedMotion } from "../utils/motion";
-import { restaurantHoursText } from "../config/siteConfig";
+import { restaurantHoursText, openingTimeDisplay } from "../config/siteConfig";
 import { matchesFoodSearch } from "../utils/catalogNormalizer";
 
 interface FoodpandaRestaurantPageProps {
@@ -255,7 +255,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
       } ${isRestaurantClosed ? "bg-[#B91C1C]/95" : "bg-[#15803D]/95"}`}
     >
       <span className="w-1.5 h-1.5 rounded-full bg-white" aria-hidden="true" />
-      {isRestaurantClosed ? "Band hai · shaam 4 baje khulega" : "Khula hai"}
+      {isRestaurantClosed ? `Band hai · ${openingTimeDisplay(restaurantName)} khulega` : "Khula hai"}
     </span>
   );
 
@@ -493,7 +493,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
               {isRestaurantClosed
-                ? `Band hai — shaam 4:00 baje khulega. Timing: ${restaurantHoursText(restaurantName)} (Pakistan time). Menu dekh sakte hain, order khulne par karein.`
+                ? `Band hai — ${openingTimeDisplay(restaurantName)} khulega. Timing: ${restaurantHoursText(restaurantName)} (Pakistan time). Menu dekh sakte hain, order khulne par karein.`
                 : "Your pinned location is outside our regular delivery range."}
             </span>
           </div>
