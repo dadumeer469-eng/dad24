@@ -1,12 +1,13 @@
 import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
-import DaduOnlyGate from './components/DaduOnlyGate.tsx';
 import ErrorBoundary from './components/ErrorBoundary.tsx';
 
-// App (aur us ke Firebase catalog reads) tabhi load hoti hai jab Dadu-only
-// gate confirm kar de ke banda Dadu city me hai — ya /admin / search bot ho.
-// Bahir wale ke liye menu ka data Firebase se aata hi nahi, load bachta hai.
+// Koi location gate nahi (user, 22 Dec 2026): site khulte hi seedha menu
+// khulta hai, Facebook in-app browser ho ya Chrome. Location sirf order
+// ke waqt optional pin ke liye li jati hai (src/utils/orderLocation.ts).
+// App lazy hi rehti hai taake pehla paint halka rahe; Firebase load kam
+// wala kaam (catalog/settings cache) waisa hi qaim hai.
 const App = lazy(() => import('./App.tsx'));
 import AppToastBridge, { installAlertToastBridge } from './components/AppToastBridge.tsx';
 import './index.css';
@@ -58,28 +59,26 @@ console.error = (...args: unknown[]) => {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <DaduOnlyGate>
-        <Suspense
-          fallback={
-            <div
-              style={{
-                minHeight: '100dvh',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                background: '#fff7fa',
-                color: '#E21B70',
-                fontWeight: 800,
-                fontSize: 17,
-              }}
-            >
-              Dadu Food khul raha hai…
-            </div>
-          }
-        >
-          <App />
-        </Suspense>
-      </DaduOnlyGate>
+      <Suspense
+        fallback={
+          <div
+            style={{
+              minHeight: '100dvh',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              background: '#fff7fa',
+              color: '#E21B70',
+              fontWeight: 800,
+              fontSize: 17,
+            }}
+          >
+            Dadu Food khul raha hai…
+          </div>
+        }
+      >
+        <App />
+      </Suspense>
       <AppToastBridge />
     </ErrorBoundary>
   </StrictMode>,

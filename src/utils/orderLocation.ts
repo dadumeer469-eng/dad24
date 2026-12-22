@@ -19,10 +19,8 @@ export interface OrderCoords {
 
 /**
  * Facebook / Instagram / Messenger (aur Threads) ka in-app browser.
- * Sirf inhi pehchane hue in-app browsers ko gate bypass milta hai;
- * Chrome / normal browser is pattern me nahi aata.
- * Note: facebookexternalhit jaisa social bot is me nahi aata (wo gate
- * me isSearchBot me alag se hai, SEO ke liye).
+ * In me order ke waqt permission prompt aata hi nahi, is liye pin sirf
+ * tab li jati hai jab permission pehle se granted ho.
  */
 export function isMetaInAppBrowser(userAgent: string): boolean {
   return /FBAN|FBAV|FB_IAB|FB4A|FBIOS|Instagram|Messenger|Orca-Android|Barcelona|Threads/i.test(
