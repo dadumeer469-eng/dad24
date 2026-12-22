@@ -137,6 +137,30 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
     }
   });
 }
+// Promo banner ki ghari (midnight tak countdown) — apni state apne andar,
+// taake har second sirf ye chhota sa hissa re-render ho, poori App nahi.
+// Dikhai bilkul waisi hi hai jaisi pehle banner ke andar thi.
+function PromoCountdownClock() {
+  const secondsUntilMidnight = () => {
+    const now = new Date();
+    const midnight = new Date(now);
+    midnight.setHours(24, 0, 0, 0);
+    return Math.max(0, Math.floor((midnight.getTime() - now.getTime()) / 1000));
+  };
+  const [sec, setSec] = useState(secondsUntilMidnight);
+  useEffect(() => {
+    const interval = setInterval(() => setSec(secondsUntilMidnight()), 1000);
+    return () => clearInterval(interval);
+  }, []);
+  return (
+    <span className="bg-white/20 px-2.5 py-1 rounded-lg font-mono text-xs font-black tabular-nums">
+      {String(Math.floor(sec / 3600)).padStart(2, "0")}:
+      {String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}:
+      {String(sec % 60).padStart(2, "0")}
+    </span>
+  );
+}
+
 const VoiceOrderModal = lazyWithRetry(() => import("./components/VoiceOrderModal"));
 const ChatAgentModal = lazyWithRetry(() => import("./components/ChatAgentModal"));
 const IncomingCallModal = lazyWithRetry(() => import("./components/IncomingCallModal"));
@@ -669,7 +693,14 @@ export default function App() {
   }>({ minutes: 0, seconds: 0 });
 
   // Deal of the Hour ticking clock countdown in App.tsx
+  // Smooth fix: interval sirf tab chale jab countdown asal me chal raha ho.
+  // Pehle 0:00 (deal OFF, aam haalat) par bhi har second naya object banta
+  // tha, jis se poori App (saara home feed) har second re-render hoti thi —
+  // kamzor phone / Facebook browser par yahi sab se bara lag tha.
+  const dealCountdownRunning =
+    dealTimeLeft.minutes > 0 || dealTimeLeft.seconds > 0;
   useEffect(() => {
+    if (!dealCountdownRunning) return;
     const timer = setInterval(() => {
       setDealTimeLeft((prev) => {
         if (prev.seconds > 0) {
@@ -677,12 +708,12 @@ export default function App() {
         } else if (prev.minutes > 0) {
           return { minutes: prev.minutes - 1, seconds: 59 };
         } else {
-          return { minutes: 0, seconds: 0 }; // Keep it at 0:00 (deal is OFF)
+          return prev; // 0:00 — wahi object, koi re-render nahi
         }
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [dealCountdownRunning]);
 
   // Deal timer 0:00 par Firestore me band karna sirf admin ka kaam hai.
   // Pehle har visitor (guest bhi) page khulte hi ye write try karta tha
@@ -1106,15 +1137,26 @@ export default function App() {
   // reappear shortly after scrolling stops.
   const [isScrolling, setIsScrolling] = useState(false);
   const scrollIdleTimerRef = useRef<number | null>(null);
+  // Smooth fix: isScrolling sirf Install bubble ko chhupane ke kaam aata hai.
+  // Pehle bubble ho ya na ho, har scroll-shuruaat par ye state badalti thi aur
+  // poori App (saara feed) scroll ke pehle frame par re-render hoti thi.
+  // Ab bubble na ho to scroll handler kuch nahi karta.
+  const showInstallBubbleRef = useRef(false);
+  showInstallBubbleRef.current = showInstallBubble;
   useEffect(() => {
     const onScroll = () => {
-      setIsScrolling((prev) => (prev ? prev : true));
-      if (scrollIdleTimerRef.current) window.clearTimeout(scrollIdleTimerRef.current);
-      scrollIdleTimerRef.current = window.setTimeout(() => setIsScrolling(false), 700);
+      if (!showInstallBubbleRef.current) return;
       // The Install pill is a top-of-page promo: once the user scrolls into
       // content, dismiss it for this session so it never covers the promo
       // bar, product cards, or section text.
-      if (window.scrollY > 300) setShowInstallBubble(false);
+      if (window.scrollY > 300) {
+        setShowInstallBubble(false);
+        setIsScrolling(false);
+        return;
+      }
+      setIsScrolling((prev) => (prev ? prev : true));
+      if (scrollIdleTimerRef.current) window.clearTimeout(scrollIdleTimerRef.current);
+      scrollIdleTimerRef.current = window.setTimeout(() => setIsScrolling(false), 700);
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
@@ -1457,23 +1499,10 @@ export default function App() {
 
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
 
-  // Free-delivery countdown: real deadline — offer ends at midnight tonight (local time).
-  const secondsUntilMidnight = () => {
-    const now = new Date();
-    const midnight = new Date(now);
-    midnight.setHours(24, 0, 0, 0);
-    return Math.max(0, Math.floor((midnight.getTime() - now.getTime()) / 1000));
-  };
+  // Promo countdown ka ticking hissa PromoCountdownClock (file ke top par)
+  // apne andar rakhta hai — pehle har second ki state yahan thi, jis se
+  // poori App har second re-render hoti thi (scroll lag ki bari wajah).
   const [promoBannerDismissed, setPromoBannerDismissed] = useState(false);
-  const [promoCountdownSec, setPromoCountdownSec] = useState(secondsUntilMidnight);
-
-  useEffect(() => {
-    if (promoBannerDismissed) return;
-    const interval = setInterval(() => {
-      setPromoCountdownSec(secondsUntilMidnight());
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [promoBannerDismissed]);
 
   useEffect(() => {
     const onQuotaExceeded = () => setGmpQuotaExceeded(true);
@@ -6061,7 +6090,7 @@ export default function App() {
     visibleItems: visibleFoodDishes,
     hasMore: foodBatchHasMore,
     observerTargetRef: foodBatchObserverRef,
-  } = useLazyBatchLoad<Dish>(sortedFilteredDishes, 24);
+  } = useLazyBatchLoad<Dish>(sortedFilteredDishes, 12);
 
   const cartCountTotal = cartItems.reduce(
     (acc, item) => acc + item.quantity,
@@ -7655,11 +7684,7 @@ export default function App() {
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="bg-white/20 px-2.5 py-1 rounded-lg font-mono text-xs font-black tabular-nums">
-                          {String(Math.floor(promoCountdownSec / 3600)).padStart(2, "0")}:
-                          {String(Math.floor((promoCountdownSec % 3600) / 60)).padStart(2, "0")}:
-                          {String(promoCountdownSec % 60).padStart(2, "0")}
-                        </span>
+                        <PromoCountdownClock />
                         <button
                           type="button"
                           onClick={() => setPromoBannerDismissed(true)}
@@ -9091,7 +9116,7 @@ export default function App() {
             animate={{ opacity: isScrolling ? 0 : 1, scale: 1, x: 0 }}
             exit={{ opacity: 0, scale: 0.8, x: -50 }}
             style={{ pointerEvents: isScrolling ? "none" : "auto" }}
-            className={`fixed ${cartCountTotal > 0 ? 'bottom-[140px]' : 'bottom-[76px]'} left-4 z-40 md:hidden bg-zinc-900/90 backdrop-blur-md border border-zinc-800 shadow-xl rounded-full p-1.5 min-h-[44px] flex items-center gap-1 hover:bg-zinc-800 transition-[color,background-color,border-color,transform,opacity] duration-180`}
+            className={`fixed ${cartCountTotal > 0 ? 'bottom-[140px]' : 'bottom-[76px]'} left-4 z-40 md:hidden bg-zinc-900/95 border border-zinc-800 shadow-xl rounded-full p-1.5 min-h-[44px] flex items-center gap-1 hover:bg-zinc-800 transition-[color,background-color,border-color,transform,opacity] duration-180`}
           >
             <button
               type="button"

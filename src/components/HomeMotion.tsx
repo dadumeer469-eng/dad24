@@ -26,18 +26,34 @@ import {
 export function OffersMarquee({ items }: { items: string[] }) {
   const reduced = usePrefersReducedMotion();
   const row = [...items, ...items];
+  // Smooth fix: pehle ye ticker motion (JS requestAnimationFrame) se hamesha
+  // chalta rehta tha — screen se bahir ho tab bhi. Ab CSS animation hai
+  // (compositor par, JS bilkul nahi) aur screen se bahir jane par ruk jata
+  // hai. Raftaar aur dikhai bilkul waisi hi (28s me aadha chakkar).
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [inView, setInView] = useState(true);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => setInView(entries[0]?.isIntersecting ?? true),
+      { threshold: 0.05 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   return (
     <div
+      ref={wrapRef}
       aria-hidden="true"
       className="relative overflow-hidden bg-[#14141A] py-2.5 select-none"
     >
-      <motion.div
-        className="flex w-max items-center gap-0"
-        animate={reduced ? { x: "0%" } : { x: ["0%", "-50%"] }}
-        transition={
+      <div
+        className={`flex w-max items-center gap-0 ${reduced ? "" : "animate-marquee"}`}
+        style={
           reduced
-            ? { duration: 0 }
-            : { duration: 28, repeat: Infinity, ease: "linear" }
+            ? undefined
+            : { animationPlayState: inView ? "running" : "paused" }
         }
       >
         {row.map((item, i) => (
@@ -49,7 +65,7 @@ export function OffersMarquee({ items }: { items: string[] }) {
             <Zap className="w-3.5 h-3.5 shrink-0 text-[#E21B70]" />
           </span>
         ))}
-      </motion.div>
+      </div>
     </div>
   );
 }
@@ -128,19 +144,15 @@ export function ShimmerImage({
   loading?: "lazy" | "eager";
   children?: ReactNode;
 }) {
-  const reduced = usePrefersReducedMotion();
   const [loaded, setLoaded] = useState(false);
   return (
     <div
       className={`relative overflow-hidden bg-[#efe9df] dark:bg-[#1D1D26] ${className}`}
     >
+      {/* Smooth fix: pehle har loading tasveer ke peeche motion (JS) pulse
+          chalta tha; ab wahi CSS skeleton hai jo LazyImage istemal karta hai. */}
       {!loaded && (
-        <motion.div
-          aria-hidden="true"
-          className="absolute inset-0 bg-white/45 dark:bg-white/10"
-          animate={reduced ? { opacity: 0.3 } : { opacity: [0.25, 0.65, 0.25] }}
-          transition={reduced ? { duration: 0 } : shimmerPulse}
-        />
+        <div aria-hidden="true" className="absolute inset-0 skeleton-box" />
       )}
       <img
         src={src}
@@ -185,17 +197,32 @@ export function OffersCarousel({
   const [api, setApi] = useState<CarouselApi>();
   const [paused, setPaused] = useState(false);
   const reduced = usePrefersReducedMotion();
+  // Smooth fix: carousel screen se bahir ho to autoplay ruk jaye — pehle
+  // feed scroll karte hue bhi har 3.5s me ye slide badalta rehta tha.
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [inView, setInView] = useState(true);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => setInView(entries[0]?.isIntersecting ?? true),
+      { threshold: 0.1 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
-    if (!api || paused || reduced) return;
+    if (!api || paused || reduced || !inView) return;
     const id = setInterval(() => api.scrollNext(), 3500);
     return () => clearInterval(id);
-  }, [api, paused, reduced]);
+  }, [api, paused, reduced, inView]);
 
   if (dishes.length === 0) return null;
 
   return (
     <motion.div
+      ref={wrapRef}
       initial={reduced ? false : { opacity: 0, y: 18 }}
       whileInView={reduced ? undefined : { opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-60px" }}

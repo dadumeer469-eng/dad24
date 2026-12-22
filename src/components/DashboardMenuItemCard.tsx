@@ -56,8 +56,8 @@ export const DashboardMenuItemCard = React.memo(function DashboardMenuItemCard({
       whileHover={reduceMotion ? undefined : { y: -4 }}
       whileTap={reduceMotion ? undefined : { scale: 0.985 }}
       transition={springSnappy}
-      className={`bg-white dark:bg-[#14141A] rounded-2xl overflow-hidden shadow-[0_1px_4px_rgba(0,0,0,0.07)] hover:shadow-[0_12px_28px_rgba(31,27,22,0.11)] dark:hover:shadow-[0_14px_30px_rgba(0,0,0,0.45)] hover:border-[#D70F64]/35 transition-[box-shadow,border-color] duration-200 flex flex-col group relative text-[#14141A] dark:text-[#F5F5F8] border border-[#f0f0f0] dark:border-[#2A2A35] will-change-transform ${
-        isRestaurantClosed ? "opacity-75 grayscale-[15%]" : ""
+      className={`bg-white dark:bg-[#14141A] rounded-2xl overflow-hidden shadow-[0_1px_4px_rgba(0,0,0,0.07)] hover:shadow-[0_12px_28px_rgba(31,27,22,0.11)] dark:hover:shadow-[0_14px_30px_rgba(0,0,0,0.45)] hover:border-[#D70F64]/35 transition-[box-shadow,border-color] duration-200 flex flex-col group relative text-[#14141A] dark:text-[#F5F5F8] border border-[#f0f0f0] dark:border-[#2A2A35] ${
+        isRestaurantClosed ? "opacity-75" : ""
       }`}
     >
       {/* Sold Out Overlay */}
@@ -75,7 +75,7 @@ export const DashboardMenuItemCard = React.memo(function DashboardMenuItemCard({
           par saaf laal badge hai, naam aur pink price waisay hi dikhte hain,
           aur + button band rehta hai taake order na ho sake. */}
       {isRestaurantClosed && (
-        <span className="absolute top-2 left-2 z-20 inline-flex items-center gap-1 rounded-full bg-[#B91C1C]/95 backdrop-blur-md border border-white/25 text-white text-[10px] font-extrabold px-2.5 py-1 shadow-md">
+        <span className="absolute top-2 left-2 z-20 inline-flex items-center gap-1 rounded-full bg-[#B91C1C]/95 border border-white/25 text-white text-[10px] font-extrabold px-2.5 py-1 shadow-md">
           <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
           Band hai · {openingTimeDisplay(dishRestaurantName, openingTime)} khulega
         </span>
@@ -99,7 +99,7 @@ export const DashboardMenuItemCard = React.memo(function DashboardMenuItemCard({
           alt={`${dish.name} from ${dishRestaurantName}`}
           className="w-full h-full"
           dimmed={isRestaurantClosed}
-          imgClassName="object-cover group-hover:scale-[1.07] transition-transform duration-300 ease-out will-change-transform"
+          imgClassName="object-cover group-hover:scale-[1.07] transition-transform duration-300 ease-out"
         />
 
         {dish.isAvailable && quantityInCart > 0 ? (

@@ -41,7 +41,7 @@
 // the chips div inside #catalog-section in place.
 
 import { openingTimeDisplay, restaurantPriorityRank } from "../config/siteConfig";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
   ArrowRight,
@@ -640,7 +640,7 @@ export function CategoryIconRow({
               className={`relative inline-flex items-center gap-2 shrink-0 min-h-[48px] pl-1.5 pr-3.5 py-1.5 rounded-full border cursor-pointer transition-[color,background-color,border-color,box-shadow] duration-180 ${
                 isSelected
                   ? "bg-[#D70F64] border-[#D70F64] text-white shadow-[0_6px_16px_rgba(215,15,100,0.32)]"
-                  : "bg-white/90 dark:bg-[#14141A]/90 backdrop-blur-md border-[#E6E6EE] dark:border-[#272733] text-[#14141A] dark:text-[#F5F5F8] shadow-[0_1px_4px_rgba(0,0,0,0.06)] hover:border-[#D70F64]/50"
+                  : "bg-white/95 dark:bg-[#14141A]/95 border-[#E6E6EE] dark:border-[#272733] text-[#14141A] dark:text-[#F5F5F8] shadow-[0_1px_4px_rgba(0,0,0,0.06)] hover:border-[#D70F64]/50"
               }`}
             >
               <span
@@ -772,6 +772,21 @@ export function PromoBannerCarousel({
   const reduceMotion = useReducedMotion();
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false);
+  // Smooth fix: banner screen se bahir ho to autoplay ruk jaye — pehle
+  // neeche feed scroll karte hue bhi har 5 second me ye section re-render
+  // hota aur nayi tasveer load hoti thi.
+  const [inView, setInView] = useState(true);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => setInView(entries[0]?.isIntersecting ?? true),
+      { threshold: 0.1 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const slides = useMemo<PromoSlide[]>(() => {
     const available = dishes.filter(isOrderableDish);
@@ -814,19 +829,19 @@ export function PromoBannerCarousel({
   }, [dishes, foodDeliveryFee, deliveryTimeText]);
 
   useEffect(() => {
-    if (slides.length <= 1 || reduceMotion || paused) return;
+    if (slides.length <= 1 || reduceMotion || paused || !inView) return;
     const t = window.setInterval(
       () => setActive((a) => (a + 1) % slides.length),
       5000,
     );
     return () => window.clearInterval(t);
-  }, [slides.length, reduceMotion, paused]);
+  }, [slides.length, reduceMotion, paused, inView]);
 
   if (slides.length === 0) return null;
   const slide = slides[active % slides.length];
 
   return (
-    <section aria-label="Promotions" className="max-w-7xl mx-auto mt-6 px-4">
+    <section ref={sectionRef} aria-label="Promotions" className="max-w-7xl mx-auto mt-6 px-4">
       <div
         className="rounded-3xl overflow-hidden bg-[#14141A] shadow-[0_8px_24px_rgba(0,0,0,0.18)]"
         onMouseEnter={() => setPaused(true)}
@@ -1007,7 +1022,7 @@ export function TrendingNow({
                 )}
                 {/* Sirf ek badge: asal haal — khula hai ya band hai */}
                 <span
-                  className={`absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full backdrop-blur-md border border-white/25 px-2.5 py-1 text-[11px] font-extrabold text-white shadow ${
+                  className={`absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-white/25 px-2.5 py-1 text-[11px] font-extrabold text-white shadow ${
                     closed ? "bg-[#B91C1C]/95" : "bg-[#15803D]/95"
                   }`}
                 >

@@ -13,9 +13,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
  */
 export function useLazyBatchLoad<T>(items: T[], batchSize: number = 12) {
   const [visibleCount, setVisibleCount] = useState<number>(batchSize);
-  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
   const [sentinel, setSentinel] = useState<HTMLDivElement | null>(null);
-  const isLoadingMoreRef = useRef<boolean>(false);
   const itemsLengthRef = useRef(items.length);
   itemsLengthRef.current = items.length;
 
@@ -37,21 +35,20 @@ export function useLazyBatchLoad<T>(items: T[], batchSize: number = 12) {
 
   useEffect(() => {
     if (!hasMore || !sentinel) return;
+    // Smooth fix: pehle har batch se pehle 100ms ki nakli deri + do extra
+    // state changes (isLoadingMore on/off) hote thay — har batch par poori
+    // App teen dafa re-render hoti thi aur items "aa rahe hain" par rukte
+    // thay. Ab batch foran aata hai, aur sentinel 600px pehle hi trigger
+    // ho jata hai taake cards screen par aane se pehle tayyar hon.
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting && !isLoadingMoreRef.current) {
-          isLoadingMoreRef.current = true;
-          setIsLoadingMore(true);
-          setTimeout(() => {
-            setVisibleCount((prev) =>
-              Math.min(prev + batchSize, itemsLengthRef.current),
-            );
-            setIsLoadingMore(false);
-            isLoadingMoreRef.current = false;
-          }, 100);
+        if (entries[0].isIntersecting) {
+          setVisibleCount((prev) =>
+            Math.min(prev + batchSize, itemsLengthRef.current),
+          );
         }
       },
-      { root: null, rootMargin: "200px", threshold: 0.1 },
+      { root: null, rootMargin: "600px", threshold: 0.1 },
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
@@ -66,7 +63,7 @@ export function useLazyBatchLoad<T>(items: T[], batchSize: number = 12) {
     hasMore,
     visibleCount,
     totalCount: items.length,
-    isLoadingMore,
+    isLoadingMore: false,
     observerTargetRef,
     loadMore: () =>
       setVisibleCount((prev) => Math.min(prev + batchSize, items.length)),

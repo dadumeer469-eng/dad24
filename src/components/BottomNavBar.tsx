@@ -184,7 +184,7 @@ export default function BottomNavBar({
             </svg>
           </span>
 
-          <div className="relative flex items-stretch justify-between rounded-full bg-white/85 dark:bg-[#1B1B23]/85 backdrop-blur-md px-1.5 py-1.5 shadow-[0_10px_30px_rgba(215,15,100,0.28),0_4px_14px_rgba(0,0,0,0.10)] ring-1 ring-[#F6C9DD]/70 dark:ring-[#2A1A22]">
+          <div className="relative flex items-stretch justify-between rounded-full bg-white/95 dark:bg-[#1B1B23]/95 px-1.5 py-1.5 shadow-[0_10px_30px_rgba(215,15,100,0.28),0_4px_14px_rgba(0,0,0,0.10)] ring-1 ring-[#F6C9DD]/70 dark:ring-[#2A1A22]">
             {/* Food Tab */}
             <motion.button
               type="button"

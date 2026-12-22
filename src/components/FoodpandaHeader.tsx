@@ -288,9 +288,9 @@ export default function FoodpandaHeader({
     <>
       {/* Foodpanda Signature Pink Header — smooth frosted-glass compact transition on scroll */}
       <header
-        className={`sm:sticky sm:top-0 relative z-40 text-white transition-[background-color,box-shadow,backdrop-filter] duration-250 ${
+        className={`sm:sticky sm:top-0 relative z-40 text-white transition-[background-color,box-shadow] duration-250 ${
           isScrolled
-            ? "bg-[#E21B70]/92 backdrop-blur-xl shadow-[0_8px_28px_rgba(215,15,100,0.28)]"
+            ? "bg-[#E21B70] shadow-[0_8px_28px_rgba(215,15,100,0.28)]"
             : "bg-[#E21B70] shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
         }`}
       >
