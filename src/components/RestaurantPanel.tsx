@@ -1655,18 +1655,19 @@ export default function RestaurantPanel({
                       </div>
                     </div>
 
-                    <div className="mt-2.5 flex items-end gap-2">
-                      <div
-                        className="grid gap-1.5"
-                        style={{
-                          gridTemplateColumns: `repeat(${Math.min(4, 1 + (dish.sizes?.length || 0))}, minmax(0, 1fr))`,
-                          width: dish.sizes?.length ? undefined : "8rem",
-                          flex: dish.sizes?.length ? 1 : undefined,
-                        }}
-                      >
-                      <label className="block">
-                        <span className="block text-[11px] font-semibold text-zinc-500 truncate">
-                          Price (Rs.)
+                    {/* Price boxes get the full card width so the whole
+                        number (e.g. 1150) and label (Medium/Large) always
+                        show; Save lives in the action row below instead of
+                        squeezing this row. */}
+                    <div
+                      className="mt-2.5 grid w-full gap-1.5"
+                      style={{
+                        gridTemplateColumns: `repeat(${Math.max(2, Math.min(4, 1 + (dish.sizes?.length || 0)))}, minmax(0, 1fr))`,
+                      }}
+                    >
+                      <label className="block min-w-0">
+                        <span className="block text-[11px] leading-4 font-semibold text-zinc-500 truncate">
+                          Price
                         </span>
                         <input
                           inputMode="numeric"
@@ -1676,13 +1677,13 @@ export default function RestaurantPanel({
                               price: e.target.value.replace(/[^\d]/g, ""),
                             })
                           }
-                          className="mt-0.5 w-full min-h-[40px] rounded-lg border border-zinc-300 px-2 text-sm font-bold outline-none focus:border-[#D70F64] focus:ring-2 focus:ring-[#D70F64]/15"
+                          className="mt-0.5 w-full min-w-0 min-h-[42px] rounded-lg border border-zinc-300 px-1 text-center text-[15px] font-bold tabular-nums outline-none focus:border-[#D70F64] focus:ring-2 focus:ring-[#D70F64]/15"
                         />
                       </label>
                       {(dish.sizes || []).map((size, i) => (
-                        <label key={size.name} className="block">
-                          <span className="block text-[11px] font-semibold text-zinc-500 truncate">
-                            {size.name} (Rs.)
+                        <label key={size.name} className="block min-w-0">
+                          <span className="block text-[11px] leading-4 font-semibold text-zinc-500 truncate">
+                            {size.name}
                           </span>
                           <input
                             inputMode="numeric"
@@ -1692,17 +1693,18 @@ export default function RestaurantPanel({
                               next[i] = e.target.value.replace(/[^\d]/g, "");
                               setEdit(dish, { sizePrices: next });
                             }}
-                            className="mt-0.5 w-full min-h-[40px] rounded-lg border border-zinc-300 px-2 text-sm font-bold outline-none focus:border-[#D70F64] focus:ring-2 focus:ring-[#D70F64]/15"
+                            className="mt-0.5 w-full min-w-0 min-h-[42px] rounded-lg border border-zinc-300 px-1 text-center text-[15px] font-bold tabular-nums outline-none focus:border-[#D70F64] focus:ring-2 focus:ring-[#D70F64]/15"
                           />
                         </label>
                       ))}
                     </div>
 
+                    <div className="mt-2 grid grid-cols-[1.3fr_1.25fr_0.8fr] gap-1.5">
                       <button
                         type="button"
                         onClick={() => handleSaveItem(dish)}
                         disabled={!dirty || saving}
-                        className={`shrink-0 min-h-[40px] px-3.5 rounded-lg text-[13px] font-bold flex items-center justify-center gap-1.5 transition ${
+                        className={`min-w-0 min-h-[42px] px-1 rounded-lg text-xs min-[400px]:text-[13px] font-bold flex items-center justify-center gap-1 whitespace-nowrap transition ${
                           dirty
                             ? "bg-[#D70F64] hover:bg-[#B80C54] text-white cursor-pointer active:scale-[0.97]"
                             : savedId === dish.id
@@ -1711,11 +1713,11 @@ export default function RestaurantPanel({
                         }`}
                       >
                         {saving ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <Loader2 className="w-3.5 h-3.5 min-[400px]:w-4 min-[400px]:h-4 shrink-0 animate-spin" />
                         ) : savedId === dish.id ? (
-                          <CheckCircle2 className="w-4 h-4" />
+                          <CheckCircle2 className="w-3.5 h-3.5 min-[400px]:w-4 min-[400px]:h-4 shrink-0" />
                         ) : (
-                          <Save className="w-4 h-4" />
+                          <Save className="w-3.5 h-3.5 min-[400px]:w-4 min-[400px]:h-4 shrink-0" />
                         )}
                         {saving
                           ? "Save…"
@@ -1723,18 +1725,16 @@ export default function RestaurantPanel({
                             ? "Save ho gaya"
                             : "Save karein"}
                       </button>
-                    </div>
-                    <div className="mt-2 grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() => openEditForm(dish)}
-                        className={`min-h-[40px] rounded-lg text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition ${
+                        className={`min-w-0 min-h-[42px] px-1 rounded-lg text-xs min-[400px]:text-[13px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer active:scale-[0.98] transition ${
                           editingId === dish.id
                             ? "bg-zinc-900 text-white"
                             : "bg-zinc-100 hover:bg-zinc-200 text-zinc-800"
                         }`}
                       >
-                        <Pencil className="w-3.5 h-3.5" />
+                        <Pencil className="w-3.5 h-3.5 shrink-0 max-[399px]:hidden" />
                         Naam / Tasveer
                       </button>
                       <button
@@ -1745,9 +1745,9 @@ export default function RestaurantPanel({
                             confirmDeleteId === dish.id ? null : dish.id,
                           );
                         }}
-                        className="min-h-[40px] rounded-lg bg-white border border-red-200 hover:bg-red-50 text-red-600 text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition"
+                        className="min-w-0 min-h-[42px] px-1 rounded-lg bg-white border border-red-200 hover:bg-red-50 text-red-600 text-xs min-[400px]:text-[13px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer active:scale-[0.98] transition"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-3.5 h-3.5 shrink-0 max-[399px]:hidden" />
                         Delete
                       </button>
                     </div>
