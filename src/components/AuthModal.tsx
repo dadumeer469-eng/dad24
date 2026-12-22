@@ -618,7 +618,7 @@ export default function AuthModal({
   };
 
   const headingText = isStaffMode
-    ? "Staff & Admin Login"
+    ? "Restaurant / Staff Login"
     : step === "create_pin"
     ? isLegacyMigration
       ? "Apna PIN Set Karein"
@@ -630,7 +630,7 @@ export default function AuthModal({
     : "Welcome to Dadu Food";
 
   const subHeadingText = isStaffMode
-    ? "Authorized Dadu Food staff & riders only"
+    ? "Restaurant wale apni email aur password likhein — admin, staff aur rider bhi yehi se aayein"
     : step === "create_pin"
     ? `Number ${phoneNumber} ke liye 4-digit PIN banayein — koi SMS nahi`
     : step === "enter_pin"
@@ -699,7 +699,7 @@ export default function AuthModal({
                   <input
                     type="text"
                     required
-                    placeholder="Staff Email or Phone"
+                    placeholder="Email likhein (restaurant / staff)"
                     aria-label="Staff email or phone number"
                     autoComplete="username"
                     value={phoneNumber}
@@ -712,7 +712,7 @@ export default function AuthModal({
                   <input
                     type="password"
                     required
-                    placeholder="Staff Password"
+                    placeholder="Password likhein"
                     aria-label="Staff password"
                     autoComplete="current-password"
                     value={password}
@@ -1046,7 +1046,7 @@ export default function AuthModal({
                 setIsStaffMode(!isStaffMode);
                 resetForStaffToggle();
               }}
-              aria-label={isStaffMode ? "Switch to customer login" : "Admin / Staff Login"}
+              aria-label={isStaffMode ? "Switch to customer login" : "Restaurant / Admin / Staff Login"}
               className="w-full min-h-[52px] mt-2 bg-[#E21B70]/[0.06] dark:bg-[#E21B70]/10 hover:bg-[#E21B70]/10 dark:hover:bg-[#E21B70]/15 border-2 border-[#E21B70]/40 hover:border-[#E21B70] text-[#C40E5C] dark:text-[#FF4D94] font-black text-sm rounded-2xl px-4 py-3 flex items-center justify-center gap-2.5 shadow-2xs transition-all duration-180 active:scale-[0.97] cursor-pointer"
             >
               {isStaffMode ? (
@@ -1054,7 +1054,7 @@ export default function AuthModal({
               ) : (
                 <UserCog className="w-5 h-5 shrink-0" />
               )}
-              <span>{isStaffMode ? "Customer Login" : "Admin / Staff Login"}</span>
+              <span>{isStaffMode ? "Customer Login" : "Restaurant / Admin / Staff Login"}</span>
               <ArrowRight className="w-4 h-4 shrink-0" />
             </button>
           </div>

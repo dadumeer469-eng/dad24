@@ -139,6 +139,7 @@ import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/
 // Staff-only panels load on demand so the first paint stays fast for customers
 const AdminPanel = lazyWithRetry(() => import("./components/AdminPanel"));
 const RiderPanel = lazyWithRetry(() => import("./components/RiderPanel"));
+const RestaurantPanel = lazyWithRetry(() => import("./components/RestaurantPanel"));
 // Map components load on demand (Leaflet ~148 KB): they only render after
 // a user action, and each returns null while closed, so lazy-loading is
 // safe — the map chunk downloads on first open, not on first paint.
@@ -838,6 +839,12 @@ export default function App() {
     typeof window !== "undefined" &&
     window.location.pathname.replace(/^\/+|\/+$/g, "") === "admin",
   );
+  // /restaurant: restaurant ki apni ID ka rasta. Panel sirf tab khulta
+  // hai jab login wale ka role "restaurant" ho; warna staff login khulta hai.
+  const [isRestaurantPanelOpen, setIsRestaurantPanelOpen] = useState(() =>
+    typeof window !== "undefined" &&
+    window.location.pathname.replace(/^\/+|\/+$/g, "") === "restaurant",
+  );
   const [activeDetailDish, setActiveDetailDish] = useState<Dish | null>(null);
   const [isTrackingModalOpen, setIsTrackingModalOpen] = useState(false);
   const [isDirectChatOpen, setIsDirectChatOpen] = useState(false);
@@ -858,6 +865,9 @@ export default function App() {
     // (isAdminConsoleOpen, initialised from the URL above), so it must
     // never render the 404 view.
     if (p === "admin") return "home";
+    // /restaurant bhi page nahi hai — restaurant panel / staff login
+    // khulta hai, 404 kabhi nahi.
+    if (p === "restaurant") return "home";
     if (p === "") return "home";
     if (p.startsWith("shop/")) return "home";
     const infoSlugs = ["about", "terms", "privacy-policy", "refund-policy", "contact", "partner-with-us", "become-a-rider"];
@@ -1778,9 +1788,12 @@ export default function App() {
     let unsubscribe = () => {};
     
     const initializeUser = async () => {
-      const isAdminRoute =
-        typeof window !== "undefined" &&
-        window.location.pathname.replace(/^\/+|\/+$/g, "") === "admin";
+      const routePath =
+        typeof window !== "undefined"
+          ? window.location.pathname.replace(/^\/+|\/+$/g, "")
+          : "";
+      const isAdminRoute = routePath === "admin";
+      const isRestaurantRoute = routePath === "restaurant";
       const savedPhone = localStorage.getItem("dadu_user_phone");
       if (savedPhone) {
         let userData: any = null;
@@ -1811,8 +1824,19 @@ export default function App() {
           const finalProfile = { uid: userUid, ...userData } as UserProfile;
           setCurrentUser(finalProfile);
           setCachedData("dadu_cached_user", finalProfile);
-          if (finalProfile.role === "admin" || finalProfile.role === "staff") {
+          if (finalProfile.role === "restaurant") {
+            // Restaurant ki ID: session wapas aate hi apna panel khule.
+            setIsAdminConsoleOpen(false);
+            setIsRestaurantPanelOpen(true);
+          } else if (finalProfile.role === "admin" || finalProfile.role === "staff") {
             if (isAdminRoute) setIsAdminConsoleOpen(true);
+            if (isRestaurantRoute) {
+              setIsRestaurantPanelOpen(false);
+              openStaffLogin();
+            }
+          } else if (isRestaurantRoute) {
+            setIsRestaurantPanelOpen(true);
+            openStaffLogin();
           } else if (isAdminRoute) {
             // /admin par buyer (jaise "meer") login hai — pehle console band
             // ho kar home dikhta tha aur admin khulta hi nahi tha. Ab staff
@@ -1841,8 +1865,18 @@ export default function App() {
                 };
           setCurrentUser(fallback);
           setCachedData("dadu_cached_user", fallback);
-          if (fallback.role === "admin" || fallback.role === "staff") {
+          if (fallback.role === "restaurant") {
+            setIsAdminConsoleOpen(false);
+            setIsRestaurantPanelOpen(true);
+          } else if (fallback.role === "admin" || fallback.role === "staff") {
             if (isAdminRoute) setIsAdminConsoleOpen(true);
+            if (isRestaurantRoute) {
+              setIsRestaurantPanelOpen(false);
+              openStaffLogin();
+            }
+          } else if (isRestaurantRoute) {
+            setIsRestaurantPanelOpen(true);
+            openStaffLogin();
           } else if (isAdminRoute) {
             setIsAdminConsoleOpen(true);
             openStaffLogin();
@@ -1860,6 +1894,7 @@ export default function App() {
           activeStatus === "locked" ||
           activeStatus === "blocked" ||
           activeRole === "rider" ||
+          activeRole === "restaurant" ||
           Boolean(userData?.needsUnblockAlert);
         if (needsLiveProfile) {
           unsubscribe = onSnapshot(
@@ -1871,6 +1906,11 @@ export default function App() {
                 setCachedData("dadu_cached_user", liveProfile);
                 if (liveProfile.role !== "admin" && liveProfile.role !== "staff" && !isAdminRoute) {
                   setIsAdminConsoleOpen(false);
+                }
+                // Malik ID band kar de (role badal jaye / blocked) to
+                // panel khud band ho jaye.
+                if (liveProfile.role !== "restaurant") {
+                  setIsRestaurantPanelOpen(false);
                 }
               }
             },
@@ -1885,8 +1925,13 @@ export default function App() {
         if (isAdminRoute) {
           setIsAdminConsoleOpen(true);
           openStaffLogin();
+        } else if (isRestaurantRoute) {
+          setIsAdminConsoleOpen(false);
+          setIsRestaurantPanelOpen(true);
+          openStaffLogin();
         } else {
           setIsAdminConsoleOpen(false);
+          setIsRestaurantPanelOpen(false);
         }
       }
     };
@@ -3295,6 +3340,7 @@ export default function App() {
     }
     setActiveTrackingOrder(null);
     setIsAdminConsoleOpen(false);
+    setIsRestaurantPanelOpen(false);
     setIsSignOutConfirmOpen(false);
   };
 
@@ -4458,6 +4504,15 @@ export default function App() {
       ...item,
       commission: item.commission || 0,
     }));
+    // Order kis restaurant ka hai — restaurant panel isi se apne orders
+    // pehchanta hai. Order ka tareeka (WhatsApp) bilkul waisa hi hai.
+    const orderRestaurantNames: string[] = Array.from(
+      new Set<string>(
+        itemsWithCommission
+          .map((item: any) => String(item.restaurantName || "").trim())
+          .filter(Boolean),
+      ),
+    );
 
     const totalCommission = itemsWithCommission.reduce(
       (acc, itm) => acc + (itm.commission || 0) * itm.quantity,
@@ -4478,6 +4533,8 @@ export default function App() {
       address: `${details.location.area}, ${details.location.street}`,
       location: details.location,
       items: itemsWithCommission,
+      restaurantName: orderRestaurantNames[0] || undefined,
+      restaurantNames: orderRestaurantNames.length > 0 ? orderRestaurantNames : undefined,
       totalPrice: itemsTotal,
       deliveryFee: finalFee,
       riderTip: riderTip > 0 ? riderTip : undefined,
@@ -4676,7 +4733,7 @@ export default function App() {
               });
             } else {
               const data = snap.data();
-              if (!["admin", "staff", "rider"].includes(data.role)) {
+              if (!["admin", "staff", "rider", "restaurant"].includes(data.role)) {
                 await setDoc(guestRef, {
                   ordersCount: increment(1),
                   totalOrders: increment(1),
@@ -6149,8 +6206,11 @@ export default function App() {
               }
             }
 
-            if (!staffData || !["admin", "staff", "rider"].includes(staffData.role)) {
-              throw new Error("No authorized staff, admin, or rider account found with these credentials.");
+            if (!staffData || !["admin", "staff", "rider", "restaurant"].includes(staffData.role)) {
+              throw new Error("No authorized staff, admin, rider, or restaurant account found with these credentials.");
+            }
+            if (staffData.status === "blocked" || staffData.isBlacklisted) {
+              throw new Error("Ye ID band kar di gayi hai. Malik se rabta karein.");
             }
 
             // Authenticate via Firebase Auth Email/Password (or stored staff password field in Firestore)
@@ -6174,6 +6234,11 @@ export default function App() {
             window.dispatchEvent(new StorageEvent("storage", { key: "dadu_user_phone" }));
             if (staffData.role === "admin" || staffData.role === "staff") {
               setIsAdminConsoleOpen(true);
+              setIsRestaurantPanelOpen(false);
+            } else if (staffData.role === "restaurant") {
+              // Restaurant apne panel me jaye, admin console me nahi.
+              setIsAdminConsoleOpen(false);
+              setIsRestaurantPanelOpen(true);
             }
             setIsAuthOpen(false);
             setAuthInitialStaffMode(false);
@@ -6213,8 +6278,8 @@ export default function App() {
             if (data.status === "blocked" || data.isBlacklisted) {
               throw new Error("This account has been restricted. Please use the Contact page for support.");
             }
-            if (data.role === "admin" || data.role === "staff" || data.role === "rider") {
-              throw new Error("Staff and riders must sign in using Staff Login.");
+            if (data.role === "admin" || data.role === "staff" || data.role === "rider" || data.role === "restaurant") {
+              throw new Error("Restaurant, staff aur rider sirf Staff Login se aayein — dadufood.store/restaurant khol kar apni email aur password likhein.");
             }
 
             const patch: Record<string, any> = {
@@ -6621,7 +6686,7 @@ export default function App() {
     );
   }
 
-  if (isUserOutOfRange && currentUser?.role !== "admin" && currentUser?.role !== "rider") {
+  if (isUserOutOfRange && currentUser?.role !== "admin" && currentUser?.role !== "rider" && currentUser?.role !== "restaurant") {
     return (
       <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center p-6 text-center">
         <div className="w-24 h-24 mb-6 rounded-3xl bg-gradient-to-br from-[#D70F64] to-red-500 flex items-center justify-center shadow-2xl shadow-[#D70F64]/20 animate-pulse">
@@ -6702,6 +6767,26 @@ export default function App() {
           </button>
         </div>
       </div>
+    );
+  }
+
+  if (currentUser?.role === "restaurant" && isRestaurantPanelOpen) {
+    return (
+      <Suspense
+        fallback={
+          <div className="min-h-screen flex items-center justify-center bg-[#f7f4ee]">
+            <AppLoadingState label="Restaurant Panel khul raha hai..." />
+          </div>
+        }
+      >
+        <RestaurantPanel
+          currentUser={currentUser}
+          dishes={dishes}
+          deliverySettings={deliverySettings}
+          onLogout={() => performLogout(false)}
+          onClose={() => setIsRestaurantPanelOpen(false)}
+        />
+      </Suspense>
     );
   }
 
@@ -8548,6 +8633,10 @@ export default function App() {
               <li>
                 <a href="/admin" onClick={(e) => { e.preventDefault(); if (currentUser?.role === "admin" || currentUser?.role === "staff") { setIsAdminConsoleOpen(true); } else { setIsAdminConsoleOpen(true); openStaffLogin(); } }} className="flex min-h-[44px] items-center justify-between gap-2 py-2 hover:text-[#D70F64] dark:hover:text-[#FF4D94] active:scale-[0.98] transition-[color,transform] cursor-pointer">
                   Admin Login
+                  <ChevronRight className="w-4 h-4 shrink-0 opacity-50" />
+                </a>
+                <a href="/restaurant" onClick={(e) => { e.preventDefault(); if (currentUser?.role === "restaurant") { setIsRestaurantPanelOpen(true); } else { setIsRestaurantPanelOpen(true); openStaffLogin(); } }} className="flex min-h-[44px] items-center justify-between gap-2 py-2 hover:text-[#D70F64] dark:hover:text-[#FF4D94] active:scale-[0.98] transition-[color,transform] cursor-pointer">
+                  Restaurant Login
                   <ChevronRight className="w-4 h-4 shrink-0 opacity-50" />
                 </a>
               </li>

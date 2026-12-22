@@ -123,3 +123,13 @@ export function openingTimeDisplay(
 export function restaurantHoursText(restaurantName?: string | null): string {
   return restaurantHoursPKT(restaurantName)?.text || ORDERING_HOURS_TEXT;
 }
+
+/** Site par maujood teen restaurant (exact naam — menu items ke
+ *  restaurantName aur settings ke restaurantStatuses ki keys yehi hain).
+ *  Restaurant ID banate waqt malik inhi me se chunta hai taake naam ki
+ *  ghalti se panel khali na ho jaye. */
+export const RESTAURANT_NAMES = [
+  "The Zavii's Cafe",
+  "Puff & Stuff Cafe",
+  "D Pizza Food",
+] as const;

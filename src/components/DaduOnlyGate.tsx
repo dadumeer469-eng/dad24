@@ -14,6 +14,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
  *                  karke dobara try ka saaf rasta diya jata hai.
  *
  * /admin is lock se bahir hai taake malik kahin se bhi admin khol sake.
+ * /restaurant bhi lock se bahir hai taake restaurant wala kahin se bhi
+ * apni ID se login kar sake (panel login ke baghair kuch nahi dikhata).
  * Search/social bots ko bhi page milta hai (SEO ko nahi chhedna) — asal
  * rok insaan ke browser par location se hai.
  *
@@ -60,7 +62,8 @@ function distanceKm(
 
 function isAdminRoute(): boolean {
   try {
-    return window.location.pathname.replace(/^\/+|\/+$/g, "") === "admin";
+    const p = window.location.pathname.replace(/^\/+|\/+$/g, "");
+    return p === "admin" || p === "restaurant";
   } catch {
     return false;
   }

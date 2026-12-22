@@ -45,7 +45,9 @@ import {
   getAuth,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  signOut,
 } from "firebase/auth";
+import { RESTAURANT_NAMES } from "../config/siteConfig";
 import {
   BarChart,
   Bar,
@@ -546,6 +548,7 @@ export default function AdminPanel({
   const [activeSubTab, setActiveSubTab] = useState<
     | "analytics"
     | "restaurants"
+    | "restaurant_ids"
     | "items"
     | "orders"
     | "riders"
@@ -1765,6 +1768,168 @@ export default function AdminPanel({
   const [riderPhoneInput, setRiderPhoneInput] = useState("");
   const [riderPasswordInput, setRiderPasswordInput] = useState("");
   const [riderRegLoading, setRiderRegLoading] = useState(false);
+
+  // ---- Restaurant ID (restaurant ki apni login ID) ----
+  const [restIdRestaurant, setRestIdRestaurant] = useState<string>(RESTAURANT_NAMES[0]);
+  const [restIdName, setRestIdName] = useState("");
+  const [restIdEmail, setRestIdEmail] = useState("");
+  const [restIdPassword, setRestIdPassword] = useState("");
+  const [restIdLoading, setRestIdLoading] = useState(false);
+  const [restIdMsg, setRestIdMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const restaurantUsers = useMemo(
+    () => allUsersList.filter((u) => u.role === "restaurant" || (u as any).restaurantName),
+    [allUsersList],
+  );
+
+  // Restaurant ID banana: secondary Firebase app se account banta hai
+  // taake malik ka admin login na toote. Password restaurant ke saath
+  // tay karke yahan likha jata hai — system khud password nahi banata.
+  const handleCreateRestaurantId = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = restIdName.trim();
+    const email = restIdEmail.trim().toLowerCase();
+    const password = restIdPassword;
+    if (!name || !email || !password) {
+      setRestIdMsg({ ok: false, text: "Naam, email aur password — teeno likhein." });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setRestIdMsg({ ok: false, text: "Email sahi nahi lag rahi. Dobara parh kar likhein." });
+      return;
+    }
+    if (password.length < 6) {
+      setRestIdMsg({ ok: false, text: "Password kam se kam 6 harf ka ho. Restaurant ke saath tay karke likhein." });
+      return;
+    }
+    const existing = allUsersList.find(
+      (u) => (u.email || "").trim().toLowerCase() === email,
+    );
+    if (existing && existing.role === "restaurant") {
+      setRestIdMsg({
+        ok: false,
+        text: `Is email par pehle se ${existing.restaurantName || "restaurant"} ki ID bani hui hai. Neeche list me dekhein.`,
+      });
+      return;
+    }
+    if (existing && existing.role !== "restaurant") {
+      setRestIdMsg({
+        ok: false,
+        text: "Ye email pehle se kisi aur account par hai. Restaurant ke liye alag email use karein.",
+      });
+      return;
+    }
+
+    setRestIdLoading(true);
+    setRestIdMsg(null);
+    let tempApp: ReturnType<typeof initializeApp> | null = null;
+    try {
+      tempApp = initializeApp(firebaseConfig, `RestaurantApp_${Date.now()}`);
+      const tempAuth = getAuth(tempApp);
+      let createdUid = "";
+      try {
+        const cred = await createUserWithEmailAndPassword(tempAuth, email, password);
+        createdUid = cred.user.uid;
+      } catch (authErr: any) {
+        if (authErr?.code === "auth/email-already-in-use") {
+          // Account pehle ban chuka tha magar ID wala record nahi bana —
+          // wahi password ho to usi account ko restaurant ID bana do.
+          try {
+            const cred = await signInWithEmailAndPassword(tempAuth, email, password);
+            createdUid = cred.user.uid;
+          } catch {
+            throw new Error(
+              "Ye email pehle se bani hui hai aur password mukhtalif hai. Restaurant se wahi password confirm karein ya alag email use karein.",
+            );
+          }
+        } else if (authErr?.code === "auth/weak-password") {
+          throw new Error("Password kamzor hai. Kam se kam 6 harf ka mazboot password tay karein.");
+        } else {
+          throw authErr;
+        }
+      }
+
+      // Record malik ke apne (admin) login se likho taake rules ijazat dein.
+      await setDoc(
+        doc(db, "users", createdUid),
+        {
+          uid: createdUid,
+          firebaseUid: createdUid,
+          name,
+          email,
+          phone: "",
+          address: "",
+          role: "restaurant",
+          restaurantName: restIdRestaurant,
+          status: "verified",
+          isBlacklisted: false,
+          ordersCount: 0,
+          totalOrders: 0,
+          createdAt: Date.now(),
+          createdBy: adminUsername || "admin",
+        },
+        { merge: true },
+      );
+
+      setRestIdMsg({
+        ok: true,
+        text: `ID ban gayi! ${restIdRestaurant} ko bata dein: dadufood.store/restaurant kholein, email ${email} aur apna password likhein. Panel khul jayega.`,
+      });
+      setRestIdName("");
+      setRestIdEmail("");
+      setRestIdPassword("");
+    } catch (err: any) {
+      console.error("[admin] restaurant ID create:", err);
+      setRestIdMsg({
+        ok: false,
+        text:
+          err?.code === "permission-denied"
+            ? "ID ka record save nahi hua — database ki ijazat (Firestore rules) check karein. Account ban gaya ho to wahi email/password dobara likh kar try karein, record ban jayega."
+            : err?.message || "ID nahi bani. Internet check karke dobara try karein.",
+      });
+    } finally {
+      if (tempApp) {
+        try {
+          await signOut(getAuth(tempApp)).catch(() => {});
+          await deleteApp(tempApp);
+        } catch {
+          /* secondary app band karna best-effort hai */
+        }
+      }
+      setRestIdLoading(false);
+    }
+  };
+
+  // ID band/chalu: band karne par role buyer + status blocked ho jata
+  // hai, restaurant panel nahi khulega. restaurantName rehta hai taake
+  // dobara chalu karna asaan ho.
+  const handleToggleRestaurantId = (u: UserProfile) => {
+    const isActive = u.role === "restaurant" && u.status !== "blocked";
+    setConfirmDialog({
+      title: isActive ? "Restaurant ID band karein?" : "Restaurant ID chalu karein?",
+      message: isActive
+        ? `${u.name || u.email} (${u.restaurantName || ""}) ki ID band ho jayegi. Wo panel nahi khol sakega. Orders aur menu par koi asar nahi hoga.`
+        : `${u.name || u.email} (${u.restaurantName || ""}) ki ID dobara chalu ho jayegi aur wo panel khol sakega.`,
+      confirmLabel: isActive ? "Haan, band kar dein" : "Haan, chalu kar dein",
+      onConfirm: async () => {
+        try {
+          await updateDoc(doc(db, "users", u.uid), {
+            role: isActive ? "buyer" : "restaurant",
+            status: isActive ? "blocked" : "verified",
+            isBlacklisted: isActive,
+          });
+          setRestIdMsg({
+            ok: true,
+            text: isActive
+              ? `${u.restaurantName || "Restaurant"} ki ID band kar di gayi.`
+              : `${u.restaurantName || "Restaurant"} ki ID chalu kar di gayi.`,
+          });
+        } catch (err) {
+          console.error("[admin] restaurant ID toggle:", err);
+          setRestIdMsg({ ok: false, text: "Tabdeeli save nahi hui. Database ki ijazat (Firestore rules) check karein." });
+        }
+      },
+    });
+  };
 
   // Derive riders directly from allUsersList instead of running a duplicate
   // Firestore onSnapshot query on the exact same `users` collection.
@@ -3966,6 +4131,7 @@ export default function AdminPanel({
       label: "Catalog",
       items: [
         { id: "restaurants", label: "Restaurants", shortLabel: "Restaurant", icon: <Store className="w-4 h-4 shrink-0" /> },
+        { id: "restaurant_ids", label: "Restaurant ID", shortLabel: "Rest. ID", icon: <Key className="w-4 h-4 shrink-0" /> },
         {
           id: "items",
           label: "Food Items",
@@ -10331,6 +10497,139 @@ export default function AdminPanel({
             </div>
           )}
 
+
+
+          {/* Restaurant ID: restaurant ki apni login ID banana/band karna */}
+          {activeSubTab === "restaurant_ids" && (
+            <div className="space-y-6 animate-fade-in text-white">
+              <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm">
+                <h3 className="text-lg font-black tracking-wide uppercase flex items-center gap-2">
+                  <Key className="w-5 h-5 text-[#E21B70]" /> Restaurant ID
+                </h3>
+                <p className="text-xs text-white/70 font-medium mt-1 leading-relaxed">
+                  Restaurant ko us ki apni ID dein taake wo khud dukaan
+                  khuli/band kar sake, apne orders dekh sake, apne items ki
+                  price badal sake aur item band/chalu kar sake. Item add
+                  karna, naam/tasveer badalna aur timing aap ke paas hi
+                  rahenge.
+                </p>
+                <ol className="mt-4 space-y-2 text-sm font-semibold text-zinc-200 leading-relaxed list-decimal pl-5">
+                  <li>Restaurant wale se us ki <b>email</b> lein aur <b>password us ke saath tay karein</b> (password wo khud chune, aap yahan likhein).</li>
+                  <li>Neeche restaurant chunein, naam, email aur wahi password likh kar <b>ID Banayein</b> dabayein.</li>
+                  <li>Restaurant ko bata dein: <b>dadufood.store/restaurant</b> kholein, apni email aur password likhein — panel khul jayega.</li>
+                  <li>ID band karni ho to neeche list me <b>Band Karein</b> dabayein. Dobara chalu bhi wahi se hoga.</li>
+                </ol>
+              </div>
+
+              <form onSubmit={handleCreateRestaurantId} className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm space-y-4">
+                <h4 className="font-black text-sm uppercase tracking-wide">Nayi ID Banayein</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-zinc-400">Restaurant chunein</span>
+                    <select
+                      value={restIdRestaurant}
+                      onChange={(e) => setRestIdRestaurant(e.target.value)}
+                      className="mt-1.5 w-full min-h-[52px] p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] text-sm bg-[#13161F]"
+                    >
+                      {RESTAURANT_NAMES.map((n) => (
+                        <option key={n} value={n}>{n}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-zinc-400">Bande ka naam</span>
+                    <input
+                      type="text"
+                      value={restIdName}
+                      onChange={(e) => setRestIdName(e.target.value)}
+                      placeholder="Masalan: Zavii Cafe Manager"
+                      className="mt-1.5 w-full min-h-[52px] p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] text-sm"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-zinc-400">Email (login ke liye)</span>
+                    <input
+                      type="email"
+                      value={restIdEmail}
+                      onChange={(e) => setRestIdEmail(e.target.value)}
+                      placeholder="restaurant ki email"
+                      autoComplete="off"
+                      className="mt-1.5 w-full min-h-[52px] p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] text-sm"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-zinc-400">Password (restaurant ke saath tay kiya hua)</span>
+                    <input
+                      type="text"
+                      value={restIdPassword}
+                      onChange={(e) => setRestIdPassword(e.target.value)}
+                      placeholder="Kam se kam 6 harf"
+                      autoComplete="off"
+                      className="mt-1.5 w-full min-h-[52px] p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] text-sm"
+                    />
+                  </label>
+                </div>
+                {restIdMsg && (
+                  <div className={`rounded-xl px-4 py-3 text-sm font-bold leading-relaxed border ${restIdMsg.ok ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/30" : "bg-red-500/10 text-red-300 border-red-500/30"}`}>
+                    {restIdMsg.text}
+                  </div>
+                )}
+                <button
+                  type="submit"
+                  disabled={restIdLoading}
+                  className="w-full min-h-[56px] bg-[#E21B70] hover:bg-[#B80C54] disabled:opacity-60 text-white rounded-2xl font-black text-base flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition"
+                >
+                  {restIdLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <UserPlus className="w-5 h-5" />}
+                  {restIdLoading ? "ID ban rahi hai…" : "ID Banayein"}
+                </button>
+                <p className="text-[11px] text-zinc-400 font-medium leading-relaxed">
+                  ID banane se aap ka admin login nahi tootega. Password
+                  yahan kahin save nahi hota — restaurant ko khud yaad
+                  rakhna hoga.
+                </p>
+              </form>
+
+              <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm space-y-3">
+                <h4 className="font-black text-sm uppercase tracking-wide">
+                  Bani Hui IDs ({restaurantUsers.length})
+                </h4>
+                {restaurantUsers.length === 0 ? (
+                  <p className="text-sm font-semibold text-zinc-400">
+                    Abhi koi restaurant ID nahi bani. Pehle The Zavii's Cafe
+                    ki ID upar se banayein.
+                  </p>
+                ) : (
+                  <ul className="space-y-2.5">
+                    {restaurantUsers.map((u) => {
+                      const isActive = u.role === "restaurant" && u.status !== "blocked";
+                      return (
+                        <li key={u.uid} className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+                          <div className="min-w-0 flex-1">
+                            <p className="font-black text-white truncate">
+                              {u.restaurantName || "Restaurant naam nahi"}
+                              <span className={`ml-2 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md ${isActive ? "bg-emerald-500/15 text-emerald-300" : "bg-red-500/15 text-red-300"}`}>
+                                {isActive ? "Chalu" : "Band"}
+                              </span>
+                            </p>
+                            <p className="text-xs font-semibold text-zinc-400 mt-1 truncate">
+                              {u.name || "Naam nahi"} · {u.email || "email nahi"}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleRestaurantId(u)}
+                            className={`shrink-0 min-h-[48px] px-5 rounded-xl text-sm font-black cursor-pointer active:scale-[0.97] transition ${isActive ? "bg-red-500/15 text-red-300 hover:bg-red-500/25 border border-red-500/30" : "bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 border border-emerald-500/30"}`}
+                          >
+                            {isActive ? "Band Karein" : "Chalu Karein"}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            </div>
+          )}
 
           {activeSubTab === "seo" && (
             <div className="space-y-6 animate-fade-in text-left">

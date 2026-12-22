@@ -43,6 +43,30 @@ service cloud.firestore {
           get(/databases/$(database)/documents/users/$('g_' + request.auth.uid)).data.role == 'rider'));
     }
 
+    // Helper: restaurant ID wale ka restaurant naam ('' agar restaurant nahi).
+    // Role aur restaurantName users doc se aate hain jo sirf admin likhta
+    // hai; band (blocked) ID ko kuch nahi milta.
+    function restaurantNameOfCaller() {
+      // Bina login wale (guest customer) par request.auth null hota hai —
+      // pehle wo check, warna function error de kar guest ke orders bhi
+      // rok dega.
+      let data = !isAuthenticated()
+        ? {}
+        : (exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data
+            : (exists(/databases/$(database)/documents/users/$('g_' + request.auth.uid))
+                ? get(/databases/$(database)/documents/users/$('g_' + request.auth.uid)).data
+                : {}));
+      return (data.get('role', '') == 'restaurant' &&
+              data.get('status', '') != 'blocked')
+        ? data.get('restaurantName', '')
+        : '';
+    }
+
+    function isRestaurant() {
+      return restaurantNameOfCaller() != '';
+    }
+
     // Helper: prevent non-admin privilege escalation or self-unblocking
     function isSafeCustomerCreate() {
       return !('role' in request.resource.data) ||
@@ -53,6 +77,14 @@ service cloud.firestore {
     function isSafeCustomerUpdate() {
       return (!('role' in request.resource.data) ||
               request.resource.data.role == resource.data.role) &&
+             // Restaurant ID wala apna restaurantName ya blocked status
+             // khud na badal sake — warna dusre restaurant ka panel khul
+             // jata ya band ID khud chalu ho jati.
+             (resource.data.get('role', '') != 'restaurant' ||
+              (request.resource.data.get('restaurantName', '') ==
+                 resource.data.get('restaurantName', '') &&
+               request.resource.data.get('status', '') ==
+                 resource.data.get('status', ''))) &&
              (!('isBlacklisted' in request.resource.data) ||
               request.resource.data.isBlacklisted == resource.data.isBlacklisted) &&
              (!('pinHash' in resource.data) ||
@@ -111,10 +143,34 @@ service cloud.firestore {
     }
 
     // Menu Collection rules
+    // Restaurant sirf APNE item ki price, size prices aur Chalu/Band
+    // (isAvailable) badal sakta hai. Item add karna, naam/tasveer/
+    // description badalna aur delete karna admin ke paas hai.
+    // Create sirf is liye diya hai ke bundled item (jo sirf code me hai)
+    // ki price pehli dafa badalne par us ka menu doc ban sake — aur wo
+    // bhi sirf apne restaurantName ke saath.
     match /menu/{dishId} {
       allow read: if true;
-      allow create: if isAdmin() || isValidId(dishId);
-      allow update, delete: if isAdmin();
+      allow create: if isAdmin() ||
+        (isRestaurant() &&
+         request.resource.data.get('restaurantName', '') == restaurantNameOfCaller() &&
+         request.resource.data.keys().hasOnly([
+           'id', 'name', 'description', 'price', 'discountPrice', 'category',
+           'restaurantName', 'imageUrl', 'isAvailable', 'isVeg', 'isBestseller',
+           'isFeatured', 'type', 'position', 'rating', 'reviewCount', 'prepTime',
+           'openingTime', 'closingTime', 'commission', 'sizes', 'flavors', 'addOns'
+         ]) &&
+         request.resource.data.price is number &&
+         request.resource.data.price > 0);
+      allow update: if isAdmin() ||
+        (isRestaurant() &&
+         resource.data.get('restaurantName', '') == restaurantNameOfCaller() &&
+         request.resource.data.get('restaurantName', '') == resource.data.restaurantName &&
+         request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['price', 'sizes', 'isAvailable']) &&
+         request.resource.data.price is number &&
+         request.resource.data.price > 0);
+      allow delete: if isAdmin();
     }
 
     // Orders Collection rules
@@ -125,7 +181,12 @@ service cloud.firestore {
       // Riders listen to confirmed/pending dispatch queue and their own assigned orders
       // (both Firebase-Auth riders and phone-ID staff-login riders).
       // Customers read their own orders (direct UID, g_<uid>, guest, or phone ID).
+      // Restaurant sirf apne restaurant ke orders parh sakta hai
+      // (order par restaurantName field; purane orders par ye field
+      // nahi hai, wo restaurant ko rules se nahi milenge).
       allow read: if isAdmin() ||
+        (isRestaurant() &&
+         resource.data.get('restaurantName', '') == restaurantNameOfCaller()) ||
         resource.data.status == 'confirmed' ||
         (isRider() && resource.data.status == 'pending') ||
         isOwner(resource.data.riderId) ||
@@ -134,8 +195,11 @@ service cloud.firestore {
         resource.data.userId == 'guest' ||
         isPhoneId(resource.data.userId);
 
+      // Restaurant orders badal nahi sakta (sirf dekhna hai) — is liye
+      // neeche wale purane customer/rider raste restaurant ID par band hain.
       allow update: if isAdmin() ||
-        ((resource.data.status == 'confirmed' || resource.data.status == 'pending') &&
+        (!isRestaurant() &&
+        (((resource.data.status == 'confirmed' || resource.data.status == 'pending') &&
          request.resource.data.status == 'accepted' &&
          ('riderId' in request.resource.data) &&
          (isPhoneId(request.resource.data.riderId) || isOwner(request.resource.data.riderId))) ||
@@ -144,7 +208,7 @@ service cloud.firestore {
         ((resource.data.userId == 'guest' ||
           isPhoneId(resource.data.userId) ||
           isOwner(resource.data.userId)) &&
-         request.resource.data.status == resource.data.status);
+         request.resource.data.status == resource.data.status)));
 
       allow delete: if isAdmin();
 
@@ -160,10 +224,45 @@ service cloud.firestore {
     }
 
     // Settings Collection rules
+    // Restaurant delivery_config me SIRF apne restaurantStatuses hisse
+    // ke teen field badal sakta hai: dukaan band/khuli
+    // (isTemporarilyUnavailable) aur apna WhatsApp number
+    // (whatsapp/whatsappNumber/phone). Timing, fees, dusre restaurant —
+    // kuch nahi.
+    //
+    // catalog_delta: price change customer tak pohanchane ke liye
+    // restaurant ko delta doc me aik entry likhni parti hai. Rules ki
+    // had ye hai ke badli hui entry ki key ka naam rules me nikala nahi
+    // ja sakta, is liye entry ke andar a='upsert' check nahi ho sakta.
+    // Is liye sirf ye roka gaya hai: aik waqt me aik hi entry, clearedAt
+    // / full ko haath nahi, aur purani entries saaf nahi ho sakti.
+    // Nazari tor par restaurant delta me ghalat entry daal kar kisi
+    // bundled item ko customer se chhupa sakta hai — aisa ho to admin
+    // "Sab ko Naya Menu Bhejo" (Refresh) se delta saaf kar de.
     match /settings/{settingId} {
       allow read: if true;
       allow create: if isAdmin() || isValidId(settingId);
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin() ||
+        (isRestaurant() && settingId == 'delivery_config' &&
+         request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['restaurantStatuses']) &&
+         request.resource.data.restaurantStatuses
+           .diff(resource.data.get('restaurantStatuses', {}))
+           .affectedKeys().hasOnly([restaurantNameOfCaller()]) &&
+         request.resource.data.restaurantStatuses[restaurantNameOfCaller()]
+           .diff(resource.data.get('restaurantStatuses', {})
+             .get(restaurantNameOfCaller(), {}))
+           .affectedKeys()
+           .hasOnly(['isTemporarilyUnavailable', 'whatsapp', 'whatsappNumber', 'phone'])) ||
+        (isRestaurant() && settingId == 'catalog_delta' &&
+         request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['updatedAt', 'changes']) &&
+         request.resource.data.get('changes', {})
+           .diff(resource.data.get('changes', {}))
+           .affectedKeys().size() == 1 &&
+         request.resource.data.get('changes', {}).size() >=
+           resource.data.get('changes', {}).size());
+      allow delete: if isAdmin();
     }
 
     // Banners Collection rules

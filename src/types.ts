@@ -1,4 +1,4 @@
-export type UserRole = "buyer" | "customer" | "rider" | "admin" | "staff";
+export type UserRole = "buyer" | "customer" | "rider" | "admin" | "staff" | "restaurant";
 
 export interface SavedAddressEntry {
   label: string;
@@ -20,6 +20,10 @@ export interface UserProfile {
   area?: string;
   street?: string;
   role: UserRole;
+  /** Sirf role "restaurant" ke liye: ye ID kis restaurant ki hai
+   *  (exact naam, masalan "The Zavii's Cafe"). Panel aur rules isi se
+   *  tay karte hain ke banda sirf apna restaurant dekhe/badle. */
+  restaurantName?: string;
   status?: "verified" | "locked" | "blocked" | "pending" | string;
   verified?: boolean;
   isBlacklisted?: boolean;
@@ -128,6 +132,12 @@ export interface Order {
   area?: string;
   street?: string;
   items: OrderItem[];
+  /** Order kis restaurant ka hai (items se nikala gaya; one-restaurant-
+   *  per-order rule ki wajah se aam tor par aik hi). Restaurant panel
+   *  isi field se apne orders dhoondta hai. Purane orders me ye field
+   *  nahi hai — un ka restaurant items ke andar hai. */
+  restaurantName?: string;
+  restaurantNames?: string[];
   subtotal?: number;
   totalPrice: number;
   grandTotal?: number;
@@ -284,6 +294,11 @@ export interface RestaurantStatusConfig {
   coords?: { lat: number; lng: number };
   address?: string;
   phone?: string;
+  /** Restaurant ka apna WhatsApp number (order isi par jata hai).
+   *  Restaurant panel se badla ja sakta hai; whatsappOrder.ts
+   *  whatsapp -> whatsappNumber -> phone ki tartib se parhta hai. */
+  whatsapp?: string;
+  whatsappNumber?: string;
   [key: string]: any;
 }
 
