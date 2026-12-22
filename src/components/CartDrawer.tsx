@@ -275,6 +275,16 @@ export default function CartDrawer({
 
   const [isEditingAddress, setIsEditingAddress] = useState(!currentUser?.address);
   const [addressInput, setAddressInput] = useState(() => currentUser?.address || loadGuestCheckout().address);
+  // Guest ki typed detail har change par save: Facebook se Chrome jana
+  // pare to naam/number/address link ke saath waisa hi chala jaye.
+  useEffect(() => {
+    if (currentUser) return;
+    saveGuestCheckout({
+      name: nameInput.trim(),
+      phone: phoneInput.replace(/\D/g, ""),
+      address: addressInput.trim(),
+    });
+  }, [currentUser, nameInput, phoneInput, addressInput]);
   const [isSavingAddress, setIsSavingAddress] = useState(false);
   const [addressSaveSuccess, setAddressSaveSuccess] = useState(false);
   const [addressError, setAddressError] = useState<string | null>(null);

@@ -1,4 +1,10 @@
 import LocationPermissionModal from "./components/LocationPermissionModal";
+import {
+  openInChromeFromInApp,
+  slimCartForTransfer,
+  sanitizeTransferredCart,
+  takeChromeTransferFromUrl,
+} from "./utils/openInChrome";
 import OfflineIndicator from "./components/OfflineIndicator";
 import React, { useState, useEffect, useRef, Suspense, useCallback, useMemo } from "react";
 import { DashboardMenuItemCard } from "./components/DashboardMenuItemCard";
@@ -1143,6 +1149,42 @@ export default function App() {
       return null;
     }
   });
+  // Facebook se Chrome me aaye hain to link wala cart/naam/number/address
+  // waisa hi wapas bhar do, dobara add na karna pare. Location sheet khol
+  // do taake banda Chrome me GPS dabaye, wahan permission prompt aata hai.
+  const chromeTransferDoneRef = useRef(false);
+  useEffect(() => {
+    if (chromeTransferDoneRef.current) return;
+    chromeTransferDoneRef.current = true;
+    const payload = takeChromeTransferFromUrl();
+    if (!payload) return;
+    const restoredCart = sanitizeTransferredCart(payload.cart);
+    if (restoredCart.length > 0) {
+      setCartItems(restoredCart as OrderItem[]);
+      setIsCartOpen(true);
+    }
+    if (payload.manual?.area) {
+      setManualAddress(payload.manual);
+      try {
+        localStorage.setItem("dadu_manual_address", JSON.stringify(payload.manual));
+      } catch {}
+    }
+    if (payload.guest?.name || payload.guest?.phone || payload.guest?.address) {
+      try {
+        localStorage.setItem("dadu_guest_checkout", JSON.stringify(payload.guest));
+      } catch {}
+    }
+    setLocationRequiredForOrder(restoredCart.length > 0);
+    setShowLocationPrompt(true);
+    setToastNotification({
+      title: "Chrome me khul gaya",
+      message: payload.cartDropped
+        ? "Cart boht bara tha, link me nahi aaya — khana dobara add kar dein. Naam/number/address aa gaya hai."
+        : "Aapka cart aur detail waisa hi aa gaya hai. Ab GPS location dabayein.",
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const googleSignInPromiseRef = useRef<{ uid: string; promise: Promise<void> } | null>(null);
   const handleGoogleUser = async (gUser: { uid: string; displayName: string | null; email: string | null; photoURL: string | null }) => {
     if (googleSignInPromiseRef.current?.uid === gUser.uid) {
@@ -1512,6 +1554,30 @@ export default function App() {
   // se bulaya jaye to nakami par sheet khul jati hai taake tap bekaar
   // na jaye.
   const requestLocation = async (fromModal = false): Promise<boolean> => {
+    // Facebook in-app me GPS prompt aata hi nahi: location dabaye to
+    // Chrome kholo, cart/naam/number/address link ke saath le jao.
+    // Chrome na khule to sheet waisi hi rahegi, address likh kar order
+    // ho sakta hai — order rukta nahi.
+    let guestDetail = { name: "", phone: "", address: "" };
+    try {
+      const rawGuest = localStorage.getItem("dadu_guest_checkout");
+      if (rawGuest) guestDetail = { ...guestDetail, ...JSON.parse(rawGuest) };
+    } catch {}
+    if (
+      openInChromeFromInApp({
+        v: 1,
+        cart: slimCartForTransfer(cartItems as Array<Record<string, any>>),
+        guest: guestDetail,
+        manual: manualAddress,
+      })
+    ) {
+      setToastNotification({
+        title: "Chrome khul raha hai",
+        message:
+          "GPS Facebook me nahi chalta, is liye Chrome khol rahe hain. Cart aur detail waisa hi milega. Chrome na khule to yahin address likh dein.",
+      });
+      return true;
+    }
     const coords = await getCurrentOrderCoords();
     if (coords) {
       saveCoords(coords);
