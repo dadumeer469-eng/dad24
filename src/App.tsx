@@ -7311,7 +7311,7 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Cuisines Row & Partner Restaurants Strip */}
+                {/* Flash deal bar (partner restaurants strip removed) */}
                 <FoodpandaHero
                   activeCategory={activeCategory}
                   setActiveCategory={setActiveCategory}
@@ -7319,134 +7319,7 @@ export default function App() {
                   dealTimeLeft={dealTimeLeft}
                   foodCategories={normalizedFoodCategories}
                   heroBgUrl={heroBgUrl}
-                >
-                <div className="max-w-7xl mx-auto px-3.5 sm:px-4 mt-6 mb-4">
-                  <div className="bg-white dark:bg-[#14141A] p-4 sm:p-5 rounded-2xl sm:rounded-3xl space-y-4 border border-[#e8e2d6] dark:border-[#272733] shadow-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-xl bg-[#D70F64] flex items-center justify-center text-white shrink-0">
-                          <Compass className="w-4.5 h-4.5" />
-                        </div>
-                        <div>
-                          <h2 className="text-sm font-semibold tracking-tight text-[#111118] dark:text-[#F5F5F8]">
-                            Partner Restaurants in Dadu
-                          </h2>
-                          <p className="text-xs text-[#5A5A6B] dark:text-[#A3A3B5]">
-                            Tap any kitchen to browse full menu &amp; live hours — or see all{" "}
-                            <a
-                              href="/restaurants"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                handleGoToRestaurantsHome();
-                              }}
-                              className="text-[#D70F64] dark:text-[#FF4D94] font-bold hover:underline"
-                            >
-                              restaurants in Dadu
-                            </a>{" "}
-                            and{" "}
-                            <a
-                              href="/hotels"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                handleGoToHotelsHome();
-                              }}
-                              className="text-[#D70F64] dark:text-[#FF4D94] font-bold hover:underline"
-                            >
-                              hotels in Dadu
-                            </a>
-                            .
-                          </p>
-                        </div>
-                      </div>
-                      {selectedRestaurant !== "All Restaurants" && (
-                        <button
-                          type="button"
-                          onClick={() => setSelectedRestaurant("All Restaurants")}
-                          className="min-h-[44px] px-3.5 rounded-xl text-xs font-extrabold text-[#D70F64] dark:text-[#FF5C9E] border border-[#D70F64]/30 hover:bg-[#D70F64]/10 transition-[color,background-color,border-color,transform,opacity] duration-180 active:scale-[0.97] cursor-pointer shrink-0"
-                        >
-                          All Shops
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="flex items-stretch gap-2.5 overflow-x-auto pb-1 pr-3 scrollbar-none touch-pan-both overscroll-x-contain">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedRestaurant("All Restaurants")}
-                        className={`w-[96px] min-h-[96px] rounded-2xl flex flex-col items-center justify-center p-2 font-semibold transition-[color,background-color,border-color,transform,opacity] duration-180 active:scale-[0.97] shrink-0 cursor-pointer border ${
-                          selectedRestaurant === "All Restaurants"
-                            ? "bg-[#D70F64] text-white border-[#D70F64] shadow-xs"
-                            : "bg-[#F9F9FB] dark:bg-[#1D1D26] text-[#111118] dark:text-[#F5F5F8] border-[#E6E6EE] dark:border-[#272733] hover:border-[#D70F64]/50"
-                        }`}
-                      >
-                        <UtensilsCrossed className="w-5 h-5 mb-1" aria-hidden="true" />
-                        <span className="text-[11px] text-center font-extrabold leading-tight">
-                          All Shops
-                        </span>
-                      </button>
-                      {isLoadingDishes
-                        ? Array.from({ length: 5 }).map((_, idx) => (
-                            <div
-                              key={`sk-${idx}`}
-                              className="w-[104px] h-[108px] rounded-2xl skeleton-box shrink-0"
-                            />
-                          ))
-                        : uniqueRestaurants.map((vendor) => {
-                            const vendorImageUrl =
-                              deliverySettings?.restaurantStatuses?.[vendor]?.imageUrl ||
-                              deliverySettings?.restaurantStatuses?.[vendor]?.bgImageUrl ||
-                              getDirectoryImageUrl(vendor) ||
-                              dishes.find(d => (d.restaurantName || "Dadu Fast Food & Kitchen") === vendor && d.imageUrl)?.imageUrl ||
-                              getDefaultRestaurantImage(vendor);
-                            const vendorIsClosed = checkIsRestaurantClosed(vendor);
-                            const openStatus = getShopOpenStatus(vendor, deliverySettings, vendorIsClosed);
-
-                            return (
-                              <a
-                                key={vendor}
-                                href={`/shop/${slugifyShop(vendor)}`}
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  handleRestaurantClick(vendor);
-                                }}
-                                className={`w-[106px] min-h-[116px] rounded-2xl flex flex-col items-center justify-between p-1.5 transition-[color,background-color,border-color,transform,opacity] duration-180 active:scale-[0.97] shrink-0 cursor-pointer border overflow-hidden ${
-                                  selectedRestaurant === vendor
-                                    ? "bg-[#E21B70] text-white border-[#D70F64] shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
-                                    : "bg-[#F9F9FB] dark:bg-[#1D1D26] text-[#111118] dark:text-[#F5F5F8] border-[#E6E6EE] dark:border-[#272733] hover:border-[#D70F64]/50"
-                                }`}
-                                title={`${vendor} · ${openStatus.label}`}
-                              >
-                                <div className="w-full h-[64px] rounded-xl overflow-hidden bg-[#1D1D26] flex items-center justify-center relative">
-                                  {vendorImageUrl ? (
-                                    <LazyImage
-                                      src={vendorImageUrl}
-                                      alt={vendor}
-                                      className="w-full h-full object-cover"
-                                      imgClassName={`object-cover w-full h-full ${!openStatus.isOpen ? "grayscale-[35%] opacity-80" : ""}`}
-                                    />
-                                  ) : (
-                                    <UtensilsCrossed className="w-6 h-6 text-white/80" aria-hidden="true" />
-                                  )}
-                                  <span
-                                    className={`absolute top-1 left-1 px-1.5 py-0.5 rounded-md text-[9px] font-extrabold leading-none flex items-center gap-0.5 shadow-xs ${
-                                      openStatus.isOpen
-                                        ? "bg-[#15803D] text-white"
-                                        : "bg-[#B91C1C] text-white"
-                                    }`}
-                                  >
-                                    {openStatus.isOpen ? "Open" : "Closed"}
-                                  </span>
-                                </div>
-                                <span className={`text-[11px] font-bold text-center line-clamp-2 leading-tight w-full px-0.5 mt-1 ${selectedRestaurant === vendor ? "text-white" : "text-[#111118] dark:text-[#F5F5F8]"}`}>
-                                  {vendor}
-                                </span>
-                              </a>
-                            );
-                          })}
-                    </div>
-                  </div>
-                </div>
-              </FoodpandaHero>
+                />
 
               {/* Today's Deals — auto-playing carousel of real bestsellers */}
               <ScrollReveal className="max-w-7xl mx-auto px-3.5 sm:px-4 mt-6">
