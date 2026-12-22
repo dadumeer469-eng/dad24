@@ -65,7 +65,7 @@ import {
   getRestaurantWhatsAppTargets,
   DEFAULT_FOOD_RESTAURANT,
 } from "./utils/whatsappOrder";
-import { isOrderingOpenPKT, nowMinutesPKT, DELIVERY_FEE_RS, GROCERY_LOCKED, ORDER_TRACKING_ENABLED, deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, DELIVERY_FEE_RULE_SHORT } from "./config/siteConfig";
+import { isOrderingOpenPKT, nowMinutesPKT, DELIVERY_FEE_RS, GROCERY_LOCKED, ORDER_TRACKING_ENABLED, deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, DELIVERY_FEE_RULE_SHORT, openingTimeDisplay, restaurantHoursPKT } from "./config/siteConfig";
 import {
   clearSettingsCache,
   readSettingsCache,
@@ -375,7 +375,7 @@ const RESTAURANT_DEFAULT_HOURS: Record<string, { open: string; close: string }> 
   // safety net: their dishes were removed from the bundle, but if any old
   // dish ever surfaces from a Firestore fallback it must still be blocked
   // out of hours.
-  "D Pizza Food": { open: "16:00", close: "02:00" },
+  "D Pizza Food": { open: "16:00", close: "00:00" },
   // 21 Dec 2026: Puff & Stuff Cafe, 4pm–1am Pakistan time (owner: raat 1 baje tak).
   "Puff & Stuff Cafe": { open: "16:00", close: "01:00" },
 };
@@ -387,7 +387,7 @@ function isWithinHours(openStr: string, closeStr: string, now = new Date()): boo
   const [closeH, closeM] = closeStr.split(":").map(Number);
   const open = openH * 60 + openM;
   const close = closeH * 60 + closeM;
-  if (close < open) return current >= open || current <= close;
+  if (close < open) return current >= open || (close > 0 && current < close);
   return current >= open && current < close;
 }
 
@@ -409,6 +409,8 @@ function isDishClosedNow(dish: {
 } | null | undefined): boolean {
   if (!dish) return false;
   if (dish.isAvailable === false) return true;
+  const forcedHours = restaurantHoursPKT(dish.restaurantName);
+  if (forcedHours) return !isWithinHours(forcedHours.open, forcedHours.close);
   if (dish.openingTime && dish.closingTime) {
     return !isWithinHours(dish.openingTime, dish.closingTime);
   }
@@ -3554,7 +3556,7 @@ export default function App() {
     if (isDishClosedNow(dish)) {
       setToastNotification({
         title: "Restaurant Band Hai",
-        message: `${dish.restaurantName || "Ye restaurant"} abhi band hai — khulta hai ${dish.openingTime || "baad me"}. Aap menu dekh sakte hain, order khulne par karein.`,
+        message: `${dish.restaurantName || "Ye restaurant"} abhi band hai — ${openingTimeDisplay(dish.restaurantName, dish.openingTime)} par khulega. Aap menu dekh sakte hain, order khulne par karein.`,
       });
       return;
     }
@@ -5067,13 +5069,14 @@ export default function App() {
   const checkIsRestaurantClosed = React.useCallback((restaurantName?: string) => {
     const fallbackName = "Dadu Fast Food & Kitchen";
     const nameToUse = restaurantName || fallbackName;
-    // Owner exception (21 Dec 2026): Puff & Stuff Cafe raat 1 baje tak;
-    // baaki site timing 4 PM - 12 AM Pakistan time.
-    if (nameToUse.trim().toLowerCase() === "puff & stuff cafe") {
+    // Asal timing force (22 Dec 2026): D Pizza 4 PM–12 AM, Puff 4 PM–1 AM
+    // Pakistan time. Admin/Firestore ki purani setting (masalan 09:00)
+    // in dono par asar nahi karegi; sirf band karne wala toggle chalega.
+    const forcedHours = restaurantHoursPKT(nameToUse);
+    if (forcedHours) {
       const st = deliverySettings?.restaurantStatuses?.[nameToUse];
       if (st?.isTemporarilyUnavailable) return true;
-      const nowMin = nowMinutesPKT();
-      return !(nowMin >= 16 * 60 || nowMin < 60);
+      return !isWithinHours(forcedHours.open, forcedHours.close);
     }
     if (!isOrderingOpenPKT()) return true;
 
@@ -5177,7 +5180,7 @@ export default function App() {
         isAvailable = false;
       }
 
-      if (isAvailable !== false && dish.openingTime && dish.closingTime) {
+      if (isAvailable !== false && !restaurantHoursPKT(rName) && dish.openingTime && dish.closingTime) {
         const currentAbsolute = nowMinutesPKT(); // Pakistan time, not device time
         
         const [openH, openM] = dish.openingTime.split(":").map(Number);
@@ -5668,9 +5671,11 @@ export default function App() {
 
   const renderHomeDishCard = (dish: Dish, idx: number, keyPrefix: string) => {
     const dishRestaurantName = dish.restaurantName || "Dadu Fast Food & Kitchen";
-    const openingTime =
+    const openingTime = openingTimeDisplay(
+      dishRestaurantName,
       deliverySettings?.restaurantStatuses?.[dishRestaurantName]?.openingTime ||
-      deliverySettings?.restaurantStatus?.openingTime;
+        deliverySettings?.restaurantStatus?.openingTime,
+    );
     const cartItem = cartItemByDishId.get(dish.id);
     return (
       <DashboardMenuItemCard
@@ -6729,9 +6734,12 @@ export default function App() {
       cartItemByDishId.get(dishId)?.quantity ?? 0,
     isRestaurantClosed: checkIsRestaurantClosed,
     openingTimeByRestaurant: (restaurantName?: string) =>
-      deliverySettings?.restaurantStatuses?.[
-        restaurantName || "Dadu Fast Food & Kitchen"
-      ]?.openingTime || deliverySettings?.restaurantStatus?.openingTime,
+      openingTimeDisplay(
+        restaurantName,
+        deliverySettings?.restaurantStatuses?.[
+          restaurantName || "Dadu Fast Food & Kitchen"
+        ]?.openingTime || deliverySettings?.restaurantStatus?.openingTime,
+      ),
     deliveryTimeText: deliveryTimeTextSetting || "25–35 min",
     foodDeliveryFee,
     isRiderRangeExceeded,
@@ -7130,106 +7138,7 @@ export default function App() {
                         </div>
                       </motion.button>
                     )}
-                    <motion.div
-                      className="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 pt-2.5 sm:pt-3"
-                      variants={staggerContainer}
-                      initial={prefersReducedMotion ? false : "hidden"}
-                      animate="show"
-                    >
-                    <motion.button
-                      type="button"
-                      variants={heroTile}
-                      onClick={() => {
-                        setActiveModule("food");
-                        setQuickFilter("all");
-                        setActiveCategory("All");
-                        document.getElementById("catalog-section")?.scrollIntoView({ behavior: "smooth" });
-                      }}
-                      className="min-h-[124px] text-left p-4 rounded-2xl bg-white dark:bg-[#14141A] border border-white dark:border-[#272733] hover:border-[#D70F64]/50 shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-[color,background-color,border-color,transform,opacity] duration-180 cursor-pointer active:scale-[0.97] active:brightness-110 flex items-center justify-between gap-2 will-change-transform"
-                    >
-                      <div className="min-w-0 flex flex-col items-start self-stretch justify-between py-0.5">
-                        <div>
-                          <span className="block text-sm sm:text-[15px] font-semibold text-[#14141A] dark:text-white leading-tight">
-                            Food<br />Delivery
-                          </span>
-                          <span className="block text-[11px] font-medium text-[#6E6E80] dark:text-[#A1A1B2] mt-1 leading-snug">
-                            Hot meals in Dadu
-                          </span>
-                        </div>
-                        <span className="mt-2 inline-flex w-7 h-7 rounded-full bg-[#D70F64] text-white items-center justify-center shrink-0 shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
-                          <ArrowRight className="w-4 h-4" />
-                        </span>
-                      </div>
-                      <ShimmerImage
-                        src="/images/home/burger-3d.jpg"
-                        alt="Crispy burger"
-                        className="w-[68px] h-[68px] sm:w-[96px] sm:h-[96px] rounded-2xl shrink-0"
-                        imgClassName="object-contain"
-                        loading="lazy"
-                      />
-                    </motion.button>
-
-                    <motion.button
-                      type="button"
-                      variants={heroTile}
-                      onClick={handleGoToGroceryHome}
-                      className="min-h-[124px] text-left p-4 rounded-2xl bg-white dark:bg-[#14141A] border border-white dark:border-[#272733] hover:border-[#D70F64]/50 shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-[color,background-color,border-color,transform,opacity] duration-180 cursor-pointer active:scale-[0.97] active:brightness-110 flex items-center justify-between gap-2 will-change-transform"
-                    >
-                      <div className="min-w-0 flex flex-col items-start self-stretch justify-between py-0.5">
-                        <div>
-                          <span className="block text-sm sm:text-[15px] font-semibold text-[#14141A] dark:text-white leading-tight">
-                            Dadu<br />Mart
-                          </span>
-                          <span className="block text-[11px] font-medium text-[#6E6E80] dark:text-[#A1A1B2] mt-1 leading-snug">
-                            {groceryProducts.length} groceries · Locked
-                          </span>
-                        </div>
-                        <span className="mt-2 inline-flex w-7 h-7 rounded-full bg-[#D70F64] text-white items-center justify-center shrink-0 shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
-                          <ArrowRight className="w-4 h-4" />
-                        </span>
-                      </div>
-                      <ShimmerImage
-                        src="/images/home/grocery-cart-3d.jpg"
-                        alt="Grocery cart full of fresh groceries"
-                        className="w-[68px] h-[68px] sm:w-[96px] sm:h-[96px] rounded-2xl shrink-0"
-                        imgClassName="object-contain"
-                        loading="lazy"
-                      />
-                    </motion.button>
-
-                    <motion.button
-                      type="button"
-                      variants={heroTile}
-                      onClick={() => {
-                        setActiveModule("food");
-                        setQuickFilter("under_300");
-                        document.getElementById("catalog-section")?.scrollIntoView({ behavior: "smooth" });
-                      }}
-                      className="min-h-[124px] text-left p-4 rounded-2xl bg-white dark:bg-[#14141A] border border-white dark:border-[#272733] hover:border-[#D70F64]/50 shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-[color,background-color,border-color,transform,opacity] duration-180 cursor-pointer active:scale-[0.97] active:brightness-110 flex items-center justify-between gap-2 will-change-transform"
-                    >
-                      <div className="min-w-0 flex flex-col items-start self-stretch justify-between py-0.5">
-                        <div>
-                          <span className="block text-sm sm:text-[15px] font-semibold text-[#14141A] dark:text-white leading-tight">
-                            Budget<br />Deals
-                          </span>
-                          <span className="block text-[11px] font-medium text-[#6E6E80] dark:text-[#A1A1B2] mt-1 leading-snug">
-                            Under Rs. 300 picks
-                          </span>
-                        </div>
-                        <span className="mt-2 inline-flex w-7 h-7 rounded-full bg-[#D70F64] text-white items-center justify-center shrink-0 shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
-                          <ArrowRight className="w-4 h-4" />
-                        </span>
-                      </div>
-                      <ShimmerImage
-                        src="/images/home/price-tag-3d.jpg"
-                        alt="Discount price tag"
-                        className="w-[68px] h-[68px] sm:w-[96px] sm:h-[96px] rounded-2xl shrink-0"
-                        imgClassName="object-contain"
-                        loading="lazy"
-                      />
-                    </motion.button>
-
-                    </motion.div>
+                    {/* Teen service cards (Food Delivery / Dadu Mart / Budget Deals) owner ke hukm par hataye gaye (22 Dec 2026). Grocery locked system waisa hi hai, sirf home ka card gaya. */}
                 </section>
 
                 {/* Carroto-style home rails (src/components/CarrotoHome.tsx):
@@ -8140,11 +8049,12 @@ export default function App() {
                               dish.restaurantName || "Dadu Fast Food & Kitchen";
                             const isRestaurantClosed =
                               checkIsRestaurantClosed(dishRestaurantName);
-                            const openingTime =
-                              deliverySettings?.restaurantStatuses?.[
-                                dishRestaurantName
-                              ]?.openingTime ||
-                              deliverySettings?.restaurantStatus?.openingTime;
+                            const openingTime = openingTimeDisplay(
+                              dishRestaurantName,
+                              deliverySettings?.restaurantStatuses?.[dishRestaurantName]
+                                ?.openingTime ||
+                                deliverySettings?.restaurantStatus?.openingTime,
+                            );
                             const isFavorite = favoriteDishIdSet.has(dish.id);
                             const cartItem = cartItemByDishId.get(dish.id);
                             const quantityInCart = cartItem ? cartItem.quantity : 0;
@@ -8305,11 +8215,12 @@ export default function App() {
                           dish.restaurantName || "Dadu Fast Food & Kitchen";
                         const isRestaurantClosed =
                           checkIsRestaurantClosed(dishRestaurantName);
-                        const openingTime =
-                          deliverySettings?.restaurantStatuses?.[
-                            dishRestaurantName
-                          ]?.openingTime ||
-                          deliverySettings?.restaurantStatus?.openingTime;
+                        const openingTime = openingTimeDisplay(
+                          dishRestaurantName,
+                          deliverySettings?.restaurantStatuses?.[dishRestaurantName]
+                            ?.openingTime ||
+                            deliverySettings?.restaurantStatus?.openingTime,
+                        );
                         const isFavorite = favoriteDishIdSet.has(dish.id);
                         const cartItem = cartItemByDishId.get(dish.id);
                         const quantityInCart = cartItem ? cartItem.quantity : 0;
@@ -8632,7 +8543,9 @@ export default function App() {
             <p className="font-semibold text-[#111118] dark:text-[#F5F5F8]">
               {DADU_FOOD_BUSINESS.address}
             </p>
-            <p>Hours: {DADU_FOOD_BUSINESS.openingHoursDisplay}</p>
+            <p className="font-semibold text-[#111118] dark:text-[#F5F5F8]">Khulne ka time (Pakistan time)</p>
+            <p>D Pizza Food: 4:00 PM – 12:00 AM</p>
+            <p>Puff &amp; Stuff Cafe: 4:00 PM – 1:00 AM</p>
             <p>
               Support:{" "}
               <a href="mailto:support@dadufood.pk" className="text-[#D70F64] dark:text-[#FF4D94] hover:underline font-bold min-h-[24px] inline-flex items-center">

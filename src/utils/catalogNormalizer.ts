@@ -726,6 +726,10 @@ const SHOP_DESCRIPTIONS: Record<string, { oneLineDescription: string; servesCuis
     oneLineDescription: "Lava pizza, crispy broast, BBQ tikka and zinger burgers in Dadu. Open 4 PM to 12 AM.",
     servesCuisine: ["Pizza", "Broast", "BBQ", "Rolls"],
   },
+  "puff & stuff cafe": {
+    oneLineDescription: "Pizza, BBQ, karahi, handi and biryani in Dadu. Open 4 PM to 1 AM.",
+    servesCuisine: ["Pizza", "BBQ", "Karahi & Handi", "Rice & Biryani"],
+  },
 };
 
 export function getShopProfile(

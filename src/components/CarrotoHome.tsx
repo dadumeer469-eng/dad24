@@ -40,6 +40,7 @@
 // hero </section>, before the thin pink route line. FilterChipsRow replaces
 // the chips div inside #catalog-section in place.
 
+import { openingTimeDisplay } from "../config/siteConfig";
 import React, { useEffect, useMemo, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
@@ -295,7 +296,7 @@ export const CarrotoDishCard = React.memo(function CarrotoDishCard({
 
         {isRestaurantClosed && (
           <span className="absolute top-2 right-2 z-10 px-2 py-1 rounded-full bg-[#B91C1C] text-white text-[10px] font-extrabold shadow">
-            Closed{openingTime ? ` · Opens ${openingTime}` : ""}
+            Closed · Opens {openingTimeDisplay(dish.restaurantName, openingTime)}
           </span>
         )}
         {!isRestaurantClosed && !dish.isAvailable && (

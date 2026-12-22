@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { springSnappy } from "../utils/motion";
 import { Dish } from "../types";
 import { LazyImage } from "./LazyImage";
+import { openingTimeDisplay } from "../config/siteConfig";
 import { Clock, BadgeAlert, Plus, Minus } from "lucide-react";
 
 interface DashboardMenuItemCardProps {
@@ -76,7 +77,7 @@ export const DashboardMenuItemCard = React.memo(function DashboardMenuItemCard({
             Closed
           </span>
           <span className="text-[11px] font-semibold text-[#14141A] dark:text-[#F5F5F8] mt-1 bg-white dark:bg-[#14141A] px-2.5 py-0.5 rounded-lg border border-[#E6E6EE] dark:border-[#272733]">
-            Opens {openingTime || "soon"}
+            Opens {openingTimeDisplay(dishRestaurantName, openingTime)}
           </span>
         </div>
       )}

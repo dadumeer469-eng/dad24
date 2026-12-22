@@ -14,6 +14,7 @@ import {
 import { Dish, Order, OrderItem, SystemSettings } from "../types";
 import { getDefaultRestaurantImage } from "../data";
 import { LazyImage } from "./LazyImage";
+import { restaurantHoursText } from "../config/siteConfig";
 
 interface FoodpandaRestaurantPageProps {
   restaurantName: string;
@@ -151,6 +152,10 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               {deliveryTime}
             </span>
             <span>Delivery {deliveryFeeText} (Rs. 300 se kam par Rs. 120)</span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5">
+              <Clock className="w-3.5 h-3.5 text-pink-300" />
+              {restaurantHoursText(restaurantName)}
+            </span>
             {distanceDisplay && (
               <span className="inline-flex items-center gap-1 text-pink-200">
                 <MapPin className="w-3.5 h-3.5" />
@@ -168,7 +173,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
               {isRestaurantClosed
-                ? "This restaurant is currently closed for new orders."
+                ? `Band hai — shaam 4:00 baje khulega. Timing: ${restaurantHoursText(restaurantName)} (Pakistan time). Menu dekh sakte hain, order khulne par karein.`
                 : "Your pinned location is outside our regular delivery range."}
             </span>
           </div>

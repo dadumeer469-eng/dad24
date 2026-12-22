@@ -64,3 +64,50 @@ export function isOrderingOpenPKT(date = new Date()): boolean {
   return now >= OPEN_HOUR_PKT * 60; // 16:00..23:59; midnight onwards closed
 }
 export const ORDERING_HOURS_TEXT = "4:00 PM – 12:00 AM";
+
+/**
+ * Asal restaurant timing (Pakistan time) — single source of truth.
+ * Admin/Firestore me purani setting (masalan subah 09:00) pari ho to bhi
+ * user ko yehi time dikhega aur ordering yehi time par khulegi.
+ * D Pizza Food: 4:00 PM – 12:00 AM. Puff & Stuff Cafe: 4:00 PM – 1:00 AM.
+ */
+export const RESTAURANT_HOURS_PKT: Record<string, { open: string; close: string; text: string }> = {
+  "d pizza food": { open: "16:00", close: "00:00", text: "4:00 PM – 12:00 AM" },
+  "puff & stuff cafe": { open: "16:00", close: "01:00", text: "4:00 PM – 1:00 AM" },
+};
+
+export function restaurantHoursPKT(restaurantName?: string | null) {
+  if (!restaurantName) return undefined;
+  return RESTAURANT_HOURS_PKT[restaurantName.trim().toLowerCase()];
+}
+
+/** "16:00" -> "4:00 PM", "09:00" -> "9:00 AM", "00:00" -> "12:00 AM". */
+export function formatTime12h(hhmm?: string | null): string | undefined {
+  if (!hhmm) return undefined;
+  const raw = String(hhmm).trim();
+  if (/\b(AM|PM)$/i.test(raw)) return raw.toUpperCase().replace(/\s*(AM|PM)$/i, " $1");
+  const m = /^(\d{1,2}):(\d{2})/.exec(raw);
+  if (!m) return undefined;
+  const h24 = Number(m[1]) % 24;
+  const suffix = h24 >= 12 ? "PM" : "AM";
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${m[2]} ${suffix}`;
+}
+
+/**
+ * Card par "Opens ..." ke liye sahi time. Maloom restaurant ka asal
+ * 4:00 PM force hota hai; baaki ke liye diya gaya time 12-hour format me.
+ */
+export function openingTimeDisplay(
+  restaurantName?: string | null,
+  fallbackRaw?: string | null,
+): string {
+  const forced = restaurantHoursPKT(restaurantName);
+  if (forced) return formatTime12h(forced.open) || "4:00 PM";
+  return formatTime12h(fallbackRaw) || "4:00 PM";
+}
+
+/** Restaurant ki timing line, masalan "4:00 PM – 1:00 AM". */
+export function restaurantHoursText(restaurantName?: string | null): string {
+  return restaurantHoursPKT(restaurantName)?.text || ORDERING_HOURS_TEXT;
+}
