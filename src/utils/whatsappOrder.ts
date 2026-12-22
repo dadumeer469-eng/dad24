@@ -223,7 +223,15 @@ export function buildWhatsAppText(
       const lineTotal = Number(it?.price || 0) * qty;
       const sizeFlavor = [it.selectedSize, it.selectedFlavor].filter(Boolean).join(", ");
       const addOns = formatAddOnsSummary(it?.selectedAddOns, qty);
-      const note = (it?.specialInstructions || it?.notes || "").trim();
+      // Purane saved cart/order me har item ke saath khud-ba-khud judi hui
+      // "If item not available: Refund/Replace/Call me" line pari ho sakti
+      // hai (item sheet ka purana default) — wo restaurant ke message me
+      // nahi jani chahiye. Customer ki apni note rehti hai.
+      const note = (it?.specialInstructions || it?.notes || "")
+        .split("|")
+        .map((part: string) => part.trim())
+        .filter((part: string) => part && !/^if item not available\s*:/i.test(part))
+        .join(" | ");
       const extra = [sizeFlavor, addOns ? `+ ${addOns}` : "", note].filter(Boolean).join(" | ");
       return `${qty} x ${it.name}${extra ? ` (${extra})` : ""} - Rs. ${lineTotal}`;
     })

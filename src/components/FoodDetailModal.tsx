@@ -36,7 +36,6 @@ export default function FoodDetailModal({
   const [selectedFlavorObj, setSelectedFlavorObj] = useState<{name: string, price: number, imageUrl?: string} | null>(null);
   const [selectedAddOns, setSelectedAddOns] = useState<{name: string, price: number}[]>([]);
   const [specialInstructions, setSpecialInstructions] = useState("");
-  const [notAvailable, setNotAvailable] = useState<"refund" | "replace" | "call">("refund");
   const [sizeError, setSizeError] = useState(false);
   const [flavorError, setFlavorError] = useState(false);
 
@@ -115,10 +114,11 @@ export default function FoodDetailModal({
           size: selectedSizeObj ? selectedSizeObj.name : undefined, 
           flavor: selectedFlavorObj ? selectedFlavorObj.name : undefined,
           addOns: selectedAddOns.length > 0 ? selectedAddOns : undefined,
-          specialInstructions: [
-            specialInstructions.trim() || "",
-            `If item not available: ${notAvailable === "refund" ? "Refund" : notAvailable === "replace" ? "Replace with similar" : "Call me"}`,
-          ].filter(Boolean).join(" | ") || undefined
+          // Sirf customer ki apni likhi hui note. Pehle yahan har item ke
+          // saath khud-ba-khud "If item not available: Refund" jud jata tha
+          // (default choice), chahe customer ne kuch chuna ho ya na ho —
+          // do items par ye line WhatsApp message me do dafa aati thi.
+          specialInstructions: specialInstructions.trim() || undefined
         }
         );
       } catch {
@@ -408,9 +408,9 @@ export default function FoodDetailModal({
               </div>
             )}
 
-            {/* Special Instructions + fallback choice: available for EVERY
-                food dish, not only ones with sizes/flavors/add-ons — they
-                were previously trapped inside that conditional above. */}
+            {/* Special Instructions: available for EVERY food dish, not
+                only ones with sizes/flavors/add-ons — it was previously
+                trapped inside that conditional above. */}
             {!isService && (
               <div className="space-y-5 mt-6 border-t border-zinc-100 dark:border-zinc-800 pt-5">
                 {/* Special Instructions */}
@@ -423,21 +423,6 @@ export default function FoodDetailModal({
                     aria-label="Special instructions for this dish"
                     className="w-full p-3 border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-xl text-base sm:text-sm outline-none focus:border-[#D70F64] transition-all duration-300 resize-none h-20 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
                   />
-                </div>
-
-                {/* If item not available */}
-                <div className="mt-4">
-                  <h4 className="text-sm font-bold text-zinc-800 dark:text-zinc-200 mb-3">If item not available</h4>
-                  <select
-                    value={notAvailable}
-                    onChange={(e) => setNotAvailable(e.target.value as "refund" | "replace" | "call")}
-                    aria-label="What to do if this item is not available"
-                    className="w-full min-h-[48px] p-3 border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-xl text-sm outline-none focus:border-[#D70F64] transition-all duration-300"
-                  >
-                    <option value="refund">Refund my money</option>
-                    <option value="replace">Replace with a similar item</option>
-                    <option value="call">Call me to decide</option>
-                  </select>
                 </div>
               </div>
             )}
