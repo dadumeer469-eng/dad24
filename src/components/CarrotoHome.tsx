@@ -334,6 +334,7 @@ export const CarrotoDishCard = React.memo(function CarrotoDishCard({
               type="button"
               whileTap={reduceMotion ? undefined : { scale: 0.88 }}
               onClick={() => onUpdateCartQuantity!(dish.id, quantityInCart + 1)}
+              disabled={closed}
               aria-label="Increase quantity"
               className="w-8 h-8 rounded-full flex items-center justify-center text-[#E21B70] hover:bg-[#FDE7F0] dark:hover:bg-[#2A121D] cursor-pointer"
             >
@@ -829,6 +830,8 @@ export function PromoBannerCarousel({
         className="rounded-3xl overflow-hidden bg-[#14141A] shadow-[0_8px_24px_rgba(0,0,0,0.18)]"
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
+        onTouchStart={() => setPaused(true)}
+        onTouchEnd={() => setPaused(false)}
       >
         <button
           type="button"

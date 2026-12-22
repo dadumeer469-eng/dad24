@@ -375,9 +375,9 @@ export interface Voucher {
 }
 
 export function isVoucherExpired(voucher?: Voucher | null): boolean {
-  if (!voucher?.expiresAt) return false;
+  const raw = voucher?.expiresAt ?? voucher?.expiryDate;
+  if (!raw) return false;
   let expiryMs = 0;
-  const raw = voucher.expiresAt;
   if (typeof raw === "number") {
     expiryMs = raw;
   } else if (typeof raw === "string") {
@@ -428,6 +428,13 @@ export function canUserUseVoucher(
     }
     if (Array.isArray(voucher.redeemedBy)) {
       userUses = Math.max(userUses, voucher.redeemedBy.filter((u) => u === userId).length);
+    }
+    // Order par usage inhi fields me likha jata hai — ye bhi ginna lazmi hai
+    if (voucher.userUsageCount && typeof voucher.userUsageCount === "object") {
+      userUses = Math.max(userUses, Number(voucher.userUsageCount[userId] || 0));
+    }
+    if (Array.isArray(voucher.usedUserIds)) {
+      userUses = Math.max(userUses, voucher.usedUserIds.filter((u: string) => u === userId).length);
     }
     if (userUses >= perUserLimit) {
       return { allowed: false, reason: "You have already used this voucher." };

@@ -23,6 +23,7 @@ import {
 } from "firebase/auth";
 import { auth } from "../firebase";
 import daduLogo from "../assets/images/dadu_food_logo_new_1782333467889.jpg";
+import { useBodyScrollLock } from "../utils/useBodyScrollLock";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import {
   PIN_LENGTH,
@@ -101,6 +102,7 @@ export default function AuthModal({
   const googleInFlightRef = useRef(false);
 
   useFocusTrap(dialogRef, isOpen, onClose);
+  useBodyScrollLock(isOpen);
 
   useEffect(() => {
     if (isOpen) {

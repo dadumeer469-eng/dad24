@@ -3463,6 +3463,7 @@ export default function AdminPanel({
       recordCatalogChange("menu", dish.id, "upsert");
     } catch (err) {
       console.error(err);
+      alert("Item ON/OFF nahi hua — internet check karke dobara try karein.");
     }
   };
 
@@ -3470,6 +3471,17 @@ export default function AdminPanel({
   const handleSavePriceChange = async (dish: Dish) => {
     if (editingPriceInput <= 0 || !editingNameInput.trim()) {
       alert("Please enter a valid dish name and a price greater than Rs. 0.");
+      return;
+    }
+    if (editingDiscountPriceInput > 0 && editingDiscountPriceInput >= editingPriceInput) {
+      alert("Discount price asal price se kam honi chahiye.");
+      return;
+    }
+    const badVariant = [...editingSizes, ...editingFlavors].find(
+      (v: any) => !v?.name?.trim() || !(Number(v?.price) > 0),
+    );
+    if (badVariant) {
+      alert("Har size/flavor ka naam aur Rs. 0 se zyada price lazmi hai — warna wo size muft chala jayega.");
       return;
     }
     try {
@@ -3502,6 +3514,7 @@ export default function AdminPanel({
       setEditingPriceDishId(null);
     } catch (err) {
       console.error(err);
+      alert("Price save nahi hui — dobara try karein.");
     }
   };
 
@@ -3516,7 +3529,7 @@ export default function AdminPanel({
           recordCatalogChange("menu", dishId, "delete");
         } catch (err) {
           console.error(err);
-        alert("Price save nahi hui — dobara try karein.");
+        alert("Item delete nahi hua — dobara try karein.");
         }
       },
     });
@@ -11118,7 +11131,7 @@ export default function AdminPanel({
       </div>
 
       {showClearSalesModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-xs p-4 animate-fade-in text-left">
+        <div className="fixed inset-0 z-[140] flex items-center justify-center bg-black/80 backdrop-blur-xs p-4 animate-fade-in text-left">
           <div className="glass-dark border border-white/10 rounded-3xl max-w-lg w-full max-h-[90dvh] overflow-y-auto shadow-2xl text-white p-4 sm:p-6 space-y-5 animate-scale-up">
             <div className="flex items-center justify-between border-b border-white/5 pb-4">
               <div className="flex items-center gap-2.5 text-rose-400">
@@ -12512,7 +12525,7 @@ export default function AdminPanel({
 
       {/* NEW USER REALTIME NOTIFICATION TOAST */}
       {newUserToast && newUserToast.show && (
-        <div className="fixed bottom-6 right-6 z-[120] p-4 max-w-sm bg-zinc-950 border-2 border-[#E21B70] text-zinc-100 rounded-2xl shadow-2xl flex items-start gap-3 micro-toast-in">
+        <div className="fixed bottom-6 left-4 right-4 sm:left-auto sm:right-6 z-[120] p-4 max-w-sm bg-zinc-950 border-2 border-[#E21B70] text-zinc-100 rounded-2xl shadow-2xl flex items-start gap-3 micro-toast-in">
           <div className="bg-[#E21B70] text-white p-2.5 rounded-xl shrink-0 animate-bounce">
             <span className="text-lg">⏳</span>
           </div>

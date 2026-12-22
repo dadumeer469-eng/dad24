@@ -20,6 +20,7 @@ import { DEFAULT_FOOD_RESTAURANT, WhatsappTabHandle } from "../utils/whatsappOrd
 import { deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, SMALL_ORDER_THRESHOLD_RS, SMALL_ORDER_DELIVERY_FEE_RS, DELIVERY_FEE_RS } from "../config/siteConfig";
 import { trackInitiateCheckout } from "../utils/metaPixel";
 import { isInAppBrowser } from "../utils/orderLocation";
+import { useBodyScrollLock } from "../utils/useBodyScrollLock";
 
 /**
  * Cart ki delivery wali line, progress bar ke saath.
@@ -218,6 +219,7 @@ export default function CartDrawer({
   onRequireLocation,
   onOrderLocationCheck,
 }: CartDrawerProps) {
+  useBodyScrollLock(isOpen);
   const [submitting, setSubmitting] = useState(false);
   const [useCoins, setUseCoins] = useState(false);
   const [appliedVoucher, setAppliedVoucher] = useState<Voucher | null>(null);
@@ -536,6 +538,15 @@ export default function CartDrawer({
   const totalBenefitDiscount = appliedVoucher ? voucherDiscount : coinsDeducted;
 
   let grandTotal = Math.max(0, totalFoodItemsPrice + finalDeliveryFee + nightSurcharge + siteTax + riderTip - totalBenefitDiscount);
+
+  // Discount Rs. 0 reh jaye (masalan quantity kam karke min-order se neeche)
+  // to voucher khud hata do, warna order par voucher zaya gin liya jata hai.
+  useEffect(() => {
+    if (appliedVoucher && totalFoodItemsPrice > 0 && voucherDiscount <= 0) {
+      setAppliedVoucher(null);
+      setVoucherError("Voucher is order par nahi lag raha (discount Rs. 0) — voucher hata diya gaya hai, zaya nahi hoga.");
+    }
+  }, [appliedVoucher, totalFoodItemsPrice, voucherDiscount]);
 
   // Real-time Order Reward Calculation (from Admin Loyalty Settings)
   const loyaltyEarnVal = systemSettings?.loyaltyEarnCoins ?? 15;
@@ -1130,11 +1141,11 @@ export default function CartDrawer({
                           The stepper sits on its own row now, so it can never
                           squeeze the name into a stub again. */}
                       <div className="flex items-center justify-between gap-2 mt-2">
-                        <span className="min-w-0 whitespace-nowrap">
+                        <span className="min-w-0 flex flex-wrap items-baseline gap-x-1.5">
                           <span className="text-[15px] font-black text-[#E21B70] dark:text-[#FF4D94]">
                             Rs. {item.price * (item.quantity || 1)}
                           </span>
-                          <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-bold ml-1.5">
+                          <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-bold whitespace-nowrap">
                             Rs. {item.price} each
                           </span>
                         </span>
@@ -1182,8 +1193,8 @@ export default function CartDrawer({
 
               <div className="flex gap-3 overflow-x-auto pb-1 pr-3 scrollbar-none snap-x snap-mandatory">
                 {sameRestaurantPopularDishes.map((dish, idx) => {
-                  const alreadyInCart = cartItems.find(item => item.dishId === dish.id);
-                  const price = dish.discountPrice && dish.discountPrice > 0 ? dish.discountPrice : dish.price;
+                  const alreadyInCart = cartItems.find(item => item.dishId === dish.id || item.baseDishId === dish.id);
+                  const price = dish.discountPrice && dish.discountPrice > 0 && dish.discountPrice < dish.price ? dish.discountPrice : dish.price;
                   return (
                     <div
                       key={`${dish.id}-${idx}`}
@@ -1603,7 +1614,11 @@ export default function CartDrawer({
                     type="tel"
                     inputMode="numeric"
                     value={phoneInput}
-                    onChange={(e) => setPhoneInput(e.target.value.replace(/\D/g, "").slice(0, 11))}
+                    onChange={(e) => {
+                      let digits = e.target.value.replace(/\D/g, "");
+                      if (digits.startsWith("92")) digits = "0" + digits.slice(2);
+                      setPhoneInput(digits.slice(0, 11));
+                    }}
                     placeholder="03XX-XXXXXXX"
                     className="w-full px-3 py-2 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 text-xs font-bold focus:outline-none focus:border-[#E21B70]"
                   />

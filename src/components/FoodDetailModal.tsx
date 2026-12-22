@@ -7,6 +7,7 @@ import { LazyImage } from "./LazyImage";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { springSmooth, usePrefersReducedMotion } from "../utils/motion";
 import { RollingPrice } from "./CartMotionEffects";
+import { useBodyScrollLock } from "../utils/useBodyScrollLock";
 
 interface FoodDetailModalProps {
   dish: Dish | null;
@@ -64,6 +65,7 @@ export default function FoodDetailModal({
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const dragControls = useDragControls();
   useFocusTrap(dialogRef, !!dishProp, handleClose);
+  useBodyScrollLock(!!dishProp);
 
   React.useEffect(() => {
     if (dishProp) {
@@ -413,7 +415,7 @@ export default function FoodDetailModal({
                     onChange={(e) => setSpecialInstructions(e.target.value)}
                     placeholder="e.g. No mayo, extra spicy..."
                     aria-label="Special instructions for this dish"
-                    className="w-full p-3 border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-xl text-sm outline-none focus:border-[#D70F64] transition-all duration-300 resize-none h-20 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
+                    className="w-full p-3 border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-xl text-base sm:text-sm outline-none focus:border-[#D70F64] transition-all duration-300 resize-none h-20 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
                   />
                 </div>
 

@@ -26,6 +26,7 @@ import { RollingPrice } from "./CartMotionEffects";
 import { springSmooth, springSnappy, usePrefersReducedMotion } from "../utils/motion";
 import { restaurantHoursText, openingTimeDisplay } from "../config/siteConfig";
 import { matchesFoodSearch } from "../utils/catalogNormalizer";
+import { useBodyScrollLock } from "../utils/useBodyScrollLock";
 
 interface FoodpandaRestaurantPageProps {
   restaurantName: string;
@@ -37,7 +38,8 @@ interface FoodpandaRestaurantPageProps {
   bgImageUrl?: string;
   onBack: () => void;
   onOpenShop: (shopName: string) => void;
-  onAddToCart: (dish: Dish, quantity?: number, options?: { size?: string }) => void;
+  onAddToCart: (dish: Dish, quantity?: number, options?: { size?: string }) => boolean | void;
+  onSelectDetail?: (dish: Dish) => void;
   onUpdateQuantity?: (dishId: string, qty: number) => void;
   /** Catalog abhi sync ho raha hai — khali menu ki jagah skeleton dikhao. */
   isLoading?: boolean;
@@ -63,6 +65,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   bgImageUrl,
   onBack,
   onAddToCart,
+  onSelectDetail,
   onUpdateQuantity,
   isLoading = false,
   cartItems,
@@ -80,6 +83,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   // pehle Half (½ kg) / Full (1 kg) type options price ke saath show hon,
   // customer jo chune wahi price cart me jaye (owner instruction 21 Dec).
   const [sizeDish, setSizeDish] = useState<Dish | null>(null);
+  useBodyScrollLock(!!sizeDish);
   const [selectedSize, setSelectedSize] = useState<string>("");
   const [activeCategory, setActiveCategory] = useState<string>(initialCategory || "All");
   const sizeSheetDrag = useDragControls();
@@ -258,6 +262,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
         ? dish.discountPrice
         : dish.price;
     const hasSizes = !!(dish.sizes && dish.sizes.length > 1);
+    const needsDetail = !!((dish.flavors && dish.flavors.length > 0) || (dish.addOns && dish.addOns.length > 0));
 
     return (
       <div
@@ -274,7 +279,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
                 type="button"
                 onClick={() => toggleFavorite(dish.id)}
                 aria-label="Toggle favorite"
-                className="shrink-0 p-1 text-slate-400 hover:text-[#D70F64]"
+                className="shrink-0 -m-2 p-3 text-slate-400 hover:text-[#D70F64] cursor-pointer"
               >
                 <Heart
                   className={`w-4 h-4 ${isFav ? "fill-[#D70F64] text-[#D70F64]" : ""}`}
@@ -359,7 +364,9 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
                 whileTap={reducedMotion || unavailable ? undefined : { scale: 0.92 }}
                 disabled={unavailable}
                 onClick={() => {
-                  if (hasSizes) {
+                  if (needsDetail && onSelectDetail) {
+                    onSelectDetail(dish);
+                  } else if (hasSizes) {
                     setSizeDish(dish);
                     setSelectedSize(dish.sizes![0].name);
                   } else {
@@ -379,9 +386,14 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
           </div>
         </div>
 
-        <div className="w-24 h-24 rounded-xl overflow-hidden shrink-0 border border-slate-100">
+        <button
+          type="button"
+          onClick={() => onSelectDetail?.(dish)}
+          aria-label={`${dish.name} ki tafseel dekhein`}
+          className="w-24 h-24 rounded-xl overflow-hidden shrink-0 border border-slate-100 cursor-pointer p-0"
+        >
           <LazyImage src={dish.imageUrl} alt={dish.name} className="w-full h-full" />
-        </div>
+        </button>
       </div>
     );
   };
@@ -518,7 +530,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Khana dhoondein — zinger, pizza, roll..."
-              className="w-full h-9 min-h-[36px] pl-9 pr-9 py-1.5 rounded-full bg-slate-100/80 border border-transparent text-[13px] font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#D70F64]/60 focus:bg-white"
+              className="w-full h-9 min-h-[36px] pl-9 pr-9 py-1.5 rounded-full bg-slate-100/80 border border-transparent text-base sm:text-[13px] font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#D70F64]/60 focus:bg-white"
             />
             {searchQuery && (
               <button
@@ -707,8 +719,8 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  onAddToCart(sizeDish, 1, { size: selectedSize });
-                  setSizeDish(null);
+                  const added = onAddToCart(sizeDish, 1, { size: selectedSize });
+                  if (added !== false) setSizeDish(null);
                 }}
                 className="mt-4 w-full py-3.5 rounded-2xl bg-[#D70F64] hover:bg-[#b80c55] text-white font-black text-sm active:scale-[0.98] transition-transform cursor-pointer"
               >
@@ -731,7 +743,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
       {cartCountTotal > 0 && (
         <div
           data-cart-target="mobile"
-          className="fixed bottom-[94px] lg:bottom-4 left-4 right-4 z-[45] max-w-lg mx-auto"
+          className="fixed bottom-[calc(94px+env(safe-area-inset-bottom))] lg:bottom-4 left-4 right-4 z-[45] max-w-lg mx-auto"
         >
           <button
             type="button"

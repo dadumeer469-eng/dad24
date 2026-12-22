@@ -1292,7 +1292,7 @@ export default function RestaurantPanel({
         {notice && (
           <div
             role="status"
-            className={`rounded-xl px-3.5 py-2.5 text-[13px] font-semibold leading-snug flex items-start gap-2 border ${
+            className={`fixed left-3 right-3 bottom-20 sm:left-auto sm:right-4 sm:bottom-4 sm:max-w-sm z-[130] rounded-xl px-3.5 py-2.5 text-[13px] font-semibold leading-snug flex items-start gap-2 border shadow-xl ${
               notice.ok
                 ? "bg-emerald-50 text-emerald-900 border-emerald-200"
                 : "bg-red-50 text-red-900 border-red-200"
@@ -1611,7 +1611,8 @@ export default function RestaurantPanel({
           </div>
           <p className="text-xs text-zinc-500 font-medium mt-0.5 leading-snug">
             Price badal kar <b>Save</b> dabayein. Jo cheez khatam ho jaye
-            us ka switch <b>Band</b> kar dein.
+            us ka switch <b>Band</b> karke <b>Save</b> dabayein, tabhi
+            customer ko Band dikhega.
           </p>
 
           <label className="mt-3 flex items-center gap-2 rounded-xl border border-zinc-300 px-3 min-h-[44px] bg-white focus-within:border-[#D70F64] focus-within:ring-2 focus-within:ring-[#D70F64]/15">
@@ -1620,7 +1621,7 @@ export default function RestaurantPanel({
               value={itemSearch}
               onChange={(e) => setItemSearch(e.target.value)}
               placeholder="Item ka naam likh kar dhoondein"
-              className="w-full outline-none text-sm font-medium bg-transparent placeholder:text-zinc-400"
+              className="w-full outline-none text-base sm:text-sm font-medium bg-transparent placeholder:text-zinc-400"
             />
           </label>
 

@@ -381,7 +381,7 @@ export default function FoodpandaHeader({
                     ? "Search groceries"
                     : "Search shops, dishes & groceries..."
               }
-              className="w-full min-h-[42px] pl-10 pr-10 py-2 bg-white text-[#14141A] placeholder-[#6E6E80] rounded-full text-sm outline-none shadow-xs focus:ring-2 focus:ring-white/60 focus:shadow-[0_8px_24px_rgba(0,0,0,0.18)] transition-[color,background-color,border-color,transform,opacity] duration-180 font-medium"
+              className="w-full min-h-[42px] pl-10 pr-10 py-2 bg-white text-[#14141A] placeholder-[#6E6E80] rounded-full text-base sm:text-sm outline-none shadow-xs focus:ring-2 focus:ring-white/60 focus:shadow-[0_8px_24px_rgba(0,0,0,0.18)] transition-[color,background-color,border-color,transform,opacity] duration-180 font-medium"
             />
             {voiceSupported && (
               <button
@@ -871,7 +871,7 @@ export default function FoodpandaHeader({
                   ? "Search groceries"
                   : "Search shops, dishes & groceries"
             }
-            className="w-full min-h-[44px] pl-10 pr-10 py-2.5 bg-white text-[#14141A] placeholder-[#6E6E80] rounded-full text-sm outline-none shadow-xs focus:ring-2 focus:ring-white/60 focus:shadow-[0_8px_24px_rgba(0,0,0,0.18)] transition-[color,background-color,border-color,transform,opacity] duration-180 font-medium"
+            className="w-full min-h-[44px] pl-10 pr-10 py-2.5 bg-white text-[#14141A] placeholder-[#6E6E80] rounded-full text-base sm:text-sm outline-none shadow-xs focus:ring-2 focus:ring-white/60 focus:shadow-[0_8px_24px_rgba(0,0,0,0.18)] transition-[color,background-color,border-color,transform,opacity] duration-180 font-medium"
           />
           {voiceSupported && (
             <button

@@ -4382,7 +4382,18 @@ export default function App() {
     }
   };
 
-  const handleUpdateCartQuantity = React.useCallback((dishId: string, qty: number) => {
+  const handleUpdateCartQuantity = React.useCallback((dishId: string, qtyRaw: number) => {
+    const qty = Math.min(qtyRaw, 20);
+    // Band restaurant ki quantity stepper se bhi na barhe (sirf kam ho sakti hai)
+    const existingItem = cartItemsRef.current.find(
+      (item) => item.dishId === dishId || (item.baseDishId || item.dishId) === dishId,
+    );
+    const existingSum = cartItemsRef.current
+      .filter((item) => item.dishId === dishId || (item.baseDishId || item.dishId) === dishId)
+      .reduce((sum, item) => sum + item.quantity, 0);
+    if (existingItem && qty > existingSum && isDishClosedNow({ restaurantName: existingItem.restaurantName })) {
+      return;
+    }
     // Stepper ka + bhi Add hai: tasveer cart tak ure (cart drawer khula ho
     // to nahi — wahan nishana drawer ke peeche chhupa hota hai).
     if (!isCartOpenRef.current) {
@@ -7061,6 +7072,7 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: "instant" });
           }}
           onAddToCart={handleAddToCart}
+          onSelectDetail={setActiveDetailDish}
           onUpdateQuantity={handleUpdateCartQuantity}
           isLoading={!catalogSynced}
           cartItems={cartItems}
@@ -7588,7 +7600,7 @@ export default function App() {
                   }}
                 />
                 <PromoBannerCarousel
-                  dishes={homeDishes}
+                  dishes={homeDishes.filter((d) => !checkIsRestaurantClosed(d.restaurantName))}
                   foodDeliveryFee={foodDeliveryFee}
                   deliveryTimeText={deliveryTimeTextSetting || "25–35 min"}
                   onSelectDish={setActiveDetailDish}
@@ -8071,7 +8083,7 @@ export default function App() {
               })()}
 
               {/* Catalog Listing */}
-              <main id="catalog-section" tabIndex={-1} className="max-w-7xl mx-auto px-3.5 sm:px-4 py-3">
+              <main id="catalog-section" tabIndex={-1} className="max-w-7xl mx-auto px-3.5 sm:px-4 py-3 scroll-mt-[118px] sm:scroll-mt-16">
                 <div className="flex flex-col md:flex-row gap-6">
                   {/* Left Column: Menu Cards Catalog grid */}
                   <div className="flex-1 space-y-4 min-w-0">

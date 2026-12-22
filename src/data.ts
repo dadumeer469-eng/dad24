@@ -75,7 +75,7 @@ export function getDefaultRestaurantImage(restaurantName?: string): string {
     return "/images/dishes/biryani.jpg";
   }
   if (lower.includes("tasty") || lower.includes("burger")) {
-    return "/images/dishes/zinger-burger.jpg";
+    return "/images/dishes/burger.jpg";
   }
   return "/images/dishes/pizza.jpg";
 }
