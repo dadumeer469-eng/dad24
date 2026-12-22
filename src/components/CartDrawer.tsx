@@ -17,6 +17,7 @@ import EasypaisaPaymentBox from "./EasypaisaPaymentBox";
 import { RollingPrice } from "./CartMotionEffects";
 import { DEFAULT_FOOD_RESTAURANT, WhatsappTabHandle } from "../utils/whatsappOrder";
 import { deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, SMALL_ORDER_THRESHOLD_RS, SMALL_ORDER_DELIVERY_FEE_RS, DELIVERY_FEE_RS } from "../config/siteConfig";
+import { trackInitiateCheckout } from "../utils/metaPixel";
 
 /**
  * Cart ki delivery wali line, progress bar ke saath.
@@ -500,6 +501,30 @@ export default function CartDrawer({
       estimatedCoinsEarned = Math.floor(grandTotal * (loyaltyEarnVal / 100));
     }
   }
+
+  // Meta Pixel InitiateCheckout — checkout asal me tab shuru hota hai jab
+  // banda Basket se Delivery step par jaye. Ek drawer-open par ek dafa;
+  // peeche aakar dobara aage jane par duplicate nahi. Total delivery
+  // samet wahi grandTotal hai jo screen par dikhta hai.
+  const initiateCheckoutFiredRef = useRef(false);
+  React.useEffect(() => {
+    if (!isOpen) {
+      initiateCheckoutFiredRef.current = false;
+      return;
+    }
+    if (wizardStep >= 2 && cartItems.length > 0 && !initiateCheckoutFiredRef.current) {
+      initiateCheckoutFiredRef.current = true;
+      trackInitiateCheckout(
+        cartItems.map((item) => ({
+          id: item.baseDishId || item.dishId,
+          name: item.name,
+          price: item.price,
+          quantity: item.quantity,
+        })),
+        grandTotal,
+      );
+    }
+  }, [isOpen, wizardStep, cartItems, grandTotal]);
 
   // Voucher application logic
   const handleApplyVoucher = (codeOrVoucher: string | Voucher) => {

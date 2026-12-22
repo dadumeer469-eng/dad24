@@ -133,6 +133,12 @@ import {
   showIncomingCallNotification,
 } from "./utils/callRingtone";
 import { primeAudio } from "./utils/primeAudio";
+import {
+  initMetaPixel,
+  trackViewContent,
+  trackAddToCart,
+  trackPurchase,
+} from "./utils/metaPixel";
 const OrderTracker = lazyWithRetry(() => import("./components/OrderTracker"));
 const AuthModal = lazyWithRetry(() => import("./components/AuthModal"));
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
@@ -846,6 +852,35 @@ export default function App() {
     window.location.pathname.replace(/^\/+|\/+$/g, "") === "restaurant",
   );
   const [activeDetailDish, setActiveDetailDish] = useState<Dish | null>(null);
+
+  // Meta Pixel: App gate pass hone ke baad hi render hoti hai, is liye
+  // lock screen par pixel nahi chalta. Script idle time par load hoti
+  // hai, pehla paint nahi rukta. /admin /restaurant par util khud band hai.
+  useEffect(() => {
+    initMetaPixel();
+  }, []);
+
+  // Item detail khulne par ViewContent (ek dish ek dafa, band karke
+  // dobara kholo to dobara — asal dekhna hi gina jata hai).
+  const lastViewedDishIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!activeDetailDish) {
+      lastViewedDishIdRef.current = null;
+      return;
+    }
+    if (lastViewedDishIdRef.current === activeDetailDish.id) return;
+    lastViewedDishIdRef.current = activeDetailDish.id;
+    trackViewContent({
+      id: activeDetailDish.id,
+      name: activeDetailDish.name,
+      category: activeDetailDish.category,
+      price:
+        activeDetailDish.discountPrice &&
+        activeDetailDish.discountPrice < activeDetailDish.price
+          ? activeDetailDish.discountPrice
+          : activeDetailDish.price,
+    });
+  }, [activeDetailDish]);
   const [isTrackingModalOpen, setIsTrackingModalOpen] = useState(false);
   const [isDirectChatOpen, setIsDirectChatOpen] = useState(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
@@ -3694,6 +3729,36 @@ export default function App() {
       return;
     }
 
+    // Meta Pixel AddToCart — saare guards (band restaurant, mixed cart,
+    // ek restaurant rule) paar hone ke baad, asal add par hi fire hota
+    // hai. Price selected size/flavor/add-ons samet wahi hai jo cart me
+    // jati hai. Koi personal data nahi jata.
+    if (quantityToAdd > 0) {
+      const pixelBasePrice =
+        dish.discountPrice && dish.discountPrice < dish.price
+          ? dish.discountPrice
+          : dish.price;
+      let pixelPrice = pixelBasePrice;
+      if (options?.size) {
+        const sizeObj = dish.sizes?.find((s) => s.name === options.size);
+        if (sizeObj) pixelPrice = sizeObj.price;
+      }
+      if (options?.flavor) {
+        const flavorObj = dish.flavors?.find((f) => f.name === options.flavor);
+        if (flavorObj) pixelPrice += flavorObj.price;
+      }
+      if (options?.addOns) {
+        pixelPrice += options.addOns.reduce((sum, a) => sum + a.price, 0);
+      }
+      trackAddToCart({
+        id: dish.id,
+        name: variantName,
+        category: dish.category,
+        price: pixelPrice,
+        quantity: quantityToAdd,
+      });
+    }
+
     if (quantityToAdd > 0 && !isCartOpen) {
       const selectedSizeImg = options?.size
         ? dish.sizes?.find((s) => s.name === options.size)?.imageUrl
@@ -4690,6 +4755,21 @@ export default function App() {
         }
       } else {
         closeWhatsappTabs();
+      }
+
+      // Meta Pixel Purchase — order save ho gaya aur WhatsApp khul raha
+      // hai, yehi asal order ka point hai (guest + login dono). Kul total
+      // delivery samet jata hai; naam/number/address bilkul nahi jata.
+      if (details.orderType === "food") {
+        trackPurchase(
+          itemsWithCommission.map((item) => ({
+            id: item.baseDishId || item.dishId,
+            name: item.name,
+            price: item.price,
+            quantity: item.quantity,
+          })),
+          finalGrandTotal,
+        );
       }
 
       // 1.2/1.5/3. Device + profile bookkeeping in the background — the
