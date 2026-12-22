@@ -32,6 +32,7 @@ import {
   arrayUnion,
   arrayRemove,
   serverTimestamp,
+  deleteField,
 } from "firebase/firestore";
 import { db, cleanObject } from "../firebase";
 import { recordCatalogChange } from "../utils/catalogDelta";
@@ -147,7 +148,21 @@ export default function AdminVoucherManager({
       return;
     }
     if (discountValue <= 0) {
-      alert("Discount value must be greater than 0!");
+      alert("Discount 0 se zyada hona chahiye!");
+      return;
+    }
+    if (discountType === "percentage" && discountValue > 100) {
+      alert("Percentage discount 100% se zyada nahi ho sakta!");
+      return;
+    }
+    if (expiryDate && new Date(expiryDate).getTime() < Date.now() - 86400000) {
+      alert("Expiry date guzri hui hai — aaj ya aage ki date chunein!");
+      return;
+    }
+    // Purana voucher khamoshi se overwrite na ho
+    const dup = vouchers.find((v: any) => String(v.code||"").toUpperCase() === cleanCode && (!editingVoucher || (editingVoucher.id || editingVoucher.code) !== (v.id || v.code)));
+    if (dup) {
+      alert(`Ye code '${cleanCode}' pehle se maujood hai — doosra code rakhein ya purana edit karein.`);
       return;
     }
 
@@ -179,18 +194,11 @@ export default function AdminVoucherManager({
         isActive,
       };
 
-      if (maxDiscountAmount !== undefined && maxDiscountAmount !== null && Number(maxDiscountAmount) > 0) {
-        voucherData.maxDiscountAmount = Number(maxDiscountAmount);
-      }
-      if (applicableType === "restaurant" && applicableRestaurant) {
-        voucherData.applicableRestaurant = applicableRestaurant;
-      }
-      if (expiryDate) {
-        voucherData.expiryDate = new Date(expiryDate).toISOString();
-      }
-      if (successMessage.trim()) {
-        voucherData.successMessage = successMessage.trim();
-      }
+      // Khali kiya gaya khana asal me delete ho, purani value zinda na rahe
+      voucherData.maxDiscountAmount = Number(maxDiscountAmount) > 0 ? Number(maxDiscountAmount) : deleteField();
+      voucherData.applicableRestaurant = applicableType === "restaurant" && applicableRestaurant ? applicableRestaurant : deleteField();
+      voucherData.expiryDate = expiryDate ? new Date(expiryDate).toISOString() : deleteField();
+      voucherData.successMessage = successMessage.trim() ? successMessage.trim() : deleteField();
 
       if (!editingVoucher) {
         voucherData.createdAt = new Date();

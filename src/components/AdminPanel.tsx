@@ -293,7 +293,7 @@ function ProductImageSelector({
           <button
             type="button"
             onClick={() => setMode("file")}
-            className={`px-2 py-0.5 text-[8px] uppercase font-black tracking-wide rounded transition cursor-pointer ${
+            className={`px-2 py-0.5 text-[11px] uppercase font-black tracking-wide rounded transition cursor-pointer ${
               mode === "file"
                 ? "bg-slate-900 text-white"
                 : "text-white/60 hover:text-white/80"
@@ -304,7 +304,7 @@ function ProductImageSelector({
           <button
             type="button"
             onClick={() => setMode("url")}
-            className={`px-2 py-0.5 text-[8px] uppercase font-black tracking-wide rounded transition cursor-pointer ${
+            className={`px-2 py-0.5 text-[11px] uppercase font-black tracking-wide rounded transition cursor-pointer ${
               mode === "url"
                 ? "bg-slate-900 text-white"
                 : "text-white/60 hover:text-white/80"
@@ -337,7 +337,7 @@ function ProductImageSelector({
           {isProcessing ? (
             <div className="flex flex-col items-center space-y-2 w-full px-4 relative z-10 pointer-events-none">
               <Loader2 className="w-5 h-5 text-[#E21B70] animate-spin" />
-              <span className="text-[9px] text-white/70 font-extrabold uppercase tracking-wider">
+              <span className="text-[11px] text-white/70 font-extrabold uppercase tracking-wider">
                 Uploading Image... {Math.round(uploadProgress)}%
               </span>
               <div className="w-full bg-white/15 rounded-full h-1.5 overflow-hidden">
@@ -412,7 +412,7 @@ function ProductImageSelector({
                   Browse
                 </span>
               </p>
-              <p className="text-[8px] text-white/60 font-bold uppercase tracking-wider">
+              <p className="text-[11px] text-white/60 font-bold uppercase tracking-wider">
                 Max 5MB (PNG, JPG, JPEG, WEBP)
               </p>
             </div>
@@ -439,10 +439,10 @@ function ProductImageSelector({
                 }}
               />
               <div className="truncate flex-1">
-                <p className="text-[9px] font-bold text-white/70">
+                <p className="text-[11px] font-bold text-white/70">
                   Live Web Preview connected
                 </p>
-                <p className="text-[8.5px] text-white/60 truncate font-mono">
+                <p className="text-[11px] text-white/60 truncate font-mono">
                   {imageUrl}
                 </p>
               </div>
@@ -466,10 +466,18 @@ const parseDateToMillis = (val: any): number => {
   if (typeof val.toDate === "function") return val.toDate().getTime();
   if (val.seconds !== undefined) return val.seconds * 1000;
   if (val instanceof Date) return val.getTime();
-  if (typeof val === "number") return val;
+  if (typeof val === "number") return val < 1e12 ? val * 1000 : val;
   if (typeof val === "string") return Date.parse(val) || 0;
   return 0;
 };
+
+const orderStatusLabel = (st: any): string => ({
+  pending: "Intezaar me", placed: "Order aa gaya", booked: "Order aa gaya",
+  confirmed: "Tasdeeq ho gaya", preparing: "Khana ban raha hai", cooking: "Khana ban raha hai",
+  out_for_delivery: "Rider nikal gaya", dispatched: "Rider nikal gaya",
+  delivered: "Pohonch gaya", completed: "Pohonch gaya", cancelled: "Cancel ho gaya",
+  payment_verification_pending: "Payment check ho rahi hai",
+} as Record<string,string>)[String(st||"")] || String(st||"—");
 
 /* Smooth count-up for stat values — counts from the previous value to the
    real value once on mount (~850ms, ease-out cubic) and animates smoothly
@@ -506,7 +514,7 @@ function CountUp({ value, prefix = "" }: { value: number; prefix?: string }) {
   return (
     <>
       {prefix}
-      {display}
+      {display.toLocaleString("en-PK")}
     </>
   );
 }
@@ -579,7 +587,7 @@ export default function AdminPanel({
   // bhi). Sirf recent 300 devices, lastVisitAt ke hisab se.
   useEffect(() => {
     const unsub = onSnapshot(
-      query(collection(db, "devices"), orderBy("lastVisitAt", "desc"), limit(300)),
+      query(collection(db, "devices"), orderBy("lastVisitAt", "desc"), limit(1000)),
       (snap) => {
         setDevicesList(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
       },
@@ -593,7 +601,7 @@ export default function AdminPanel({
   // Realtime subscription to vouchers (bounded to prevent unbounded reads)
   useEffect(() => {
     const unsub = onSnapshot(
-      query(collection(db, "vouchers"), limit(100)),
+      query(collection(db, "vouchers"), limit(500)),
       (snap) => {
         setVouchersList(snap.docs.map((d) => ({ ...d.data(), id: d.id } as Voucher)));
       },
@@ -1676,24 +1684,16 @@ export default function AdminPanel({
     if (range === "all") return true;
     if (!order?.createdAt) return false;
 
-    let orderTime = 0;
-    if (typeof order.createdAt.seconds === "number") {
-      orderTime = order.createdAt.seconds * 1000;
-    } else if (order.createdAt instanceof Date) {
-      orderTime = order.createdAt.getTime();
-    } else if (typeof order.createdAt === "number") {
-      orderTime = order.createdAt;
-    } else if (typeof order.createdAt === "string") {
-      const parsed = new Date(order.createdAt).getTime();
-      if (!isNaN(parsed)) orderTime = parsed;
-    }
-
+    const orderTime = parseDateToMillis(order.createdAt);
     if (!orderTime || isNaN(orderTime)) return false;
+    if (orderTime > Date.now() + 5 * 60 * 1000) return false;
 
     const now = new Date();
 
     if (range === "1day") {
-      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      // Aaj = Pakistan time ka din, admin ke device ki ghari nahi
+      const pktToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+      const startOfToday = Date.parse(`${pktToday}T00:00:00+05:00`);
       return orderTime >= startOfToday;
     }
 
@@ -1709,11 +1709,11 @@ export default function AdminPanel({
 
     if (range === "custom") {
       if (customStart) {
-        const sTime = new Date(`${customStart}T00:00:00`).getTime();
+        const sTime = Date.parse(`${customStart}T00:00:00+05:00`);
         if (!isNaN(sTime) && orderTime < sTime) return false;
       }
       if (customEnd) {
-        const eTime = new Date(`${customEnd}T23:59:59`).getTime();
+        const eTime = Date.parse(`${customEnd}T23:59:59.999+05:00`);
         if (!isNaN(eTime) && orderTime > eTime) return false;
       }
       return true;
@@ -1775,7 +1775,7 @@ export default function AdminPanel({
 
   // Single bounded real-time listener for registered users (includes riders)
   useEffect(() => {
-    const q = query(collection(db, "users"), limit(300));
+    const q = query(collection(db, "users"), limit(1000));
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
@@ -2399,7 +2399,7 @@ export default function AdminPanel({
       );
       setGBaseDeliveryFee(groceryFee);
       setGMedicineDeliveryFee(medicineFee);
-      alert("Delivery fees, site tax & night surcharge saved!");
+      alert("Ye purani settings hain — delivery charge Rs. 120/70 rule se lagta hai, in se nahi badlega.");
     } catch (err) {
       console.error(err);
       alert("Permission denied or Firestore configuration missing while saving delivery charges.");
@@ -3731,9 +3731,9 @@ export default function AdminPanel({
 
   // Executive live metrics computed from already-loaded orders & riders (zero extra Firestore reads)
   const adminTodaySummary = useMemo(() => {
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
-    const startMs = startOfToday.getTime();
+    // Aaj Pakistan time se — Aaj ki Report se number hamesha match kare
+    const pktToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    const startMs = Date.parse(`${pktToday}T00:00:00+05:00`);
 
     let todayOrders = 0;
     let todayRevenue = 0;
@@ -3742,12 +3742,11 @@ export default function AdminPanel({
     let deliveredRevenue = 0;
 
     for (const o of orders) {
-      const tsSec = (o.createdAt as any)?.seconds;
-      const ms = tsSec ? tsSec * 1000 : typeof o.createdAt === "number" ? o.createdAt : 0;
+      const ms = parseDateToMillis(o.createdAt);
       const isDelivered = o.status === "delivered" || o.status === "completed";
       const isCancelled = o.status === "cancelled";
 
-      if (ms >= startMs && !isCancelled) {
+      if (ms >= startMs && ms <= Date.now() + 5 * 60 * 1000 && !isCancelled) {
         todayOrders += 1;
         todayRevenue += Number(o.grandTotal || 0);
       }
@@ -3778,6 +3777,8 @@ export default function AdminPanel({
   // (Asia/Karachi) ke hisab se gina jata hai. createdAt har signup path par
   // set hota hai (Google: Date, phone PIN: Date, custom OTP: ms number) —
   // teeno formats aur Firestore Timestamp yahan parse hote hain.
+  const [reportTick, setReportTick] = useState(0);
+  useEffect(() => { const id = setInterval(() => setReportTick((t) => t + 1), 60000); return () => clearInterval(id); }, []);
   const aajReport = useMemo(() => {
     const parseMs = (v: any): number => {
       if (!v) return 0;
@@ -3799,7 +3800,7 @@ export default function AdminPanel({
         day: "2-digit",
       }).format(new Date(ms));
     const todayKey = pktDay(Date.now());
-    const isToday = (ms: number) => ms > 0 && pktDay(ms) === todayKey;
+    const isToday = (ms: number) => ms > 0 && ms <= Date.now() + 5 * 60 * 1000 && pktDay(ms) === todayKey;
     const fmtTime = (ms: number) =>
       ms > 0
         ? new Intl.DateTimeFormat("en-PK", {
@@ -3815,7 +3816,12 @@ export default function AdminPanel({
     const customers = allUsersList.filter(
       (u: any) => !u.role || u.role === "buyer" || u.role === "customer",
     );
-    const usersWithTime = customers
+    // Guest order wala banda account wala naya user nahi hai — alag gino
+    const isGuestUser = (u: any) => Boolean(u.isGuest) || u.status === "guest";
+    const registeredCustomers = customers.filter((u: any) => !isGuestUser(u));
+    const guestCustomers = customers.filter((u: any) => isGuestUser(u));
+    const todayGuestCount = guestCustomers.filter((u: any) => isToday(parseMs(u.createdAt))).length;
+    const usersWithTime = registeredCustomers
       .map((u: any) => ({ user: u, ms: parseMs(u.createdAt) }))
       .filter((x) => x.ms > 0)
       .sort((a, b) => b.ms - a.ms);
@@ -3864,18 +3870,24 @@ export default function AdminPanel({
 
     return {
       todayNewUsers: todayUsers.length,
-      totalUsers: allUsersList.length,
+      todayGuestCount,
+      totalUsers: registeredCustomers.length,
       totalCustomers: customers.length,
       todayOrders: todayOrdersList.length,
       totalOrders: orders.length,
       todaySales: Math.round(
         todayOrdersList.reduce(
-          (sum, x) => sum + Number(x.order.grandTotal || 0),
+          (sum, x) => sum + (Number.isFinite(Number(x.order.grandTotal ?? x.order.totalPrice)) ? Number(x.order.grandTotal ?? x.order.totalPrice) : 0),
           0,
         ),
       ),
+      todayDeliveredSales: Math.round(
+        todayOrdersList
+          .filter((x) => x.order.status === "delivered" || x.order.status === "completed")
+          .reduce((sum, x) => sum + (Number.isFinite(Number(x.order.grandTotal ?? x.order.totalPrice)) ? Number(x.order.grandTotal ?? x.order.totalPrice) : 0), 0),
+      ),
       pendingOrders,
-      lastOrderTime: ordersWithTime[0] ? fmtTime(ordersWithTime[0].ms) : "—",
+      lastOrderTime: (() => { const x = ordersWithTime.find((o) => o.order.status !== "cancelled"); return x ? fmtTime(x.ms) : "—"; })(),
       lastUserTime: usersWithTime[0] ? fmtTime(usersWithTime[0].ms) : "—",
       todayVisitors: todayVisits.length,
       todayVisitorsLoggedIn,
@@ -3908,7 +3920,10 @@ export default function AdminPanel({
         time: fmtTime(x.ms),
         today: isToday(x.ms),
       })),
-      recentUsers: usersWithTime.slice(0, 5).map((x) => ({
+      recentUsers: [
+        ...usersWithTime,
+        ...guestCustomers.map((u: any) => ({ user: { ...u, name: `${u.name || "Naam nahi"} (Guest order)` }, ms: parseMs(u.createdAt) })).filter((x) => x.ms > 0),
+      ].sort((a, b) => b.ms - a.ms).slice(0, 5).map((x) => ({
         name: x.user.name || "Naam nahi",
         phone: x.user.phone || x.user.email || "—",
         device:
@@ -3919,14 +3934,14 @@ export default function AdminPanel({
         today: isToday(x.ms),
       })),
       recentOrders: ordersWithTime.slice(0, 5).map((x) => ({
-        name: x.order.userName || x.order.name || "Customer",
+        name: `${x.order.userName || x.order.name || "Customer"}${x.order.isGuestOrder ? " (Guest)" : ""}`,
         total: Math.round(Number(x.order.grandTotal || 0)),
         time: fmtTime(x.ms),
         status: x.order.status || "—",
         today: isToday(x.ms),
       })),
     };
-  }, [orders, allUsersList, devicesList]);
+  }, [orders, allUsersList, devicesList, reportTick]);
 
   const navGroups: Array<{
     label: string;
@@ -3950,7 +3965,7 @@ export default function AdminPanel({
     {
       label: "Catalog",
       items: [
-        { id: "restaurants", label: "Restaurants", shortLabel: "Vendors", icon: <Store className="w-4 h-4 shrink-0" /> },
+        { id: "restaurants", label: "Restaurants", shortLabel: "Restaurant", icon: <Store className="w-4 h-4 shrink-0" /> },
         {
           id: "items",
           label: "Food Items",
@@ -3959,7 +3974,7 @@ export default function AdminPanel({
           onExtraClick: () => setNewItemType("food"),
         },
         { id: "food_categories", label: "Categories", shortLabel: "Categories", icon: <Grid className="w-4 h-4 shrink-0" /> },
-        { id: "grocery", label: "Grocery Store", shortLabel: "Grocery", icon: <ShoppingBasket className="w-4 h-4 shrink-0" /> },
+        { id: "grocery", label: "Grocery (Locked)", shortLabel: "Grocery", icon: <ShoppingBasket className="w-4 h-4 shrink-0" /> },
       ],
     },
     {
@@ -3967,7 +3982,7 @@ export default function AdminPanel({
       items: [
         { id: "users", label: "Users", shortLabel: "Users", icon: <Users className="w-4 h-4 shrink-0" />, badge: allUsersList.length },
         { id: "vouchers", label: "Vouchers", shortLabel: "Vouchers", icon: <Ticket className="w-4 h-4 shrink-0" />, badge: vouchersList.length },
-        { id: "loyalty", label: "Coins Wallet", shortLabel: "Coins", icon: <Coins className="w-4 h-4 shrink-0" /> },
+        { id: "loyalty", label: "Coins (BAND)", shortLabel: "Coins", icon: <Coins className="w-4 h-4 shrink-0" /> },
       ],
     },
     {
@@ -3994,7 +4009,7 @@ export default function AdminPanel({
               <h2 className="text-sm sm:text-base font-black tracking-tight text-white truncate">
                 Dadu Hub
               </h2>
-              <span className="text-[11px] font-mono font-bold text-zinc-400 hidden xs:inline">
+              <span className="text-[11px] font-mono font-bold text-zinc-400 hidden sm:inline">
                 @{adminUsername}
               </span>
             </div>
@@ -4010,8 +4025,8 @@ export default function AdminPanel({
             type="button"
             onClick={handleQuickToggleOrdering}
             disabled={quickToggleBusy}
-            title="Toggle store ordering on or off"
-            className={`hidden sm:inline-flex items-center gap-2 min-h-[38px] px-3 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+            title="Order lena on/off karein"
+            className={`inline-flex items-center gap-2 min-h-[40px] px-2.5 sm:px-3 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
               orderingEnabledInput
                 ? "bg-emerald-500/12 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/20"
                 : "bg-red-500/15 text-red-300 border-red-500/35 hover:bg-red-500/25"
@@ -4022,14 +4037,14 @@ export default function AdminPanel({
                 orderingEnabledInput ? "bg-emerald-400 animate-pulse" : "bg-red-400"
               }`}
             />
-            <span>{orderingEnabledInput ? "Store Open" : "Store Paused"}</span>
+            <span>{orderingEnabledInput ? "Dukaan Khuli" : "Dukaan Band"}</span>
           </button>
 
           {/* Live Orders Shortcut */}
           <button
             type="button"
             onClick={() => setActiveSubTab("orders")}
-            className={`min-h-[38px] px-3 sm:px-3.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer border ${
+            className={`min-h-[40px] px-3 sm:px-3.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer border ${
               activeSubTab === "orders"
                 ? "bg-[#E21B70] border-[#E21B70] text-white"
                 : "bg-[#E21B70]/12 text-pink-300 border-[#E21B70]/30 hover:bg-[#E21B70]/20"
@@ -4054,7 +4069,7 @@ export default function AdminPanel({
             onClick={toggleAdminMute}
             aria-label="Toggle admin ringtone sound"
             title={isAdminMuted ? "Unmute alerts" : "Mute alerts"}
-            className={`min-h-[38px] px-2.5 sm:px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer border ${
+            className={`min-h-[40px] px-2.5 sm:px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer border ${
               isAdminMuted
                 ? "bg-white/[0.04] text-zinc-400 border-white/10"
                 : unapprovedOrdersCount > 0 || lockedUsersCount > 0
@@ -4063,7 +4078,7 @@ export default function AdminPanel({
             }`}
           >
             {isAdminMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            <span className="hidden md:inline">{isAdminMuted ? "Muted" : "Sound On"}</span>
+            <span className="hidden md:inline">{isAdminMuted ? "Awaz Band" : "Awaz On"}</span>
           </button>
 
           {/* Push Refresh to Users */}
@@ -4071,10 +4086,10 @@ export default function AdminPanel({
             type="button"
             onClick={handleRefreshAllUsers}
             title="Push latest menu & prices to all users"
-            className="hidden lg:inline-flex min-h-[38px] px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 text-xs font-bold items-center gap-1.5 border border-white/10 transition cursor-pointer"
+            className="hidden lg:inline-flex min-h-[40px] px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 text-xs font-bold items-center gap-1.5 border border-white/10 transition cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5 text-zinc-400" />
-            <span>Sync Users</span>
+            <span>Sab ko Naya Menu Bhejo</span>
           </button>
 
           {/* Export CSV */}
@@ -4082,10 +4097,10 @@ export default function AdminPanel({
             type="button"
             onClick={handleExportCSV}
             aria-label="Export all orders as CSV"
-            className="hidden md:inline-flex min-h-[38px] px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 text-xs font-bold items-center gap-1.5 border border-white/10 transition cursor-pointer"
+            className="hidden md:inline-flex min-h-[40px] px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-zinc-200 text-xs font-bold items-center gap-1.5 border border-white/10 transition cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-zinc-400" />
-            <span>CSV</span>
+            <span>Excel File</span>
           </button>
 
           {/* Exit */}
@@ -4093,10 +4108,10 @@ export default function AdminPanel({
             type="button"
             onClick={onClose}
             aria-label="Close admin panel"
-            className="min-h-[38px] px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-bold text-zinc-200 transition cursor-pointer flex items-center gap-1.5"
+            className="min-h-[40px] px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-bold text-zinc-200 transition cursor-pointer flex items-center gap-1.5"
           >
             <LogOut className="w-3.5 h-3.5 text-zinc-400" />
-            <span className="hidden xs:inline sm:inline">Exit</span>
+            <span>Bahir Niklein</span>
           </button>
         </div>
       </header>
@@ -4112,14 +4127,14 @@ export default function AdminPanel({
               </div>
               <div>
                 <h3 className="text-sm font-black text-white flex items-center gap-2 flex-wrap">
-                  <span>Action Required</span>
+                  <span>Foran Dhyaan Dein</span>
                   <span className="bg-red-500 text-white font-black text-[10px] px-2 py-0.5 rounded-md uppercase">
-                    {isAdminMuted ? "Muted" : "Alert Active"}
+                    {isAdminMuted ? "Awaz Band Hai" : "Ghanti Baj Rahi Hai"}
                   </span>
                 </h3>
                 <p className="text-xs text-pink-100/85 mt-0.5">
-                  {unapprovedOrdersCount > 0 && `${unapprovedOrdersCount} pending order(s) awaiting approval. `}
-                  {lockedUsersCount > 0 && `${lockedUsersCount} new user(s) waiting for verification.`}
+                  {unapprovedOrdersCount > 0 && `${unapprovedOrdersCount} order tasdeeq ke intezaar me hain. `}
+                  {lockedUsersCount > 0 && `${lockedUsersCount} naye user tasdeeq ke intezaar me hain.`}
                 </p>
               </div>
             </div>
@@ -4128,9 +4143,9 @@ export default function AdminPanel({
                 <button
                   type="button"
                   onClick={() => setActiveSubTab("orders")}
-                  className="min-h-[38px] px-3.5 bg-white text-[#0B0D12] hover:bg-zinc-200 rounded-xl text-xs font-black transition cursor-pointer"
+                  className="min-h-[40px] px-3.5 bg-white text-[#0B0D12] hover:bg-zinc-200 rounded-xl text-xs font-black transition cursor-pointer"
                 >
-                  Review Orders ({unapprovedOrdersCount})
+                  Orders Dekhein ({unapprovedOrdersCount})
                 </button>
               )}
               {lockedUsersCount > 0 && (
@@ -4140,17 +4155,17 @@ export default function AdminPanel({
                     setActiveSubTab("users");
                     setUserFilterTab("new");
                   }}
-                  className="min-h-[38px] px-3.5 bg-white/15 hover:bg-white/25 text-white rounded-xl text-xs font-bold transition cursor-pointer border border-white/15"
+                  className="min-h-[40px] px-3.5 bg-white/15 hover:bg-white/25 text-white rounded-xl text-xs font-bold transition cursor-pointer border border-white/15"
                 >
-                  Verify Users ({lockedUsersCount})
+                  Users Tasdeeq Karein ({lockedUsersCount})
                 </button>
               )}
               <button
                 type="button"
                 onClick={toggleAdminMute}
-                className="min-h-[38px] px-3 bg-black/35 hover:bg-black/50 text-white rounded-xl text-xs font-bold transition cursor-pointer border border-white/15"
+                className="min-h-[40px] px-3 bg-black/35 hover:bg-black/50 text-white rounded-xl text-xs font-bold transition cursor-pointer border border-white/15"
               >
-                {isAdminMuted ? "Unmute" : "Mute"}
+                {isAdminMuted ? "Awaz On Karein" : "Awaz Band Karein"}
               </button>
             </div>
           </div>
@@ -4296,7 +4311,7 @@ export default function AdminPanel({
           {/* TAB 1: Real-time Analytics Dashboard */}
           {activeSubTab === "settings" && (
             <div className="space-y-8 animate-fade-in text-white col-span-1 lg:col-span-9">
-              <div className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm relative">
+              <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative">
                 <h3 className="text-lg font-black text-white tracking-wide uppercase flex items-center gap-2">
                   <Settings className="w-5 h-5 text-[#E21B70]" /> Store Settings
                 </h3>
@@ -4305,7 +4320,7 @@ export default function AdminPanel({
                 </p>
               </div>
               {/* Delivery Fees, Site Tax & Night Surcharge — new fee structure, 27 Nov 2026 */}
-              <div className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm relative space-y-4">
+              <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative space-y-4">
                 <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#E21B70]/10 to-transparent" />
                 <h4 className="font-black text-sm text-white flex items-center gap-2 pb-2.5 border-b border-white/10 uppercase tracking-wide">
                   <Truck className="w-4 h-4 text-[#E21B70]" />
@@ -4316,27 +4331,27 @@ export default function AdminPanel({
                 </p>
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div>
-                    <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Food Delivery Fee (Rs.)</span>
+                    <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Food Delivery Fee (Rs.) (BAND hai — asar nahi hoga)</span>
                     <input type="number" min="0" value={deliveryChargeInput} onChange={(e) => setDeliveryChargeInput(Number(e.target.value))} className="w-full p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] transition text-xs" />
                   </div>
                   <div>
-                    <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Grocery Delivery Fee (Rs.)</span>
+                    <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Grocery Delivery Fee (Rs.) (BAND hai — asar nahi hoga)</span>
                     <input type="number" min="0" value={groceryDeliveryFeeInput} onChange={(e) => setGroceryDeliveryFeeInput(Number(e.target.value))} className="w-full p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] transition text-xs" />
                   </div>
                   <div>
-                    <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Medicine Delivery Fee (Rs.)</span>
+                    <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Medicine Delivery Fee (Rs.) (BAND hai — asar nahi hoga)</span>
                     <input type="number" min="0" value={medicineDeliveryFeeInput} onChange={(e) => setMedicineDeliveryFeeInput(Number(e.target.value))} className="w-full p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] transition text-xs" />
                   </div>
                   <div>
-                    <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Site Tax (per order) (Rs.)</span>
+                    <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Site Tax (per order) (Rs.) (BAND hai — asar nahi hoga)</span>
                     <input type="number" min="0" value={siteTaxInput} onChange={(e) => setSiteTaxInput(Number(e.target.value))} className="w-full p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] transition text-xs" />
                   </div>
                   <div>
-                    <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Night Surcharge Amount (Rs)</span>
+                    <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Night Surcharge Amount (Rs) (BAND hai — asar nahi hoga)</span>
                     <input type="number" min="0" value={nightSurchargeAmountInput} onChange={(e) => setNightSurchargeAmountInput(Number(e.target.value))} className="w-full p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] transition text-xs" />
                   </div>
                   <div>
-                    <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Night Surcharge Starts At (hour, 0–23)</span>
+                    <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Night Surcharge Starts At (hour, 0–23) (BAND hai — asar nahi hoga)</span>
                     <input type="number" min="0" max="23" value={nightSurchargeStartHourInput} onChange={(e) => setNightSurchargeStartHourInput(Number(e.target.value))} className="w-full p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] transition text-xs" />
                   </div>
                 </div>
@@ -4345,7 +4360,7 @@ export default function AdminPanel({
                 </button>
               </div>
               {/* App Version — new APK launch notification (28 Nov 2026) */}
-              <div className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm relative space-y-4">
+              <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative space-y-4">
                 <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#E21B70]/10 to-transparent" />
                 <h4 className="font-black text-sm text-white flex items-center gap-2 pb-2.5 border-b border-white/10 uppercase tracking-wide">
                   📱 App Version — Update Notification (PWA)
@@ -4370,7 +4385,7 @@ export default function AdminPanel({
                   Save &amp; Notify Old Apps
                 </button>
               </div>
-              <div className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm relative space-y-4">
+              <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative space-y-4">
                 <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#E21B70]/10 to-transparent" />
                 <h4 className="font-black text-sm text-white flex items-center gap-2 pb-2.5 border-b border-white/10 uppercase tracking-wide">
                   <Truck className="w-4 h-4 text-[#E21B70]" />
@@ -4381,7 +4396,7 @@ export default function AdminPanel({
                         🏪 Store Controls — Checkout & Payment (user panel options)
                       </span>
                       <p className="text-[10.5px] text-white/60 font-semibold leading-relaxed">
-                        Jo option customer ko cart/checkout mein dikhti hai, wo yahan se control hoti hai. Save karne par user panel turant update ho jata hai.
+                        Jo option customer ko cart/checkout mein dikhti hai, wo yahan se control hoti hai. Save karne par setting save ho jati hai, sab customers tak pohanchne me waqt lag sakta hai.
                       </p>
                       <div className="grid grid-cols-2 gap-3">
                         <div>
@@ -4394,16 +4409,16 @@ export default function AdminPanel({
                         </div>
                       </div>
                       <div>
-                        <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">WhatsApp / Support Number (country code ke saath, + ke baghair)</span>
+                        <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">WhatsApp / Support Number (BAND hai — order restaurant ke number par jata hai) (country code ke saath, + ke baghair)</span>
                         <input type="text" value={whatsappNumberInput} onChange={(e) => setWhatsappNumberInput(e.target.value)} placeholder="Restaurant WhatsApp number" className="w-full p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] transition text-xs" />
                       </div>
                       <div>
-                        <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Rider Tip Options (comma se alag, Rs.)</span>
+                        <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Rider Tip Options (BAND hai — checkout me tip nahi hai)</span>
                         <input type="text" value={tipOptionsInput} onChange={(e) => setTipOptionsInput(e.target.value)} placeholder="0,50,100,200,300" className="w-full p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] transition text-xs" />
                       </div>
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Priority Extra Fee (Rs.)</span>
+                          <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Priority Extra Fee (Rs.) (BAND hai — asar nahi hoga)</span>
                           <input type="number" min="0" value={priorityFeeInput} onChange={(e) => setPriorityFeeInput(Number(e.target.value))} className="w-full p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] transition text-xs" />
                         </div>
                         <div>
@@ -4418,9 +4433,9 @@ export default function AdminPanel({
                       <div className="grid grid-cols-2 gap-2 pt-1">
                         {([
                           { label: "Priority speed (BAND hai)", value: priorityEnabledInput, set: setPriorityEnabledInput },
-                          { label: "Cutlery option dikhao", value: cutleryEnabledInput, set: setCutleryEnabledInput },
-                          { label: "Leave at door dikhao", value: leaveAtDoorEnabledInput, set: setLeaveAtDoorEnabledInput },
-                          { label: "Message on arrival dikhao", value: messageOnArrivalEnabledInput, set: setMessageOnArrivalEnabledInput },
+                          { label: "Cutlery option dikhao (BAND hai)", value: cutleryEnabledInput, set: setCutleryEnabledInput },
+                          { label: "Leave at door dikhao (BAND hai)", value: leaveAtDoorEnabledInput, set: setLeaveAtDoorEnabledInput },
+                          { label: "Message on arrival dikhao (BAND hai)", value: messageOnArrivalEnabledInput, set: setMessageOnArrivalEnabledInput },
                           { label: "First order FREE delivery (BAND hai)", value: firstOrderFreeDeliveryInput, set: setFirstOrderFreeDeliveryInput },
                         ]).map((t) => (
                           <label key={t.label} className="flex items-center gap-2 glass-dark border border-white/10 rounded-xl px-3 py-2.5 cursor-pointer text-xs font-bold text-white/80">
@@ -4442,7 +4457,7 @@ export default function AdminPanel({
                     </div>
               </div>
               {/* Voice Order, Delivery Areas & Delivery Time */}
-              <div className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm relative space-y-4">
+              <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative space-y-4">
                 <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#E21B70]/10 to-transparent" />
                 <h4 className="font-black text-sm text-white flex items-center gap-2 pb-2.5 border-b border-white/10 uppercase tracking-wide">
                   <Smartphone className="w-4 h-4 text-[#E21B70]" />
@@ -4467,7 +4482,7 @@ export default function AdminPanel({
                   Ordering band karne par customer poora menu aur site dekh sakte hain, lekin order nahi kar sakte — cart ka Place Order button aur Munchi (voice/chat) se order dono band ho jayenge. Dubara ON karne par ordering turant wapas shuru ho jayegi. Save karne ke baad “Refresh All Users” dabayen taake har khule hue phone par foran lagoo ho.
                 </p>
                 <div>
-                  <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Delivery Time Text</span>
+                  <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Delivery Time Text (BAND hai — site 25-35 min dikhati hai)</span>
                   <input type="text" value={deliveryTimeTextInput} onChange={(e) => setDeliveryTimeTextInput(e.target.value)} placeholder="25–35 min" className="w-full p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] transition text-xs" />
                 </div>
                 <div>
@@ -4479,7 +4494,7 @@ export default function AdminPanel({
                 </button>
               </div>
               {/* Munchi Voice Pace — pre-speech pause, set from inside the app */}
-              <div className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm relative space-y-4">
+              <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative space-y-4">
                 <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#E21B70]/10 to-transparent" />
                 <h4 className="font-black text-sm text-white flex items-center gap-2 pb-2.5 border-b border-white/10 uppercase tracking-wide">
                   <Smartphone className="w-4 h-4 text-[#E21B70]" />
@@ -4512,7 +4527,7 @@ export default function AdminPanel({
                   {voicePauseSaved ? "Saved ✓" : "Save Voice Pace"}
                 </button>
               </div>
-<div className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm relative space-y-6">
+<div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative space-y-6">
                 <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#E21B70]/10 to-transparent" />
 
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/10">
@@ -4559,7 +4574,7 @@ export default function AdminPanel({
                   </div>
 
                   <div className="md:col-span-4 space-y-2">
-                    <label className="block text-xs font-black uppercase tracking-wider text-white/70 font-bold uppercase tracking-widest text-[9px]">
+                    <label className="block text-xs font-black uppercase tracking-wider text-white/70 font-bold uppercase tracking-widest text-[11px]">
                       Timer Duration (Minutes)
                     </label>
                     <input
@@ -4576,7 +4591,7 @@ export default function AdminPanel({
                   </div>
 
                   <div className="md:col-span-4 space-y-2">
-                    <label className="block text-xs font-black uppercase tracking-wider text-white/70 font-bold uppercase tracking-widest text-[9px]">
+                    <label className="block text-xs font-black uppercase tracking-wider text-white/70 font-bold uppercase tracking-widest text-[11px]">
                       Discount Rate (%)
                     </label>
                     <input
@@ -4595,7 +4610,7 @@ export default function AdminPanel({
                   </div>
 
                   <div className="md:col-span-4 space-y-2">
-                    <label className="block text-xs font-black uppercase tracking-wider text-[#E21B70] font-bold uppercase tracking-widest text-[9px]">
+                    <label className="block text-xs font-black uppercase tracking-wider text-[#E21B70] font-bold uppercase tracking-widest text-[11px]">
                       Deal Banner Text (Optional)
                     </label>
                     <input
@@ -4610,7 +4625,7 @@ export default function AdminPanel({
 
                 {/* Dynamic Items Select list */}
                 <div className="space-y-2">
-                  <label className="block text-xs font-black uppercase tracking-wider text-white/70 font-bold uppercase tracking-widest text-[9px]">
+                  <label className="block text-xs font-black uppercase tracking-wider text-white/70 font-bold uppercase tracking-widest text-[11px]">
                     Select Included Products & Services
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-56 overflow-y-auto p-3 glass-dark border border-white/10 rounded-2xl scrollbar-none">
@@ -4645,7 +4660,7 @@ export default function AdminPanel({
                             <p className="font-bold truncate text-white leading-snug">
                               {dish.name}
                             </p>
-                            <p className="text-[9.5px] text-white/60 font-extrabold uppercase mt-0.5 tracking-wide">
+                            <p className="text-[11px] text-white/60 font-extrabold uppercase mt-0.5 tracking-wide">
                               {dish.category} • Rs. {dish.price}
                             </p>
                           </div>
@@ -4659,7 +4674,7 @@ export default function AdminPanel({
                   </span>
                 </div>
               </div>
-<div className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm relative space-y-4">
+<div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative space-y-4">
                   <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#E21B70]/10 to-transparent" />
                   <h4 className="font-black text-sm text-white flex items-center gap-2 pb-2.5 border-b border-white/10 uppercase tracking-wide">
                     <ImageIcon className="w-4 h-4 text-[#E21B70]" />
@@ -4698,7 +4713,7 @@ export default function AdminPanel({
                       <label className="block text-[10px] font-bold text-white/60 uppercase tracking-widest flex items-center justify-between">
                         <span>Offer Image URL (Pehli Fursat Me Image Link Dalein)</span>
                         {announcementImageUrl && (
-                          <span className="text-[9px] text-[#E21B70] lowercase select-all font-mono">
+                          <span className="text-[11px] text-[#E21B70] lowercase select-all font-mono">
                             {announcementImageUrl.length > 30 ? announcementImageUrl.substring(0, 30) + "..." : announcementImageUrl}
                           </span>
                         )}
@@ -4745,7 +4760,7 @@ export default function AdminPanel({
                               setAnnouncementId(newId);
                               alert("Naya ID set ho gaya! Ab sab users ko ye popup aik bar phir dikhayi dega.");
                             }}
-                            className="bg-zinc-100 hover:bg-zinc-200 text-white/80 text-[10px] font-black uppercase px-3.5 rounded-xl transition shrink-0"
+                            className="bg-zinc-100 text-zinc-900 hover:bg-zinc-200 text-white/80 text-[10px] font-black uppercase px-3.5 rounded-xl transition shrink-0"
                           >
                             🔄 Reset
                           </button>
@@ -4770,7 +4785,7 @@ export default function AdminPanel({
                     {/* Live Preview of the Image Announcement */}
                     {announcementImageUrl && (
                       <div className="space-y-2 border border-white/5 bg-white/5 p-4 rounded-2xl">
-                        <span className="block text-[9px] font-extrabold text-white/50 uppercase tracking-widest">Live Promo Image Preview:</span>
+                        <span className="block text-[11px] font-extrabold text-white/75 uppercase tracking-widest">Live Promo Image Preview:</span>
                         <div className="max-h-48 overflow-hidden rounded-xl border border-white/10 glass-dark flex items-center justify-center relative group">
                           <img
                             src={announcementImageUrl}
@@ -4795,21 +4810,21 @@ export default function AdminPanel({
                     </button>
                   </div>
                 </div>
-<div className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm relative space-y-4">
+<div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative space-y-4">
                   <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#E21B70]/10 to-transparent" />
                   <h4 className="font-black text-sm text-white flex items-center gap-2 pb-2.5 border-b border-white/10 uppercase tracking-wide">
                     <Navigation className="w-4 h-4 text-[#E21B70]" />
                     Enable Live Rider Tracking
                   </h4>
                   <p className="text-[10.5px] text-white/70 font-medium leading-relaxed">
-                    Toggle live rider GPS tracking on or off. Turning this OFF disables live location writes from riders to stay strictly within free plan limits.
+                    BAND hai — order tracking abhi band hai, ye toggle abhi asar nahi karta. System rakha hai, aage on ho sakta hai.
                   </p>
 
                   <div className="flex items-center justify-between p-3.5 bg-pink-500/10 rounded-2xl border border-pink-400/25">
                     <div className="flex flex-col">
                       <span className="text-xs font-black text-white">Live Rider Tracking Status</span>
                       <span className="text-[10px] font-bold text-white/60">
-                        {isLiveTrackingEnabled ? "🟢 ENABLED - Live GPS Active" : "🔴 PAUSED - Quota Saver Active"}
+                        {isLiveTrackingEnabled ? "Setting ON hai (tracking phir bhi band hai)" : "Setting OFF hai (tracking band hai)"}
                       </span>
                     </div>
                     <button
@@ -4829,7 +4844,7 @@ export default function AdminPanel({
                     </button>
                   </div>
                 </div>
-<div className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm relative space-y-4">
+<div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative space-y-4">
                   <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#E21B70]/10 to-transparent" />
                   <h4 className="font-black text-sm text-white flex items-center gap-2 pb-2.5 border-b border-white/10 uppercase tracking-wide">
                     <Wrench className="w-4 h-4 text-[#E21B70]" />
@@ -4886,7 +4901,7 @@ export default function AdminPanel({
                     </button>
                   </div>
                 </div>
-<div className="glass-dark border border-white/10 rounded-3xl p-6 relative overflow-hidden mt-6 animate-scale-up">
+<div className="glass-dark border border-white/10 rounded-3xl p-4 sm:p-6 relative overflow-hidden mt-6 animate-scale-up">
                 <div className="absolute right-0 top-0 w-80 h-80 bg-[#E21B70]/5 rounded-full blur-[100px] pointer-events-none" />
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
@@ -4950,7 +4965,7 @@ export default function AdminPanel({
                         </button>
                       )}
                     </div>
-                    <p className="text-[11px] text-white/50 font-medium mt-1.5">
+                    <p className="text-[11px] text-white/75 font-medium mt-1.5">
                       Enter any image URL to customize the backdrop of the "Partner Shops" card. Leave empty to use the default high-definition culinary theme.
                     </p>
 
@@ -4990,7 +5005,7 @@ export default function AdminPanel({
                   <div className="bg-[#0B0D12] border border-white/[0.06] rounded-xl p-3.5">
                     <span className="text-[10.5px] font-bold uppercase tracking-wider text-violet-400 block">Aaj ke Naye Users</span>
                     <span className="text-2xl font-black text-white tabular-nums mt-1 block">{aajReport.todayNewUsers}</span>
-                    <span className="text-[11px] font-semibold text-zinc-500 mt-1 block">Kul users: {aajReport.totalUsers}</span>
+                    <span className="text-[11px] font-semibold text-zinc-500 mt-1 block">Kul account wale users: {aajReport.totalUsers} · Aaj guest order wale: {aajReport.todayGuestCount}</span>
                   </div>
                   <div className="bg-[#0B0D12] border border-white/[0.06] rounded-xl p-3.5">
                     <span className="text-[10.5px] font-bold uppercase tracking-wider text-sky-400 block">Aaj ke Orders</span>
@@ -4998,12 +5013,12 @@ export default function AdminPanel({
                     <span className="text-[11px] font-semibold text-zinc-500 mt-1 block">Kul orders: {aajReport.totalOrders}</span>
                   </div>
                   <div className="bg-[#0B0D12] border border-white/[0.06] rounded-xl p-3.5">
-                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-400 block">Aaj ki Sales</span>
+                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-400 block">Aaj ke Orders ki Value (pending shamil)</span>
                     <span className="text-2xl font-black text-white tabular-nums mt-1 block">Rs. {aajReport.todaySales.toLocaleString()}</span>
-                    <span className="text-[11px] font-semibold text-zinc-500 mt-1 block">Pending orders: {aajReport.pendingOrders}</span>
+                    <span className="text-[11px] font-semibold text-zinc-500 mt-1 block">Deliver hui sales: Rs. {aajReport.todayDeliveredSales.toLocaleString()} · Kul pending: {aajReport.pendingOrders}</span>
                   </div>
                   <div className="bg-[#0B0D12] border border-white/[0.06] rounded-xl p-3.5">
-                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-teal-400 block">Aaj Site Par Aane Wale (Visitors)</span>
+                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-teal-400 block">Aaj Site Par Aane Wale (Visitors — devices)</span>
                     <span className="text-2xl font-black text-white tabular-nums mt-1 block">{aajReport.todayVisitors}</span>
                     <span className="text-[11px] font-semibold text-zinc-500 mt-1 block">Login kiya: {aajReport.todayVisitorsLoggedIn} · Bina login: {aajReport.todayVisitorsGuest}</span>
                   </div>
@@ -5118,7 +5133,7 @@ export default function AdminPanel({
                       type="button"
                       onClick={handleQuickToggleOrdering}
                       disabled={quickToggleBusy}
-                      className={`min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer transition ${
+                      className={`min-h-[40px] px-3.5 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer transition ${
                         orderingEnabledInput
                           ? "bg-emerald-500/12 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/20"
                           : "bg-red-500/15 text-red-300 border-red-500/35 hover:bg-red-500/25"
@@ -5130,7 +5145,7 @@ export default function AdminPanel({
                     <button
                       type="button"
                       onClick={handleRefreshAllUsers}
-                      className="min-h-[38px] px-3.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
+                      className="min-h-[40px] px-3.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
                     >
                       <RefreshCw className="w-3.5 h-3.5 text-zinc-400" />
                       Sync All Users
@@ -5138,7 +5153,7 @@ export default function AdminPanel({
                     <button
                       type="button"
                       onClick={handleExportCSV}
-                      className="min-h-[38px] px-3.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
+                      className="min-h-[40px] px-3.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
                     >
                       <Download className="w-3.5 h-3.5 text-zinc-400" />
                       Export CSV
@@ -5284,7 +5299,7 @@ export default function AdminPanel({
               </div>
 
               {/* Sales Summary last 7 days of order volume and total revenue */}
-              <div className="glass-dark glass-glow admin-anim-in glass-sheen-sweep border border-white/10 p-6 rounded-2xl shadow-sm relative" style={{ animationDelay: "280ms" }}>
+              <div className="glass-dark glass-glow admin-anim-in glass-sheen-sweep border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative" style={{ animationDelay: "280ms" }}>
                 <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#E21B70]/20 to-transparent" />
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
                   <div>
@@ -5385,7 +5400,7 @@ export default function AdminPanel({
               {/* Graphical Recharts Visual Analytics blocks */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                 {/* Gross revenue timeline Recharts Area scale */}
-                <div className="glass-dark admin-anim-in border border-white/10 p-6 rounded-2xl shadow-sm relative" style={{ animationDelay: "350ms" }}>
+                <div className="glass-dark admin-anim-in border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative" style={{ animationDelay: "350ms" }}>
                   <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#E21B70]/10 to-transparent" />
                   <div className="flex items-center justify-between mb-6">
                     <div>
@@ -5458,7 +5473,7 @@ export default function AdminPanel({
                 </div>
 
                 {/* Categories demand distribution Recharts bar plot */}
-                <div className="glass-dark admin-anim-in border border-white/10 p-6 rounded-2xl shadow-sm relative" style={{ animationDelay: "420ms" }}>
+                <div className="glass-dark admin-anim-in border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative" style={{ animationDelay: "420ms" }}>
                   <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-pink-500/10 to-transparent" />
                   <div className="flex items-center justify-between mb-6">
                     <div>
@@ -5514,7 +5529,7 @@ export default function AdminPanel({
                 
 
                 {/* Chime trigger in-app broadcaster */}
-                <div className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm space-y-5 relative">
+                <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm space-y-5 relative">
                   <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-emerald-500/10 to-transparent" />
                   <div>
                     <h4 className="font-black text-sm text-white flex items-center gap-2 uppercase tracking-wide">
@@ -5562,7 +5577,7 @@ export default function AdminPanel({
           {/* TAB: Manage Restaurants */}
           {activeSubTab === "restaurants" && (
             <div className="space-y-8 animate-fade-in">
-              <div className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm relative">
+              <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative">
                 <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-purple-500/30 to-transparent" />
                 <div className="flex items-center gap-3 mb-6 border-b border-white/10 pb-4">
                   <div className="w-10 h-10 rounded-2xl bg-purple-500/10 flex items-center justify-center">
@@ -5660,7 +5675,7 @@ export default function AdminPanel({
                           <h5 className="font-bold text-xs text-white">
                             Temporarily Unavailable
                           </h5>
-                          <p className="text-[9px] text-white/60 mt-0.5">
+                          <p className="text-[11px] text-white/60 mt-0.5">
                             Pause orders immediately
                           </p>
                         </div>
@@ -5704,7 +5719,7 @@ export default function AdminPanel({
 
                       <div className="pt-2">
                         <label className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">
-                          Restaurant Contact Phone
+                          Restaurant WhatsApp Number (order isi par jayega)
                         </label>
                         <input
                           type="text"
@@ -5730,7 +5745,7 @@ export default function AdminPanel({
                         </div>
                         <div>
                           <label className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">
-                            Delivery Charge Text
+                            Delivery Charge Text (BAND hai — charge Rs. 120/70 rule se lagta hai)
                           </label>
                           <input
                             type="text"
@@ -5744,7 +5759,7 @@ export default function AdminPanel({
                       <div className="grid grid-cols-2 gap-3 pt-2">
                         <div>
                           <label className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">
-                            Delivery Time Text
+                            Delivery Time Text (BAND hai — site 25-35 min dikhati hai)
                           </label>
                           <input
                             type="text"
@@ -5776,7 +5791,7 @@ export default function AdminPanel({
                           <button
                             type="button"
                             onClick={() => setShowRestManualCoords(!showRestManualCoords)}
-                            className="text-[9.5px] font-bold text-[#E21B70] hover:underline cursor-pointer"
+                            className="text-[11px] font-bold text-[#E21B70] hover:underline cursor-pointer"
                           >
                             {showRestManualCoords ? "Hide Manual Inputs" : "✍️ Manual Fill (Lat / Lng)"}
                           </button>
@@ -5820,7 +5835,7 @@ export default function AdminPanel({
                         {showRestManualCoords && (
                           <div className="grid grid-cols-2 gap-2.5 mt-2.5 p-3 bg-white/5 border border-white/10 rounded-2xl animate-fade-in">
                             <div>
-                              <label className="text-[9px] font-extrabold text-white/60 uppercase tracking-wider block mb-1">
+                              <label className="text-[11px] font-extrabold text-white/60 uppercase tracking-wider block mb-1">
                                 Latitude (e.g. 26.7323)
                               </label>
                               <input
@@ -5832,7 +5847,7 @@ export default function AdminPanel({
                               />
                             </div>
                             <div>
-                              <label className="text-[9px] font-extrabold text-white/60 uppercase tracking-wider block mb-1">
+                              <label className="text-[11px] font-extrabold text-white/60 uppercase tracking-wider block mb-1">
                                 Longitude (e.g. 67.7744)
                               </label>
                               <input
@@ -5854,7 +5869,7 @@ export default function AdminPanel({
                             <h5 className="font-extrabold text-xs text-white uppercase tracking-wide">
                               Restaurant Commission (Admin Share)
                             </h5>
-                            <p className="text-[9.5px] text-white/60 font-semibold leading-normal mt-0.5">
+                            <p className="text-[11px] text-white/60 font-semibold leading-normal mt-0.5">
                               Chaye commission rakhna hai ya nahi? Ye customer ki price nahi barhayega, balkay malik se settlement ke waqt deduct hoga.
                             </p>
                           </div>
@@ -5991,7 +6006,7 @@ export default function AdminPanel({
                               setRestStatsTimeframe("all");
                               setShowRestSettledHistory(false);
                             }}
-                            className="h-7 px-2.5 flex items-center justify-center gap-1 rounded-lg bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500 hover:text-white transition-all font-black text-[9.5px] uppercase tracking-wider cursor-pointer shadow-sm"
+                            className="h-7 px-2.5 flex items-center justify-center gap-1 rounded-lg bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500 hover:text-white transition-all font-black text-[11px] uppercase tracking-wider cursor-pointer shadow-sm"
                             title={`View Report Ledger for ${restName}`}
                           >
                             <ClipboardList className="w-3.5 h-3.5" />
@@ -6074,7 +6089,7 @@ export default function AdminPanel({
               {/* Add New Dish Form */}
               <form
                 onSubmit={handleAddNewItem}
-                className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm space-y-5 relative"
+                className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm space-y-5 relative"
               >
                 <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#E21B70]/10 to-transparent" />
                 <h4 className="font-black text-sm text-white flex items-center gap-2 pb-3 border-b border-white/10 uppercase tracking-wide">
@@ -6084,7 +6099,7 @@ export default function AdminPanel({
 
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-5 text-xs">
                   <div className="md:col-span-3 space-y-1.5">
-                    <label className="text-white/60 font-bold uppercase tracking-widest text-[9px]">
+                    <label className="text-white/60 font-bold uppercase tracking-widest text-[11px]">
                       Title Name
                     </label>
                     <input
@@ -6098,7 +6113,7 @@ export default function AdminPanel({
                   </div>
 
                   <div className="md:col-span-2 space-y-1.5">
-                    <label className="text-white/60 font-bold uppercase tracking-widest text-[9px]">
+                    <label className="text-white/60 font-bold uppercase tracking-widest text-[11px]">
                       Catalog Category
                     </label>
                     <select
@@ -6128,7 +6143,7 @@ export default function AdminPanel({
                   </div>
 
                   <div className="md:col-span-2 space-y-1.5">
-                    <label className="text-white/60 font-bold uppercase tracking-widest text-[9px]">
+                    <label className="text-white/60 font-bold uppercase tracking-widest text-[11px]">
                       Base Price (Rs.)
                     </label>
                     <input
@@ -6142,7 +6157,7 @@ export default function AdminPanel({
                   </div>
 
                   <div className="md:col-span-2 space-y-1.5">
-                    <label className="text-white/60 font-bold uppercase tracking-widest text-[9px]">
+                    <label className="text-white/60 font-bold uppercase tracking-widest text-[11px]">
                       Discount Price (Rs.)
                     </label>
                     <input
@@ -6157,7 +6172,7 @@ export default function AdminPanel({
                   </div>
 
                   <div className="md:col-span-2 space-y-1.5">
-                    <label className="text-emerald-500 font-bold uppercase tracking-widest text-[9px]">
+                    <label className="text-emerald-500 font-bold uppercase tracking-widest text-[11px]">
                       Commission (Rs.)
                     </label>
                     <input
@@ -6172,7 +6187,7 @@ export default function AdminPanel({
                     />
                   </div>
                   <div className="md:col-span-2 space-y-1.5">
-                    <label className="text-white/60 font-bold uppercase tracking-widest text-[9px]">
+                    <label className="text-white/60 font-bold uppercase tracking-widest text-[11px]">
                       Cost Price (Rs.) — for margin
                     </label>
                     <input
@@ -6185,7 +6200,7 @@ export default function AdminPanel({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-white/60 font-bold uppercase tracking-widest text-[9px]">
+                    <label className="text-white/60 font-bold uppercase tracking-widest text-[11px]">
                       Open Time
                     </label>
                     <input
@@ -6196,7 +6211,7 @@ export default function AdminPanel({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-white/60 font-bold uppercase tracking-widest text-[9px]">
+                    <label className="text-white/60 font-bold uppercase tracking-widest text-[11px]">
                       Close Time
                     </label>
                     <input
@@ -6208,7 +6223,7 @@ export default function AdminPanel({
                   </div>
 
                   <div className="md:col-span-3 space-y-1.5">
-                    <label className="text-white/60 font-bold uppercase tracking-widest text-[9px]">
+                    <label className="text-white/60 font-bold uppercase tracking-widest text-[11px]">
                       Description Information
                     </label>
                     <input
@@ -6231,7 +6246,7 @@ export default function AdminPanel({
                   </div>
 
                   <div className="md:col-span-4 space-y-1.5">
-                    <label className="text-[#E21B70] font-bold uppercase tracking-widest text-[9px]">
+                    <label className="text-[#E21B70] font-bold uppercase tracking-widest text-[11px]">
                       Restaurant / Partner Shop Name
                     </label>
                     <div className="relative">
@@ -6285,7 +6300,7 @@ export default function AdminPanel({
 
                   <div className="md:col-span-4 space-y-3">
                     <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                      <label className="text-white/60 font-bold uppercase tracking-widest text-[9px]">
+                      <label className="text-white/60 font-bold uppercase tracking-widest text-[11px]">
                         Sizes & Prices (Optional)
                       </label>
                           <button
@@ -6356,7 +6371,7 @@ export default function AdminPanel({
 
                       <div className="md:col-span-4 space-y-3">
                         <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                          <label className="text-white/60 font-bold uppercase tracking-widest text-[9px]">
+                          <label className="text-white/60 font-bold uppercase tracking-widest text-[11px]">
                             Flavors / Variants (Optional)
                           </label>
                           <button
@@ -6457,7 +6472,7 @@ export default function AdminPanel({
                       </div>
                       <div className="md:col-span-4 space-y-3">
                         <div className="flex justify-between items-center border-b border-white/10 pb-2">
-                          <label className="text-white/60 font-bold uppercase tracking-widest text-[9px]">
+                          <label className="text-white/60 font-bold uppercase tracking-widest text-[11px]">
                             Add-ons (Optional)
                           </label>
                           <button
@@ -6569,13 +6584,13 @@ export default function AdminPanel({
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-black uppercase text-white/50 whitespace-nowrap">Filter by Restaurant:</span>
+                    <span className="text-[10px] font-black uppercase text-white/75 whitespace-nowrap">Restaurant Chunein:</span>
                     <select
                       value={newItemRestaurantName}
                       onChange={(e) => setNewItemRestaurantName(e.target.value)}
-                      className="p-2 glass-input border border-white/10 rounded-xl text-xs font-bold text-white outline-none focus:border-[#E21B70] min-w-[200px]"
+                      className="p-2 glass-input border border-white/10 rounded-xl text-xs font-bold text-white outline-none focus:border-[#E21B70] w-full sm:w-auto sm:min-w-[200px]"
                     >
-                      <option value="">All Restaurants / Vendors</option>
+                      <option value="">Saare Restaurant</option>
                       {uniqueRestaurants.map((rest) => (
                         <option key={rest} value={rest}>{rest}</option>
                       ))}
@@ -6585,7 +6600,7 @@ export default function AdminPanel({
 
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left text-white/70 font-medium">
-                    <thead className="glass-dark border border-white/10 text-white/60 uppercase font-black tracking-widest text-[9px] border-b border-white/10">
+                    <thead className="glass-dark border border-white/10 text-white/60 uppercase font-black tracking-widest text-[11px] border-b border-white/10">
                       <tr>
                         <th className="p-4.5">Item Name</th>
                         <th className="p-4.5">Category</th>
@@ -6627,7 +6642,7 @@ export default function AdminPanel({
                                   />
                                 ) : (
                                   <div className="w-8 h-8 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center shrink-0">
-                                    <span className="text-[7px] text-white/60 font-black uppercase text-center leading-tight">No<br/>Img</span>
+                                    <span className="text-[11px] text-white/60 font-black uppercase text-center leading-tight">No<br/>Img</span>
                                   </div>
                                 )}
                                 <div className="truncate max-w-xs">
@@ -6656,7 +6671,7 @@ export default function AdminPanel({
                             <td className="p-4">{dish.category}</td>
                             <td className="p-4">
                               <span
-                                className={`px-2 py-0.5 rounded-md font-bold text-[9px] uppercase ${
+                                className={`px-2 py-0.5 rounded-md font-bold text-[11px] uppercase ${
                                   dish.type === "service"
                                     ? "bg-amber-950 border border-amber-900 text-[#E21B70]"
                                     : "bg-white/5 border border-white/10 text-white/80"
@@ -6677,7 +6692,7 @@ export default function AdminPanel({
                                     />
                                   </div>
                                   <div className="flex items-center gap-1">
-                                    <span className="text-[8px] text-white/60 uppercase font-bold w-12">
+                                    <span className="text-[11px] text-white/60 uppercase font-bold w-12">
                                       Name:
                                     </span>
                                     <input
@@ -6690,7 +6705,7 @@ export default function AdminPanel({
                                     />
                                   </div>
                                   <div className="flex items-center gap-1">
-                                    <span className="text-[8px] text-white/60 uppercase font-bold w-12">
+                                    <span className="text-[11px] text-white/60 uppercase font-bold w-12">
                                       Price:
                                     </span>
                                     <input
@@ -6705,7 +6720,7 @@ export default function AdminPanel({
                                     />
                                   </div>
                                   <div className="flex items-center gap-1">
-                                    <span className="text-[8px] text-white/60 uppercase font-bold w-12">
+                                    <span className="text-[11px] text-white/60 uppercase font-bold w-12">
                                       Discount:
                                     </span>
                                     <input
@@ -6721,7 +6736,7 @@ export default function AdminPanel({
                                     />
                                   </div>
                                   <div className="flex items-center gap-1">
-                                    <span className="text-[8px] text-white/60 uppercase font-bold w-12">
+                                    <span className="text-[11px] text-white/60 uppercase font-bold w-12">
                                       Cost:
                                     </span>
                                     <input
@@ -6737,7 +6752,7 @@ export default function AdminPanel({
                                     />
                                   </div>
                                   <div className="flex items-center gap-1">
-                                    <span className="text-[8px] text-emerald-400 uppercase font-bold w-12">
+                                    <span className="text-[11px] text-emerald-400 uppercase font-bold w-12">
                                       Comm:
                                     </span>
                                     <input
@@ -6753,7 +6768,7 @@ export default function AdminPanel({
                                     />
                                   </div>
                                   <div className="flex items-center gap-1">
-                                    <span className="text-[8px] text-white/60 uppercase font-bold w-12">
+                                    <span className="text-[11px] text-white/60 uppercase font-bold w-12">
                                       Open:
                                     </span>
                                     <input
@@ -6766,7 +6781,7 @@ export default function AdminPanel({
                                     />
                                   </div>
                                   <div className="flex items-center gap-1">
-                                    <span className="text-[8px] text-white/60 uppercase font-bold w-12">
+                                    <span className="text-[11px] text-white/60 uppercase font-bold w-12">
                                       Close:
                                     </span>
                                     <input
@@ -6782,7 +6797,7 @@ export default function AdminPanel({
                                     <div className="mt-2 space-y-3 border-t border-white/10 pt-2">
                                       <div className="flex flex-col gap-1">
                                         <div className="flex justify-between items-center">
-                                          <span className="text-[9px] text-white/60 uppercase font-bold">
+                                          <span className="text-[11px] text-white/60 uppercase font-bold">
                                             Sizes
                                           </span>
                                           <button
@@ -6796,7 +6811,7 @@ export default function AdminPanel({
                                                 },
                                               ])
                                             }
-                                            className="text-[9px] text-[#E21B70] hover:underline"
+                                            className="text-[11px] text-[#E21B70] hover:underline"
                                           >
                                             + Add
                                           </button>
@@ -6853,7 +6868,7 @@ export default function AdminPanel({
                                       </div>
                                       <div className="flex flex-col gap-1">
                                         <div className="flex justify-between items-center">
-                                          <span className="text-[9px] text-white/60 uppercase font-bold">
+                                          <span className="text-[11px] text-white/60 uppercase font-bold">
                                             Flavors
                                           </span>
                                           <button
@@ -6867,7 +6882,7 @@ export default function AdminPanel({
                                                 },
                                               ])
                                             }
-                                            className="text-[9px] text-[#E21B70] hover:underline"
+                                            className="text-[11px] text-[#E21B70] hover:underline"
                                           >
                                             + Add
                                           </button>
@@ -6915,7 +6930,7 @@ export default function AdminPanel({
                                                 placeholder="Orig"
                                                 className="w-12 p-1 glass-input border border-white/15 text-white rounded text-[10px]"
                                               />
-                                              <label className="text-[9px] text-white/70 flex items-center gap-0.5 ml-auto">
+                                              <label className="text-[11px] text-white/70 flex items-center gap-0.5 ml-auto">
                                                 <input
                                                   type="checkbox"
                                                   checked={fl.isPopular}
@@ -6953,7 +6968,7 @@ export default function AdminPanel({
                                       </div>
                                       <div className="flex flex-col gap-0.5 mt-1 mb-1">
                                         <div className="flex justify-between items-center">
-                                          <span className="text-[8px] text-white/60 uppercase font-bold">
+                                          <span className="text-[11px] text-white/60 uppercase font-bold">
                                             Add-ons (Optional)
                                           </span>
                                           <button
@@ -6963,7 +6978,7 @@ export default function AdminPanel({
                                                 { name: "", price: 0 },
                                               ])
                                             }
-                                            className="text-[9px] text-[#E21B70] font-bold"
+                                            className="text-[11px] text-[#E21B70] font-bold"
                                           >
                                             + Add
                                           </button>
@@ -7051,7 +7066,7 @@ export default function AdminPanel({
                                       onClick={() =>
                                         setEditingPriceDishId(null)
                                       }
-                                      className="px-3 py-1.5 min-h-[32px] bg-white/15 text-white/80 rounded text-[9px] font-bold cursor-pointer"
+                                      className="px-3 py-1.5 min-h-[40px] bg-white/15 text-white/80 rounded text-[11px] font-bold cursor-pointer"
                                     >
                                       Cancel
                                     </button>
@@ -7059,7 +7074,7 @@ export default function AdminPanel({
                                       onClick={() =>
                                         handleSavePriceChange(dish)
                                       }
-                                      className="px-3 py-1.5 min-h-[32px] bg-[#E21B70] text-white rounded text-[9px] font-black cursor-pointer shadow-xs animate-pulse-subtle"
+                                      className="px-3 py-1.5 min-h-[40px] bg-[#E21B70] text-white rounded text-[11px] font-black cursor-pointer shadow-xs animate-pulse-subtle"
                                     >
                                       Save
                                     </button>
@@ -7148,7 +7163,7 @@ export default function AdminPanel({
                                   </span>
                                 </div>
                               ) : (
-                                <span className="text-[10px] text-white/40 font-bold">No cost set</span>
+                                <span className="text-[10px] text-white/70 font-bold">No cost set</span>
                               )}
                             </td>
                             <td className="p-4 text-center">
@@ -7171,7 +7186,7 @@ export default function AdminPanel({
                                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl font-black text-[10px] uppercase tracking-wider transition cursor-pointer ${
                                   dish.isBestseller
                                     ? "bg-amber-500/15 text-amber-400 border border-amber-400/40 shadow-xs"
-                                    : "bg-white/5 text-white/50 hover:text-white/70 border border-white/10"
+                                    : "bg-white/5 text-white/75 hover:text-white/70 border border-white/10"
                                 }`}
                                 title="Toggle Bestseller Badge"
                               >
@@ -7206,7 +7221,7 @@ export default function AdminPanel({
                               <button
                                 onClick={() => handleDeleteItem(dish.id)}
                                 aria-label={`Delete item ${dish.name}`}
-                                className="p-2 min-w-[36px] min-h-[36px] text-white/60 hover:text-red-400 hover:bg-red-500/10 rounded-xl transition cursor-pointer"
+                                className="p-2 min-w-[36px] min-h-[40px] text-white/60 hover:text-red-400 hover:bg-red-500/10 rounded-xl transition cursor-pointer"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -7224,7 +7239,7 @@ export default function AdminPanel({
           {activeSubTab === "orders" && (
             <div className="space-y-6 animate-fade-in">
               <div className="glass-dark border border-white/[0.08] rounded-3xl overflow-hidden shadow-sm relative">
-                <div className="p-5 sm:p-6 border-b border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="p-5 sm:p-4 sm:p-6 border-b border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
                     <h4 className="font-black text-base text-white tracking-tight">
                       Live Orders Manager
@@ -7238,7 +7253,7 @@ export default function AdminPanel({
                       <button
                         type="button"
                         onClick={handleExportCSV}
-                        className="min-h-[38px] px-3.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-extrabold cursor-pointer transition shrink-0 inline-flex items-center gap-1.5"
+                        className="min-h-[40px] px-3.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-extrabold cursor-pointer transition shrink-0 inline-flex items-center gap-1.5"
                       >
                         <Download className="w-3.5 h-3.5" />
                         Export CSV
@@ -7246,7 +7261,7 @@ export default function AdminPanel({
                       <button
                         type="button"
                         onClick={handleClearAllOrderHistory}
-                        className="min-h-[38px] px-3.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/25 rounded-xl text-xs font-extrabold cursor-pointer transition shrink-0 inline-flex items-center gap-1.5"
+                        className="min-h-[40px] px-3.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/25 rounded-xl text-xs font-extrabold cursor-pointer transition shrink-0 inline-flex items-center gap-1.5"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         Clear History
@@ -7295,7 +7310,7 @@ export default function AdminPanel({
                         key={pf.id}
                         type="button"
                         onClick={() => setOrderPaymentFilter(pf.id)}
-                        className={`min-h-[34px] px-3 rounded-xl text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1.5 border ${
+                        className={`min-h-[40px] px-3 rounded-xl text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1.5 border ${
                           orderPaymentFilter === pf.id
                             ? "bg-[#E21B70] border-[#E21B70] text-white"
                             : "bg-[#13161F] border-white/[0.08] text-zinc-300 hover:bg-white/[0.06]"
@@ -7320,7 +7335,7 @@ export default function AdminPanel({
 
                 {/* Status Filter Sub-Tabs */}
                 <div className="bg-white/[0.02] border-b border-white/[0.08] p-3 flex flex-wrap gap-2 items-center justify-between">
-                  <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+                  <div className="flex gap-1.5 overflow-x-auto scrollbar-none">
                     <button
                       type="button"
                       onClick={() => setAdminOrderFilterTab("new")}
@@ -7393,7 +7408,7 @@ export default function AdminPanel({
                     <button
                       type="button"
                       onClick={() => setOrderDateRange("all")}
-                      className={`px-3 py-1.5 min-h-[34px] rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                      className={`px-3 py-1.5 min-h-[40px] rounded-lg text-[11px] font-bold transition cursor-pointer ${
                         orderDateRange === "all"
                           ? "bg-[#E21B70] text-white"
                           : "bg-[#0B0D12] text-zinc-300 border border-white/[0.08] hover:bg-white/[0.06]"
@@ -7404,7 +7419,7 @@ export default function AdminPanel({
                     <button
                       type="button"
                       onClick={() => setOrderDateRange("1day")}
-                      className={`px-3 py-1.5 min-h-[34px] rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                      className={`px-3 py-1.5 min-h-[40px] rounded-lg text-[11px] font-bold transition cursor-pointer ${
                         orderDateRange === "1day"
                           ? "bg-[#E21B70] text-white"
                           : "bg-[#0B0D12] text-zinc-300 border border-white/[0.08] hover:bg-white/[0.06]"
@@ -7415,7 +7430,7 @@ export default function AdminPanel({
                     <button
                       type="button"
                       onClick={() => setOrderDateRange("7days")}
-                      className={`px-3 py-1.5 min-h-[34px] rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                      className={`px-3 py-1.5 min-h-[40px] rounded-lg text-[11px] font-bold transition cursor-pointer ${
                         orderDateRange === "7days"
                           ? "bg-[#E21B70] text-white"
                           : "bg-[#0B0D12] text-zinc-300 border border-white/[0.08] hover:bg-white/[0.06]"
@@ -7426,7 +7441,7 @@ export default function AdminPanel({
                     <button
                       type="button"
                       onClick={() => setOrderDateRange("30days")}
-                      className={`px-3 py-1.5 min-h-[34px] rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                      className={`px-3 py-1.5 min-h-[40px] rounded-lg text-[11px] font-bold transition cursor-pointer ${
                         orderDateRange === "30days"
                           ? "bg-[#E21B70] text-white"
                           : "bg-[#0B0D12] text-zinc-300 border border-white/[0.08] hover:bg-white/[0.06]"
@@ -7437,7 +7452,7 @@ export default function AdminPanel({
                     <button
                       type="button"
                       onClick={() => setOrderDateRange("custom")}
-                      className={`px-3 py-1.5 min-h-[34px] rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center gap-1 ${
+                      className={`px-3 py-1.5 min-h-[40px] rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center gap-1 ${
                         orderDateRange === "custom"
                           ? "bg-[#E21B70] text-white"
                           : "bg-[#0B0D12] text-zinc-300 border border-white/[0.08] hover:bg-white/[0.06]"
@@ -7583,7 +7598,7 @@ export default function AdminPanel({
                       return (
                         <div
                           key={order.id}
-                          className="p-6 hover:bg-white/10 transition-all space-y-5"
+                          className="p-4 sm:p-6 hover:bg-white/10 transition-all space-y-5"
                         >
                           {/* Top metadata strip */}
                           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 glass-dark border border-white/10 p-4 rounded-2xl border border-white/10">
@@ -7593,7 +7608,7 @@ export default function AdminPanel({
                                   {formatOrderId(order.id)}
                                 </span>
                                 <span
-                                  className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest ${
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black uppercase tracking-widest ${
                                     isSvc
                                       ? "bg-amber-500/15 border border-amber-400/30 text-amber-400"
                                       : "bg-pink-500/15 border border-pink-400/30 text-[#E21B70]"
@@ -7614,7 +7629,7 @@ export default function AdminPanel({
                                   </span>
                                   <a
                                     href={`tel:${order.userPhone}`}
-                                    className="inline-flex items-center justify-center px-2.5 py-2 min-h-[36px] bg-emerald-500/10 text-emerald-400 hover:bg-emerald-600 hover:text-white rounded-md transition-colors border border-emerald-400/30"
+                                    className="inline-flex items-center justify-center px-2.5 py-2 min-h-[40px] bg-emerald-500/10 text-emerald-400 hover:bg-emerald-600 hover:text-white rounded-md transition-colors border border-emerald-400/30"
                                     title="Call Customer"
                                   >
                                     📞 Call
@@ -7641,7 +7656,7 @@ export default function AdminPanel({
 
                             {/* Status label banner */}
                             <div className="text-left sm:text-right">
-                              <span className="text-[10px] uppercase tracking-widest font-black text-white/50 block mb-1">
+                              <span className="text-[10px] uppercase tracking-widest font-black text-white/75 block mb-1">
                                 Current Status
                               </span>
                               {(() => {
@@ -7665,7 +7680,7 @@ export default function AdminPanel({
                                       <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${dotStyles}`}></span>
                                       <span className={`relative inline-flex rounded-full h-2 w-2 ${dotStyles}`}></span>
                                     </span>
-                                    {order.status}
+                                    {orderStatusLabel(order.status)}
                                   </span>
                                 );
                               })()}
@@ -7675,7 +7690,7 @@ export default function AdminPanel({
                                   onClick={() => handlePrintReceipt(order)}
                                   className="inline-flex items-center justify-center p-1.5 text-[10px] bg-white/15 text-white/80 hover:bg-white/25 rounded-md transition-colors font-bold border border-white/15 cursor-pointer"
                                 >
-                                  🖨️ Print Receipt
+                                  🖨️ Raseed Print Karein
                                 </button>
                               </div>
                             </div>
@@ -7815,9 +7830,9 @@ export default function AdminPanel({
 
                             <div className="glass-dark border border-white/10 p-4 rounded-2xl border border-white/10 space-y-3">
                               <span className="text-[10px] font-black text-white/60 uppercase tracking-widest block">
-                                Destination address Coordinates
+                                Customer ka Pata
                               </span>
-                              <p className="text-white/80 leading-relaxed bg-white/5 p-3 rounded-xl border border-white/10 truncate">
+                              <p className="text-white/80 leading-relaxed bg-white/5 p-3 rounded-xl border border-white/10 break-words whitespace-pre-wrap">
                                 📍 {order.userAddress}
                               </p>
 
@@ -7825,7 +7840,7 @@ export default function AdminPanel({
                               {isActive && (
                                 <div className="pt-2.5 border-t border-white/10 flex gap-3">
                                   <div className="flex-1 space-y-1">
-                                    <span className="text-[8.5px] font-black text-white/60 tracking-widest block uppercase">
+                                    <span className="text-[11px] font-black text-white/60 tracking-widest block uppercase">
                                       {isSvc
                                         ? "Technician Name"
                                         : "Delivery Rider"}
@@ -7854,7 +7869,7 @@ export default function AdminPanel({
                                   </div>
 
                                   <div className="flex-1 space-y-1">
-                                    <span className="text-[8.5px] font-black text-white/60 tracking-widest block uppercase">
+                                    <span className="text-[11px] font-black text-white/60 tracking-widest block uppercase">
                                       {isSvc ? "Arrival ETA" : "Duration ETA"}
                                     </span>
                                     <input
@@ -7889,7 +7904,7 @@ export default function AdminPanel({
                           {/* Interactive order dispatch pipelines selectors */}
                           {isActive && (
                             <div className="pt-2 flex flex-wrap gap-2.5 items-center">
-                              <span className="text-[9.5px] font-black uppercase text-[#E21B70]/90 tracking-widest mr-1">
+                              <span className="text-[11px] font-black uppercase text-[#E21B70]/90 tracking-widest mr-1">
                                 Configure Next State:
                               </span>
 
@@ -7971,14 +7986,14 @@ export default function AdminPanel({
               {/* Top Row: General Settings & Status Metrics */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {/* Global Delivery Charge Config */}
-                <div className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm relative space-y-4">
+                <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative space-y-4">
                   <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#E21B70]/10 to-transparent" />
                   <h4 className="font-black text-sm text-white flex items-center gap-2 pb-2.5 border-b border-white/10 uppercase tracking-wide">
                     <Truck className="w-4 h-4 text-[#E21B70]" />
                     Delivery Ranges & Base Location
                   </h4>
                   <p className="text-[10.5px] text-white/70 font-medium leading-relaxed">
-                    Delivery fees live in the Settings tab now. Set the distance ranges and the base pin here — beyond the Rider Double Charge Range the delivery fee doubles.
+                    Delivery fees live in the Settings tab now. Set the distance ranges and the base pin here — is range se bahar customer ko warning dikhegi, delivery fee double NAHI hogi.
                   </p>
 
                   <div className="flex flex-col gap-3 text-xs pt-1">
@@ -8059,7 +8074,7 @@ export default function AdminPanel({
                 
 
                 {/* Mobile Restaurant Schedule Manager */}
-                <div className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm relative space-y-4">
+                <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative space-y-4">
                   <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-purple-500/10 to-transparent" />
                   <h4 className="font-black text-sm text-white flex items-center gap-2 pb-2.5 border-b border-white/10 uppercase tracking-wide">
                     <Clock className="w-4 h-4 text-purple-500" />
@@ -8153,7 +8168,7 @@ export default function AdminPanel({
 
                     <div className="pt-2">
                       <label className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">
-                        Restaurant Contact Phone
+                        Restaurant WhatsApp Number (order isi par jayega)
                       </label>
                       <input
                         type="text"
@@ -8179,7 +8194,7 @@ export default function AdminPanel({
                       </div>
                       <div>
                         <label className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">
-                          Delivery Charge Text
+                          Delivery Charge Text (BAND hai — charge Rs. 120/70 rule se lagta hai)
                         </label>
                         <input
                           type="text"
@@ -8223,15 +8238,15 @@ export default function AdminPanel({
                 </div>
 
                 {/* Live assigned deliveries summary stats */}
-                <div className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm relative space-y-4">
+                <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative space-y-4">
                   <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-green-500/10 to-transparent" />
                   <h4 className="font-black text-sm text-white flex items-center gap-2 pb-2.5 border-b border-white/10 uppercase tracking-wide">
-                    <TrendingUp className="w-4 h-4 text-emerald-450" />
+                    <TrendingUp className="w-4 h-4 text-emerald-400" />
                     Delivery Fleet Statistics
                   </h4>
                   <div className="grid grid-cols-2 gap-4 text-xs pt-2">
                     <div className="glass-dark border border-white/10 border border-white/10 p-3.5 rounded-xl text-center">
-                      <span className="text-[9px] text-[#E21B70] uppercase tracking-widest font-black block">
+                      <span className="text-[11px] text-[#E21B70] uppercase tracking-widest font-black block">
                         active shipments
                       </span>
                       <span className="text-xl font-black text-white block mt-1">
@@ -8246,7 +8261,7 @@ export default function AdminPanel({
                       </span>
                     </div>
                     <div className="glass-dark border border-white/10 border border-white/10 p-3.5 rounded-xl text-center">
-                      <span className="text-[9px] text-white/70 uppercase tracking-widest font-black block">
+                      <span className="text-[11px] text-white/70 uppercase tracking-widest font-black block">
                         rider registry
                       </span>
                       <span className="text-xl font-black text-white block mt-1">
@@ -8260,7 +8275,7 @@ export default function AdminPanel({
               {/* Secure Registration form */}
               <form
                 onSubmit={handleRegisterRiderSubmit}
-                className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm space-y-5 relative"
+                className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm space-y-5 relative"
               >
                 <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#E21B70]/20 to-transparent" />
                 <h4 className="font-black text-sm text-white flex items-center gap-2 pb-3 border-b border-white/10 uppercase tracking-wide">
@@ -8270,7 +8285,7 @@ export default function AdminPanel({
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-5 text-xs">
                   <div className="space-y-1.5">
-                    <label className="text-white/70 font-black uppercase tracking-widest text-[9px] flex items-center gap-1">
+                    <label className="text-white/70 font-black uppercase tracking-widest text-[11px] flex items-center gap-1">
                       <User className="w-3 h-3 text-[#E21B70]" /> Rider Name
                     </label>
                     <input
@@ -8284,7 +8299,7 @@ export default function AdminPanel({
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-white/70 font-black uppercase tracking-widest text-[9px] flex items-center gap-1">
+                    <label className="text-white/70 font-black uppercase tracking-widest text-[11px] flex items-center gap-1">
                       <Phone className="w-3 h-3 text-[#E21B70]" /> Phone /
                       Username
                     </label>
@@ -8299,7 +8314,7 @@ export default function AdminPanel({
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-white/70 font-black uppercase tracking-widest text-[9px] flex items-center gap-1">
+                    <label className="text-white/70 font-black uppercase tracking-widest text-[11px] flex items-center gap-1">
                       <Key className="w-3 h-3 text-[#E21B70]" /> Access Password
                     </label>
                     <input
@@ -8335,7 +8350,7 @@ export default function AdminPanel({
               </form>
 
               {/* Live shipments assignment status dashboard */}
-              <div className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm relative space-y-5">
+              <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative space-y-5">
                 <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#E21B70]/20 to-transparent" />
                 <h4 className="font-black text-sm text-white flex items-center gap-2 pb-3 border-b border-white/10 uppercase tracking-wide">
                   <Compass className="w-4 h-4 text-[#E21B70] animate-spin [animation-duration:3s]" />
@@ -8376,9 +8391,9 @@ export default function AdminPanel({
                                 }
 
                                 return (
-                                  <span className={`px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider inline-flex items-center gap-1 border ${badgeStyles}`}>
+                                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider inline-flex items-center gap-1 border ${badgeStyles}`}>
                                     <span className={`w-1.5 h-1.5 rounded-full ${dotStyles} ${!isCompleted && !isCancelled ? "animate-pulse" : ""}`} />
-                                    {order.status}
+                                    {orderStatusLabel(order.status)}
                                   </span>
                                 );
                               })()}
@@ -8389,13 +8404,13 @@ export default function AdminPanel({
                           </div>
 
                           <div className="bg-white/5 border border-white/10 p-3 rounded-xl min-w-[200px] text-right text-xs">
-                            <span className="text-[9px] text-white/60 uppercase tracking-widest font-black block">
+                            <span className="text-[11px] text-white/60 uppercase tracking-widest font-black block">
                               assigned driver
                             </span>
                             <span className="text-white font-extrabold block text-xs mt-0.5">
                               {order.riderName}
                             </span>
-                            <span className="text-emerald-450 block font-mono text-[10px]">
+                            <span className="text-emerald-400 block font-mono text-[10px]">
                               {order.riderPhone}
                             </span>
                           </div>
@@ -8406,11 +8421,11 @@ export default function AdminPanel({
               </div>
 
               {/* Master directory list */}
-              <div className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm relative space-y-4">
+              <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative space-y-4">
                 <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-white/15 to-transparent" />
                 <h4 className="font-black text-sm text-white flex items-center gap-2 pb-3 border-b border-white/10 uppercase tracking-wide">
                   <User className="w-4 h-4 text-white/60" />
-                  Riders Directory Registry ({ridersSubset.length} Profiles)
+                  Saare Riders ({ridersSubset.length}) — Rider system BAND hai, order restaurant ke WhatsApp par jata hai
                   <span className="block text-[11px] text-white/60 font-semibold normal-case tracking-normal mt-0.5">Riders — delivery wale, unki duty aur earnings</span>
                 </h4>
 
@@ -8524,22 +8539,22 @@ export default function AdminPanel({
                               <span className="text-[10.5px] font-black tracking-wider text-white flex items-center gap-1.5 flex-wrap">
                                 Rider Name: {rider.name}
                                 {rider.status === "blocked" && (
-                                  <span className="text-[8.5px] bg-red-600 text-white font-extrabold px-1.5 py-0.5 rounded uppercase shrink-0">
+                                  <span className="text-[11px] bg-red-600 text-white font-extrabold px-1.5 py-0.5 rounded uppercase shrink-0">
                                     Blocked 🚫
                                   </span>
                                 )}
                               </span>
                               <div className="flex flex-wrap gap-1.5 mt-1">
-                                <span className="text-[9px] text-[#E21B70] font-bold block bg-[#E21B70]/5 border border-[#E21B70]/20 px-2.5 py-0.5 rounded-full uppercase">
+                                <span className="text-[11px] text-[#E21B70] font-bold block bg-[#E21B70]/5 border border-[#E21B70]/20 px-2.5 py-0.5 rounded-full uppercase">
                                   Vehicle/Owner No: {rider.vehicleNumber || "N/A"}
                                 </span>
-                                <span className="text-[9px] font-bold block bg-amber-500/10 border border-amber-500/20 px-2.5 py-0.5 rounded-full uppercase text-amber-400 flex items-center gap-1 shrink-0">
+                                <span className="text-[11px] font-bold block bg-amber-500/10 border border-amber-500/20 px-2.5 py-0.5 rounded-full uppercase text-amber-400 flex items-center gap-1 shrink-0">
                                   ⭐ {stats.avgRating !== "N/A" ? `${stats.avgRating} / 5` : "No Ratings"} ({stats.totalRated})
                                 </span>
                               </div>
                             </div>
                             <div className="flex items-center gap-1.5">
-                              <span className="font-mono text-[9px] text-white/60">
+                              <span className="font-mono text-[11px] text-white/60">
                                 {rider.uid.substring(0, 8)}
                               </span>
                               <button
@@ -8562,7 +8577,7 @@ export default function AdminPanel({
                             </div>
                             <div className="flex items-center justify-between gap-2">
                               <span>📍 Logged-in HQ Status:</span>
-                              <span className="text-emerald-400 font-bold uppercase text-[9px]">
+                              <span className="text-emerald-400 font-bold uppercase text-[11px]">
                                 ONLINE DUTY
                               </span>
                             </div>
@@ -8570,7 +8585,7 @@ export default function AdminPanel({
                             {/* Rider Total Deliveries & Earned Commission */}
                             <div className="bg-emerald-500/10 border border-emerald-400/30 rounded-xl p-3 mt-2.5 flex items-center justify-between gap-3 text-xs font-semibold">
                               <div>
-                                <span className="text-[9px] text-emerald-400 uppercase tracking-widest font-black block">
+                                <span className="text-[11px] text-emerald-400 uppercase tracking-widest font-black block">
                                   delivered runs
                                 </span>
                                 <span className="text-xs font-extrabold text-white block mt-0.5">
@@ -8578,7 +8593,7 @@ export default function AdminPanel({
                                 </span>
                               </div>
                               <div className="text-right">
-                                <span className="text-[9px] text-emerald-400 uppercase tracking-widest font-black block font-sans">
+                                <span className="text-[11px] text-emerald-400 uppercase tracking-widest font-black block font-sans">
                                   earned commission
                                 </span>
                                 <span className="text-xs font-black text-emerald-400 block mt-0.5">
@@ -8589,46 +8604,46 @@ export default function AdminPanel({
 
                             {/* Rider Sales Performance Statistics Dashboard */}
                             <div className="glass-dark border border-white/10 rounded-xl p-3 mt-2 space-y-2">
-                              <span className="text-[9.5px] font-black uppercase text-[#E21B70] tracking-wider flex items-center gap-1">
+                              <span className="text-[11px] font-black uppercase text-[#E21B70] tracking-wider flex items-center gap-1">
                                 📊 Rider Earnings & Sales Stats
                               </span>
 
                               <div className="grid grid-cols-3 gap-2 text-center">
                                 {/* Today */}
                                 <div className="bg-white/5 border border-white/10 p-2 rounded-lg">
-                                  <span className="text-[8px] text-white/60 uppercase font-black block">
+                                  <span className="text-[11px] text-white/60 uppercase font-black block">
                                     Aaj (Today)
                                   </span>
                                   <span className="text-[10.5px] font-black text-rose-500 block mt-0.5">
                                     {stats.today.count} Orders
                                   </span>
-                                  <span className="text-[9.5px] font-bold text-white block font-mono mt-0.5">
+                                  <span className="text-[11px] font-bold text-white block font-mono mt-0.5">
                                     Rs. {stats.today.sales}
                                   </span>
                                 </div>
 
                                 {/* Week */}
                                 <div className="bg-white/5 border border-white/10 p-2 rounded-lg">
-                                  <span className="text-[8px] text-white/60 uppercase font-black block">
+                                  <span className="text-[11px] text-white/60 uppercase font-black block">
                                     Hafta (Week)
                                   </span>
                                   <span className="text-[10.5px] font-black text-[#E21B70] block mt-0.5">
                                     {stats.week.count} Orders
                                   </span>
-                                  <span className="text-[9.5px] font-bold text-white block font-mono mt-0.5">
+                                  <span className="text-[11px] font-bold text-white block font-mono mt-0.5">
                                     Rs. {stats.week.sales}
                                   </span>
                                 </div>
 
                                 {/* Month */}
                                 <div className="bg-white/5 border border-white/10 p-2 rounded-lg">
-                                  <span className="text-[8px] text-white/60 uppercase font-black block">
+                                  <span className="text-[11px] text-white/60 uppercase font-black block">
                                     Mahina (Month)
                                   </span>
                                   <span className="text-[10.5px] font-black text-emerald-500 block mt-0.5">
                                     {stats.month.count} Orders
                                   </span>
-                                  <span className="text-[9.5px] font-bold text-white block font-mono mt-0.5">
+                                  <span className="text-[11px] font-bold text-white block font-mono mt-0.5">
                                     Rs. {stats.month.sales}
                                   </span>
                                 </div>
@@ -8642,14 +8657,14 @@ export default function AdminPanel({
                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
                                     LIVE GPS SIGNAL
                                   </span>
-                                  <span className="text-[9px] text-white/60">
+                                  <span className="text-[11px] text-white/60">
                                     {rider.riderCoords.lastUpdated
                                       ? `${Math.round((Date.now() - rider.riderCoords.lastUpdated) / 1000)}s ago`
                                       : "Active"}
                                   </span>
                                 </div>
                                 <div className="flex items-center justify-between gap-1">
-                                  <span className="font-mono text-[9.5px] text-white/70">
+                                  <span className="font-mono text-[11px] text-white/70">
                                     {rider.riderCoords.latitude.toFixed(5)},{" "}
                                     {rider.riderCoords.longitude.toFixed(5)}
                                   </span>
@@ -8657,7 +8672,7 @@ export default function AdminPanel({
                                     href={`https://www.google.com/maps/search/?api=1&query=${rider.riderCoords.latitude},${rider.riderCoords.longitude}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="bg-emerald-600 text-white font-black text-[9px] px-2.5 py-1.5 rounded-lg hover:bg-emerald-700 transition uppercase tracking-widest leading-none block shrink-0"
+                                    className="bg-emerald-600 text-white font-black text-[11px] px-2.5 py-1.5 rounded-lg hover:bg-emerald-700 transition uppercase tracking-widest leading-none block shrink-0"
                                   >
                                     Open Map 🗺️
                                   </a>
@@ -8683,7 +8698,7 @@ export default function AdminPanel({
                               {rider.status === "blocked" ? (
                                 <div className="space-y-1.5">
                                   <div className="text-[10px] text-red-400 font-semibold bg-red-500/10 border border-red-400/30 p-2.5 rounded-xl text-left">
-                                    <span className="block text-[8.5px] uppercase tracking-wider text-red-500 font-black">Blocked Reason / Wajah:</span>
+                                    <span className="block text-[11px] uppercase tracking-wider text-red-500 font-black">Blocked Reason / Wajah:</span>
                                     <span className="block font-bold mt-0.5 whitespace-pre-wrap">{rider.blockReason || "No reason provided."}</span>
                                   </div>
                                   <button
@@ -8772,7 +8787,7 @@ export default function AdminPanel({
 
           {activeSubTab === "food_categories" && (
             <div className="space-y-8 animate-fade-in text-white col-span-1 lg:col-span-12 lg:col-start-4 font-sans">
-              <div className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm relative space-y-6">
+              <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative space-y-6">
                 <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-pink-500/10 to-transparent" />
                 <h4 className="font-black text-sm text-white flex items-center gap-2 pb-2.5 border-b border-white/10 uppercase tracking-widest text-[#E21B70]">
                   <Grid className="w-4 h-4 text-[#E21B70]" />
@@ -8885,7 +8900,7 @@ export default function AdminPanel({
                 </button>
               </div>
 
-              <div className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm relative space-y-4">
+              <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative space-y-4">
                 <h4 className="font-black text-sm text-white flex items-center gap-2 pb-2.5 border-b border-white/10 uppercase tracking-widest text-[#E21B70]">
                   <Grid className="w-4 h-4 text-[#E21B70]" />
                   Existing Food Categories
@@ -8911,14 +8926,14 @@ export default function AdminPanel({
                           <button
                             onClick={() => setEditingFoodCategory(editingFoodCategory?.id === cat.id ? null : cat)}
                             aria-label={`Edit category ${cat.name}`}
-                            className="min-h-[36px] px-2 py-1.5 rounded-lg text-white/70 hover:text-blue-400 hover:bg-blue-500/10 transition-colors"
+                            className="min-h-[40px] px-2 py-1.5 rounded-lg text-white/70 hover:text-blue-400 hover:bg-blue-500/10 transition-colors"
                           >
                             <span className="text-xs uppercase font-bold tracking-wider">Edit</span>
                           </button>
                           <button
                             onClick={() => handleDeleteFoodCategory(cat.id)}
                             aria-label={`Delete category ${cat.name}`}
-                            className="min-h-[36px] min-w-[36px] p-2 rounded-lg text-white/70 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                            className="min-h-[40px] min-w-[36px] p-2 rounded-lg text-white/70 hover:text-red-400 hover:bg-red-500/10 transition-colors"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -8976,7 +8991,7 @@ export default function AdminPanel({
           {activeSubTab === "grocery" && (
             <div className="space-y-8 animate-fade-in text-white col-span-1 lg:col-span-12 lg:col-start-4 font-sans">
               {/* Top Row: Grocery-specific store settings */}
-              <div className="glass-dark border border-white/10 p-6 rounded-2xl shadow-sm relative space-y-4">
+              <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative space-y-4">
                 <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-orange-500/10 to-transparent" />
                 <h4 className="font-black text-sm text-white flex items-center gap-2 pb-2.5 border-b border-white/10 uppercase tracking-widest text-orange-500">
                   <ShoppingBasket className="w-4 h-4 text-orange-500" />
@@ -8990,7 +9005,7 @@ export default function AdminPanel({
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4.5 pt-1 text-xs">
                   <div className="space-y-1">
                     <label className="text-[10px] font-black uppercase tracking-wider text-white/70">
-                      Base Shipping Fee
+                      Base Shipping Fee (BAND hai — charge Rs. 120/70 rule se lagta hai)
                     </label>
                     <div className="relative">
                       <span className="absolute left-3.5 top-3.5 text-white/70 font-bold">
@@ -9083,7 +9098,7 @@ export default function AdminPanel({
               {/* Middle Row: Create Category, and list of current ones */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {/* 1. Category Form */}
-                <div className="glass-dark border border-white/10 p-6 rounded-[24px] space-y-4">
+                <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-[24px] space-y-4">
                   <h4 className="font-black text-xs text-white uppercase tracking-widest text-orange-500 flex items-center gap-2">
                     <Plus className="w-4 h-4 text-orange-500" />
                     Create Grocery Division
@@ -9093,7 +9108,7 @@ export default function AdminPanel({
                     className="space-y-3.5 text-xs"
                   >
                     <div className="space-y-1">
-                      <label className="text-[9.5px] font-bold text-white/70 block uppercase">
+                      <label className="text-[11px] font-bold text-white/70 block uppercase">
                         Division Category Name
                       </label>
                       <input
@@ -9115,7 +9130,7 @@ export default function AdminPanel({
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[9.5px] font-bold text-white/70 block uppercase">
+                      <label className="text-[11px] font-bold text-white/70 block uppercase">
                         Display Order Position
                       </label>
                       <input
@@ -9138,7 +9153,7 @@ export default function AdminPanel({
                 </div>
 
                 {/* 2. Categories List */}
-                <div className="glass-dark border border-white/10 p-6 rounded-[24px] space-y-4">
+                <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-[24px] space-y-4">
                   <h4 className="font-black text-xs text-white uppercase tracking-widest text-orange-500">
                     Active Categories Directory ({groceryCategories.length})
                   </h4>
@@ -9199,7 +9214,7 @@ export default function AdminPanel({
                               type="button"
                               onClick={() => handleDeleteCategory(cat.id)}
                               aria-label={`Delete category ${cat.name}`}
-                              className="p-1.5 px-2 min-w-[32px] min-h-[32px] rounded bg-red-500/10 text-red-400 hover:text-red-400 transition"
+                              className="p-1.5 px-2 min-w-[32px] min-h-[40px] rounded bg-red-500/10 text-red-400 hover:text-red-400 transition"
                             >
                               ✕
                             </button>
@@ -9241,7 +9256,7 @@ export default function AdminPanel({
               {/* Bottom Row: Create product, and product grid directory */}
               <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
                 {/* 1. Product creator column */}
-                <div className="glass-dark border border-white/10 p-6 rounded-[24px] col-span-1 md:col-span-5 space-y-4">
+                <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-[24px] col-span-1 md:col-span-5 space-y-4">
                   <h4 className="font-black text-xs text-white uppercase tracking-widest text-orange-500 flex items-center gap-2">
                     <Plus className="w-4 h-4 text-orange-500" />
                     Add Grocery Product
@@ -9251,7 +9266,7 @@ export default function AdminPanel({
                     className="space-y-3 text-xs"
                   >
                     <div className="space-y-1">
-                      <label className="text-[9px] font-bold text-white/70 block uppercase">
+                      <label className="text-[11px] font-bold text-white/70 block uppercase">
                         Product Title / Name
                       </label>
                       <input
@@ -9266,7 +9281,7 @@ export default function AdminPanel({
 
                     <div className="grid grid-cols-2 gap-3">
                       <div className="space-y-1">
-                        <label className="text-[9px] font-bold text-white/70 block uppercase font-sans">
+                        <label className="text-[11px] font-bold text-white/70 block uppercase font-sans">
                           Price (Rs.)
                         </label>
                         <input
@@ -9281,7 +9296,7 @@ export default function AdminPanel({
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[9px] font-bold text-white/70 block uppercase font-sans">
+                        <label className="text-[11px] font-bold text-white/70 block uppercase font-sans">
                           Offered Price (Rs.)
                         </label>
                         <input
@@ -9298,7 +9313,7 @@ export default function AdminPanel({
 
                     <div className="grid grid-cols-2 gap-3">
                       <div className="space-y-1">
-                        <label className="text-[9px] font-bold text-white/70 block uppercase font-sans">
+                        <label className="text-[11px] font-bold text-white/70 block uppercase font-sans">
                           Unit Metric
                         </label>
                         <select
@@ -9313,7 +9328,7 @@ export default function AdminPanel({
                         </select>
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[9px] font-bold text-white/70 block uppercase">
+                        <label className="text-[11px] font-bold text-white/70 block uppercase">
                           Stock Count
                         </label>
                         <input
@@ -9330,7 +9345,7 @@ export default function AdminPanel({
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-[9px] font-bold text-emerald-400 block uppercase font-sans">
+                      <label className="text-[11px] font-bold text-emerald-400 block uppercase font-sans">
                         Admin Commission (Rs.)
                       </label>
                       <input
@@ -9345,7 +9360,7 @@ export default function AdminPanel({
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[9px] font-bold text-white/70 block uppercase font-sans">
+                      <label className="text-[11px] font-bold text-white/70 block uppercase font-sans">
                         Cost Price (Rs.) — for margin
                       </label>
                       <input
@@ -9361,7 +9376,7 @@ export default function AdminPanel({
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-[9px] font-bold text-white/60 block uppercase">
+                      <label className="text-[11px] font-bold text-white/60 block uppercase">
                         Choose Category Division
                       </label>
                       <select
@@ -9399,9 +9414,9 @@ export default function AdminPanel({
                 </div>
 
                 {/* 2. Product directory table column */}
-                <div className="glass-dark border border-white/10 p-6 rounded-[24px] col-span-1 md:col-span-12 lg:col-span-7 space-y-4">
+                <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-[24px] col-span-1 md:col-span-12 lg:col-span-7 space-y-4">
                   <h4 className="font-black text-xs text-white uppercase tracking-widest text-orange-500 font-sans">
-                    Product Stock & Catalog Directory ({groceryProducts.length})
+                    Saari Grocery Cheezein ({groceryProducts.length}) — Grocery LOCKED hai, customer dekh sakta hai order nahi kar sakta
                   </h4>
                   <input
                     type="text"
@@ -9413,7 +9428,7 @@ export default function AdminPanel({
                   <div className="overflow-x-auto select-none">
                     <table className="w-full text-xs text-left text-white/70 font-medium border-collapse">
                       <thead>
-                        <tr className="border-b border-white/10 uppercase text-[9px] tracking-wider text-white/60">
+                        <tr className="border-b border-white/10 uppercase text-[11px] tracking-wider text-white/60">
                           <th className="py-2.5 px-2">Image & Product</th>
                           <th className="py-2.5 px-2">Group</th>
                           <th className="py-2.5 px-2">Pricing / Stock</th>
@@ -9449,7 +9464,7 @@ export default function AdminPanel({
                                   <span className="text-white font-bold block truncate leading-tight">
                                     {p.name}
                                   </span>
-                                  <span className="text-[9px] text-white/60 block font-mono font-semibold">
+                                  <span className="text-[11px] text-white/60 block font-mono font-semibold">
                                     ID: {p.id.substring(0, 6)}...
                                   </span>
                                 </div>
@@ -9513,11 +9528,11 @@ export default function AdminPanel({
                                       Rs. {p.price} /{p.unit}
                                     </span>
                                     {p.stock <= 0 ? (
-                                      <span className="text-red-500 text-[9px] uppercase font-black">
+                                      <span className="text-red-500 text-[11px] uppercase font-black">
                                         Out of Stock
                                       </span>
                                     ) : (
-                                      <span className="text-white/60 text-[9px] font-semibold">
+                                      <span className="text-white/60 text-[11px] font-semibold">
                                         Stock: {p.stock} units
                                       </span>
                                     )}
@@ -9529,7 +9544,7 @@ export default function AdminPanel({
                                         Margin: Rs. {(p.discountPrice || p.price) - p.costPrice} ({Math.round((((p.discountPrice || p.price) - p.costPrice) / (p.discountPrice || p.price)) * 100)}%)
                                       </span>
                                     ) : (
-                                      <span className="text-white/40 text-[10px] block font-bold mt-0.5">No cost set</span>
+                                      <span className="text-white/70 text-[10px] block font-bold mt-0.5">No cost set</span>
                                     )}
                                   </div>
                                 )}
@@ -9543,7 +9558,7 @@ export default function AdminPanel({
                                         onClick={() =>
                                           handleSaveInlineGProductEdit(p.id)
                                         }
-                                        className="bg-emerald-600 text-white font-black px-1.5 py-0.5 rounded text-[9.5px] uppercase cursor-pointer"
+                                        className="bg-emerald-600 text-white font-black px-1.5 py-0.5 rounded text-[11px] uppercase cursor-pointer"
                                       >
                                         Save
                                       </button>
@@ -9552,7 +9567,7 @@ export default function AdminPanel({
                                         onClick={() =>
                                           setEditingGProductId(null)
                                         }
-                                        className="bg-white/15 text-white/60 px-1.5 py-0.5 rounded text-[9.5px] cursor-pointer"
+                                        className="bg-white/15 text-white/60 px-1.5 py-0.5 rounded text-[11px] cursor-pointer"
                                       >
                                         ✕
                                       </button>
@@ -9582,7 +9597,7 @@ export default function AdminPanel({
                                             p.isAvailable,
                                           )
                                         }
-                                        className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase cursor-pointer ${
+                                        className={`px-1.5 py-0.5 rounded text-[11px] font-black uppercase cursor-pointer ${
                                           p.isAvailable
                                             ? "bg-orange-500/10 text-orange-400"
                                             : "bg-white/15 text-white/60"
@@ -9596,7 +9611,7 @@ export default function AdminPanel({
                                           handleDeleteProduct(p.id)
                                         }
                                         aria-label={`Delete product ${p.name}`}
-                                        className="p-1.5 px-2 min-w-[32px] min-h-[32px] bg-red-500/10 text-red-400 hover:text-red-400 transition shrink-0 cursor-pointer text-xs font-black rounded"
+                                        className="p-1.5 px-2 min-w-[32px] min-h-[40px] bg-red-500/10 text-red-400 hover:text-red-400 transition shrink-0 cursor-pointer text-xs font-black rounded"
                                       >
                                         ✕
                                       </button>
@@ -9620,7 +9635,7 @@ export default function AdminPanel({
               {/* OTP hub — live phone-verification requests (admin-panel hub) */}
               <AdminOtpHub />
               {/* Header Box */}
-              <div className="glass-dark border border-white/10 rounded-3xl p-6 relative overflow-hidden animate-scale-up">
+              <div className="glass-dark border border-white/10 rounded-3xl p-4 sm:p-6 relative overflow-hidden animate-scale-up">
                 <div className="absolute right-0 top-0 w-80 h-80 bg-emerald-500/5 rounded-full blur-[100px] pointer-events-none" />                
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
@@ -9641,7 +9656,7 @@ export default function AdminPanel({
 
                   {/* Totals Badge */}
                   <div className="bg-white/15 border border-white/10 rounded-2xl px-5 py-3 text-center sm:text-right">
-                    <span className="text-[9.5px] font-black text-white/60 uppercase tracking-wider block">
+                    <span className="text-[11px] font-black text-white/60 uppercase tracking-wider block">
                       Total Registered Users
                     </span>
                     <span className="text-2xl font-black text-emerald-400">
@@ -9658,13 +9673,13 @@ export default function AdminPanel({
                       value={userSearchTerm}
                       onChange={(e) => setUserSearchTerm(e.target.value)}
                       placeholder="Search users by name, phone or address..."
-                      className="w-full glass-input border border-white/10 text-white placeholder:text-white/40 pl-4 pr-10 py-3 rounded-2xl text-xs font-semibold focus:outline-hidden focus:border-emerald-400/50 transition-all"
+                      className="w-full glass-input border border-white/10 text-white placeholder:text-white/70 pl-4 pr-10 py-3 rounded-2xl text-xs font-semibold focus:outline-hidden focus:border-emerald-400/50 transition-all"
                     />
                     {userSearchTerm && (
                       <button
                         onClick={() => setUserSearchTerm("")}
                         aria-label="Clear search"
-                        className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full text-white/60 hover:text-white/80 hover:bg-white/10 text-xs font-bold"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[40px] flex items-center justify-center rounded-full text-white/60 hover:text-white/80 hover:bg-white/10 text-xs font-bold"
                       >
                         ✕
                       </button>
@@ -9764,7 +9779,7 @@ export default function AdminPanel({
                             key={u.uid} 
                             className="glass-dark border-2 border-orange-500/30 hover:border-orange-500/50 rounded-3xl p-5 shadow-lg relative overflow-hidden transition-all flex flex-col justify-between gap-4 animate-scale-up"
                           >
-                            <div className="absolute top-0 right-0 bg-orange-500 text-black text-[9px] font-black uppercase tracking-wider px-3.5 py-1 rounded-bl-2xl">
+                            <div className="absolute top-0 right-0 bg-orange-500 text-black text-[11px] font-black uppercase tracking-wider px-3.5 py-1 rounded-bl-2xl">
                               NEW
                             </div>
 
@@ -9783,7 +9798,7 @@ export default function AdminPanel({
                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                                     📍 GPS Pinpoint Active
                                   </div>
-                                  <p className="text-[9.5px] text-emerald-400 font-mono">
+                                  <p className="text-[11px] text-emerald-400 font-mono">
                                     Lat: {u.savedLocation.lat.toFixed(5)}, Lng: {u.savedLocation.lng.toFixed(5)}
                                   </p>
                                   <a
@@ -9924,7 +9939,7 @@ export default function AdminPanel({
                                 </div>
                               </div>
                               <span
-                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider ${
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider ${
                                   u.role === "admin"
                                     ? "bg-red-500/10 text-red-400 border border-red-400/30"
                                     : u.role === "rider"
@@ -9938,11 +9953,11 @@ export default function AdminPanel({
 
                             <div className="grid grid-cols-2 gap-2 text-xs">
                               <div>
-                                <span className="block text-[9px] font-black uppercase text-white/50 mb-0.5">Phone</span>
+                                <span className="block text-[11px] font-black uppercase text-white/75 mb-0.5">Phone</span>
                                 <span className="font-mono text-white/80 font-bold select-all">{u.phone || "Not set/Guest"}</span>
                               </div>
                               <div>
-                                <span className="block text-[9px] font-black uppercase text-white/50 mb-0.5">Orders</span>
+                                <span className="block text-[11px] font-black uppercase text-white/75 mb-0.5">Orders</span>
                                 <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-md glass-dark border border-white/10 font-mono text-[10px] font-bold text-white/80">
                                   {u.ordersCount || 0}
                                 </span>
@@ -9950,13 +9965,13 @@ export default function AdminPanel({
                             </div>
 
                             <div>
-                              <span className="block text-[9px] font-black uppercase text-white/50 mb-0.5">Address & GPS Pinpoint</span>
+                              <span className="block text-[11px] font-black uppercase text-white/75 mb-0.5">Address & GPS Pinpoint</span>
                               <div className="bg-white/5 p-2 rounded-lg border border-white/5 space-y-1.5">
                                 <p className="text-[11px] text-white/80 font-bold whitespace-pre-wrap break-words max-h-16 overflow-y-auto">
                                   {u.address || "No address saved"}
                                 </p>
                                 {u.savedLocation?.lat && u.savedLocation?.lng ? (
-                                  <div className="pt-1.5 border-t border-white/10 flex flex-col gap-0.5 text-[9.5px]">
+                                  <div className="pt-1.5 border-t border-white/10 flex flex-col gap-0.5 text-[11px]">
                                     <span className="text-emerald-400 font-black flex items-center gap-1 uppercase tracking-wider">
                                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                                       📍 Live Pinpoint Location
@@ -9971,7 +9986,7 @@ export default function AdminPanel({
                                     </a>
                                   </div>
                                 ) : (
-                                  <span className="text-[9px] text-white/50 font-medium italic block pt-1 border-t border-white/10">
+                                  <span className="text-[11px] text-white/75 font-medium italic block pt-1 border-t border-white/10">
                                     No GPS coordinates synced yet.
                                   </span>
                                 )}
@@ -10103,7 +10118,7 @@ export default function AdminPanel({
                     <div className="hidden md:block overflow-x-auto">
                       <table className="w-full text-xs text-left text-white/70 font-semibold border-collapse">
                         <thead>
-                          <tr className="glass-dark border border-white/10 border-b border-white/10 text-white/60 text-[9.5px] uppercase tracking-wider font-black">
+                          <tr className="glass-dark border border-white/10 border-b border-white/10 text-white/60 text-[11px] uppercase tracking-wider font-black">
                             <th className="py-4 px-5">User Info</th>
                             <th className="py-4 px-5">Role</th>
                             <th className="py-4 px-5">Phone Number</th>
@@ -10136,7 +10151,7 @@ export default function AdminPanel({
                                   {/* Role */}
                                   <td className="py-4 px-5">
                                     <span
-                                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider ${
+                                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider ${
                                         u.role === "admin"
                                           ? "bg-red-500/10 text-red-400 border border-red-400/30"
                                           : u.role === "rider"
@@ -10160,7 +10175,7 @@ export default function AdminPanel({
                                         {u.address || "No address saved"}
                                       </p>
                                       {u.savedLocation?.lat && u.savedLocation?.lng ? (
-                                        <div className="flex flex-col gap-0.5 text-[9.5px]">
+                                        <div className="flex flex-col gap-0.5 text-[11px]">
                                           <span className="text-emerald-400 font-black flex items-center gap-1 uppercase tracking-wider">
                                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                                             📍 Pinpoint Live Location
@@ -10175,7 +10190,7 @@ export default function AdminPanel({
                                           </a>
                                         </div>
                                       ) : (
-                                        <span className="text-[9px] text-white/50 font-medium italic block">No GPS coordinates synced</span>
+                                        <span className="text-[11px] text-white/75 font-medium italic block">No GPS coordinates synced</span>
                                       )}
                                     </div>
                                   </td>
@@ -10190,7 +10205,7 @@ export default function AdminPanel({
                                     <button
                                       type="button"
                                       onClick={() => setInspectingVoucherUser(u)}
-                                      className="px-2.5 py-2 min-h-[36px] rounded text-[10px] font-black uppercase transition-all bg-pink-500/10 text-[#E21B70] hover:bg-pink-500/20 cursor-pointer flex items-center gap-1"
+                                      className="px-2.5 py-2 min-h-[40px] rounded text-[10px] font-black uppercase transition-all bg-pink-500/10 text-[#E21B70] hover:bg-pink-500/20 cursor-pointer flex items-center gap-1"
                                     >
                                       🎟️ Vouchers ({vouchersList.filter(v => v.assignedUserIds?.includes(u.uid)).length})
                                     </button>
@@ -10201,14 +10216,14 @@ export default function AdminPanel({
                                         setCoinAmountInput(50);
                                         setCoinNoteInput("");
                                       }}
-                                      className="px-2.5 py-2 min-h-[36px] rounded text-[10px] font-black uppercase transition-all bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 cursor-pointer flex items-center gap-1"
+                                      className="px-2.5 py-2 min-h-[40px] rounded text-[10px] font-black uppercase transition-all bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 cursor-pointer flex items-center gap-1"
                                     >
                                       🪙 Manage Coins
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => setUnlockingUser(u)}
-                                      className="px-2.5 py-2 min-h-[36px] rounded text-[10px] font-black uppercase transition-all bg-sky-50 text-sky-600 hover:bg-sky-100 cursor-pointer"
+                                      className="px-2.5 py-2 min-h-[40px] rounded text-[10px] font-black uppercase transition-all bg-sky-50 text-sky-600 hover:bg-sky-100 cursor-pointer"
                                     >
                                       Edit Addr
                                     </button>
@@ -10216,7 +10231,7 @@ export default function AdminPanel({
                                       <button
                                         type="button"
                                         onClick={() => setUnlockingUser(u)}
-                                        className="px-2.5 py-2 min-h-[36px] rounded text-[10px] font-black uppercase transition-all bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/15 cursor-pointer"
+                                        className="px-2.5 py-2 min-h-[40px] rounded text-[10px] font-black uppercase transition-all bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/15 cursor-pointer"
                                       >
                                         Unlock
                                       </button>
@@ -10255,7 +10270,7 @@ export default function AdminPanel({
                                             },
                                           });
                                         }}
-                                        className="px-2.5 py-2 min-h-[36px] rounded text-[10px] font-black uppercase transition-all bg-orange-500/10 text-orange-400 hover:bg-orange-500/15 cursor-pointer"
+                                        className="px-2.5 py-2 min-h-[40px] rounded text-[10px] font-black uppercase transition-all bg-orange-500/10 text-orange-400 hover:bg-orange-500/15 cursor-pointer"
                                       >
                                         Block
                                       </button>
@@ -10264,7 +10279,7 @@ export default function AdminPanel({
                                       <button
                                         type="button"
                                         onClick={() => handleDeleteUser(u)}
-                                        className="px-2.5 py-2 min-h-[36px] rounded text-[10px] font-black uppercase transition-all bg-red-500/10 text-red-400 hover:bg-red-500/15 cursor-pointer"
+                                        className="px-2.5 py-2 min-h-[40px] rounded text-[10px] font-black uppercase transition-all bg-red-500/10 text-red-400 hover:bg-red-500/15 cursor-pointer"
                                       >
                                         🗑️ Delete
                                       </button>
@@ -10286,7 +10301,7 @@ export default function AdminPanel({
                                             alert("Failed to unblock user: " + err);
                                           }
                                         }}
-                                        className="px-2.5 py-2 min-h-[36px] rounded text-[10px] font-black uppercase transition-all bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/15 cursor-pointer"
+                                        className="px-2.5 py-2 min-h-[40px] rounded text-[10px] font-black uppercase transition-all bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/15 cursor-pointer"
                                       >
                                         Unblock
                                       </button>
@@ -10319,7 +10334,7 @@ export default function AdminPanel({
 
           {activeSubTab === "seo" && (
             <div className="space-y-6 animate-fade-in text-left">
-              <div className="glass-dark border border-white/10 rounded-3xl p-6 relative overflow-hidden animate-scale-up">
+              <div className="glass-dark border border-white/10 rounded-3xl p-4 sm:p-6 relative overflow-hidden animate-scale-up">
                 <div className="absolute right-0 top-0 w-80 h-80 bg-blue-500/5 rounded-full blur-[100px] pointer-events-none" />
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
@@ -10396,7 +10411,7 @@ export default function AdminPanel({
           {activeSubTab === "loyalty" && (
             <div className="space-y-6 animate-fade-in text-left font-sans">
               {/* Header card */}
-              <div className="glass-dark border border-white/10 rounded-3xl p-6 relative overflow-hidden animate-scale-up">
+              <div className="glass-dark border border-white/10 rounded-3xl p-4 sm:p-6 relative overflow-hidden animate-scale-up">
                 <div className="absolute right-0 top-0 w-80 h-80 bg-[#E21B70]/5 rounded-full blur-[100px] pointer-events-none" />
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
@@ -10426,7 +10441,7 @@ export default function AdminPanel({
               {/* Settings Configuration Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {/* Earn Rules Card */}
-                <div className="glass-dark border border-white/10 rounded-3xl p-6 shadow-sm space-y-6 animate-scale-up">
+                <div className="glass-dark border border-white/10 rounded-3xl p-4 sm:p-6 shadow-sm space-y-6 animate-scale-up">
                   <div>
                     <h3 className="font-black text-sm text-white uppercase tracking-wide flex items-center gap-2">
                       💰 Coin Earning Rules
@@ -10444,7 +10459,7 @@ export default function AdminPanel({
                           Loyalty Coins System Status
                         </span>
                         <span className="text-[10px] text-white/60 font-medium block">
-                          Dadu Coins system ko completely enable ya disable karein.
+                          BAND hai — bonus/coins band hain, yahan ki settings abhi customer par asar nahi kartin. System rakha hai.
                         </span>
                       </div>
                       <button
@@ -10505,7 +10520,7 @@ export default function AdminPanel({
                           placeholder={loyaltyEarnType === "fixed" ? "e.g. 15" : "e.g. 5"}
                           className="w-full p-3 glass-input border border-white/10 rounded-2xl text-xs sm:text-sm outline-none text-white focus:border-[#E21B70]/60 transition"
                         />
-                        <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[10.5px] font-black text-white/50">
+                        <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[10.5px] font-black text-white/75">
                           {loyaltyEarnType === "fixed" ? "Coins" : "% of Subtotal"}
                         </span>
                       </div>
@@ -10524,7 +10539,7 @@ export default function AdminPanel({
                           placeholder="e.g. 100"
                           className="w-full p-3 glass-input border border-white/10 rounded-2xl text-xs sm:text-sm outline-none text-white focus:border-[#E21B70]/60 transition"
                         />
-                        <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[10.5px] font-black text-white/50">
+                        <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[10.5px] font-black text-white/75">
                           Rs. Minimum
                         </span>
                       </div>
@@ -10533,7 +10548,7 @@ export default function AdminPanel({
                 </div>
 
                 {/* Spending Rules & Applicability Card */}
-                <div className="glass-dark border border-white/10 rounded-3xl p-6 shadow-sm space-y-6 animate-scale-up">
+                <div className="glass-dark border border-white/10 rounded-3xl p-4 sm:p-6 shadow-sm space-y-6 animate-scale-up">
                   <div>
                     <h3 className="font-black text-sm text-white uppercase tracking-wide flex items-center gap-2">
                       🛍️ Spend Limits & Applicability
@@ -10557,18 +10572,18 @@ export default function AdminPanel({
                           placeholder="e.g. 50"
                           className="w-full p-3 glass-input border border-white/10 rounded-2xl text-xs sm:text-sm outline-none text-white focus:border-[#E21B70]/60 transition"
                         />
-                        <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[10.5px] font-black text-white/50">
+                        <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[10.5px] font-black text-white/75">
                           Coins Max
                         </span>
                       </div>
-                      <span className="text-[9.5px] text-white/50 font-bold block mt-1">
+                      <span className="text-[11px] text-white/75 font-bold block mt-1">
                         💡 User ek single checkout mein isse zyada coins use nahi kar payega.
                       </span>
                     </div>
 
                     {/* Applicability Section */}
                     <div className="pt-2 border-t border-white/5 space-y-3">
-                      <span className="text-[10px] font-black text-white/50 block uppercase tracking-widest">
+                      <span className="text-[10px] font-black text-white/75 block uppercase tracking-widest">
                         Category Applicability (Kahan use honge)
                       </span>
 
@@ -10641,7 +10656,7 @@ export default function AdminPanel({
                           <span className="text-xs font-black text-white block">
                             Allow on Food items
                           </span>
-                          <span className="text-[9.5px] text-white/60 font-medium block">
+                          <span className="text-[11px] text-white/60 font-medium block">
                             Food delivery orders pe coins earn/redeem allow karein.
                           </span>
                         </div>
@@ -10665,7 +10680,7 @@ export default function AdminPanel({
                           <span className="text-xs font-black text-white block">
                             Allow on Grocery store
                           </span>
-                          <span className="text-[9.5px] text-white/60 font-medium block">
+                          <span className="text-[11px] text-white/60 font-medium block">
                             Grocery checkout orders pe coins earn/redeem allow karein.
                           </span>
                         </div>
@@ -10703,7 +10718,7 @@ export default function AdminPanel({
 
       {showClearSalesModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-xs p-4 animate-fade-in text-left">
-          <div className="glass-dark border border-white/10 rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl text-white p-6 space-y-5 animate-scale-up">
+          <div className="glass-dark border border-white/10 rounded-3xl max-w-lg w-full max-h-[90dvh] overflow-y-auto shadow-2xl text-white p-4 sm:p-6 space-y-5 animate-scale-up">
             <div className="flex items-center justify-between border-b border-white/5 pb-4">
               <div className="flex items-center gap-2.5 text-rose-400">
                 <Trash2 className="w-5 h-5 shrink-0" />
@@ -10719,7 +10734,7 @@ export default function AdminPanel({
               <button
                 type="button"
                 onClick={() => setShowClearSalesModal(false)}
-                className="text-white/50 hover:text-white/70 p-1.5 rounded-xl hover:bg-white/10 cursor-pointer"
+                className="text-white/75 hover:text-white/70 p-1.5 rounded-xl hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -10897,7 +10912,7 @@ export default function AdminPanel({
                 onClick={handleExecuteClearSalesHistory}
                 className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs uppercase tracking-wider shadow-md shadow-rose-500/20 cursor-pointer disabled:opacity-50"
               >
-                {isDeletingSales ? "Deleting Orders..." : "Permanently Delete Selected Orders 🧹"}
+                {isDeletingSales ? "Delete Ho Raha Hai..." : "Chune Hue Order Hamesha ke Liye Delete Karein"}
               </button>
             </div>
           </div>
@@ -10906,7 +10921,7 @@ export default function AdminPanel({
 
       {confirmDialog && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-xs p-4 animate-fade-in text-left">
-          <div className="glass-dark border border-white/10 rounded-3xl max-w-sm w-full overflow-hidden shadow-sm text-white p-6 space-y-4 animate-scale-up">
+          <div className="glass-dark border border-white/10 rounded-3xl max-w-sm w-full overflow-hidden shadow-sm text-white p-4 sm:p-6 space-y-4 animate-scale-up">
             <div className="flex items-center gap-2.5 text-red-500">
               <AlertTriangle className="w-5 h-5 shrink-0 animate-pulse" />
               <h4 className="font-black text-xs uppercase tracking-widest">
@@ -10946,7 +10961,7 @@ export default function AdminPanel({
 
       {promptDialog && (
         <div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/80 backdrop-blur-xs p-4 animate-fade-in text-left">
-          <div className="glass-dark border border-white/10 rounded-3xl max-w-md w-full overflow-hidden shadow-xl text-white p-6 space-y-4 animate-scale-up">
+          <div className="glass-dark border border-white/10 rounded-3xl max-w-md w-full max-h-[90dvh] overflow-y-auto shadow-xl text-white p-4 sm:p-6 space-y-4 animate-scale-up">
             <div className="flex items-center gap-2.5 text-[#E21B70]">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <h4 className="font-black text-xs uppercase tracking-widest">
@@ -10962,7 +10977,7 @@ export default function AdminPanel({
               onChange={(e) => setPromptInputValue(e.target.value)}
               placeholder={promptDialog.placeholder || "Enter details..."}
               autoFocus
-              className="w-full rounded-xl bg-white/5 border border-white/15 px-3.5 py-2.5 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-[#E21B70]"
+              className="w-full rounded-xl bg-white/5 border border-white/15 px-3.5 py-2.5 text-xs text-white placeholder:text-white/70 focus:outline-none focus:border-[#E21B70]"
             />
             <div className="flex items-center justify-end gap-2.5 pt-1">
               <button
@@ -11003,7 +11018,7 @@ export default function AdminPanel({
       {/* ADDRESS ENTRY MODAL FOR UNLOCKING USER */}
       {unlockingUser && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 animate-fade-in text-left">
-          <div className="glass-dark border border-white/10 rounded-[32px] max-w-md w-full overflow-hidden shadow-2xl p-6 relative animate-scale-up">
+          <div className="glass-dark border border-white/10 rounded-[32px] max-w-md w-full max-h-[90dvh] overflow-y-auto shadow-2xl p-4 sm:p-6 relative animate-scale-up">
             <button
               onClick={() => {
                 setUnlockingUser(null);
@@ -11037,7 +11052,7 @@ export default function AdminPanel({
               <form onSubmit={handleUnlockSubmit} className="space-y-4">
                 <div className="space-y-3.5">
                   <div>
-                    <label className="text-[9.5px] font-black uppercase tracking-wider text-white/70 block mb-1">
+                    <label className="text-[11px] font-black uppercase tracking-wider text-white/70 block mb-1">
                       Area / Mohalla <span className="text-red-500">*</span>
                     </label>
                     <input
@@ -11051,7 +11066,7 @@ export default function AdminPanel({
                   </div>
 
                   <div>
-                    <label className="text-[9.5px] font-black uppercase tracking-wider text-white/70 block mb-1">
+                    <label className="text-[11px] font-black uppercase tracking-wider text-white/70 block mb-1">
                       Street / Gali <span className="text-red-500">*</span>
                     </label>
                     <input
@@ -11065,7 +11080,7 @@ export default function AdminPanel({
                   </div>
 
                   <div>
-                    <label className="text-[9.5px] font-black uppercase tracking-wider text-white/70 block mb-1">
+                    <label className="text-[11px] font-black uppercase tracking-wider text-white/70 block mb-1">
                       Landmark / Mashoor Jagah
                     </label>
                     <input
@@ -11078,7 +11093,7 @@ export default function AdminPanel({
                   </div>
 
                   <div>
-                    <label className="text-[9.5px] font-black uppercase tracking-wider text-white/70 block mb-1">
+                    <label className="text-[11px] font-black uppercase tracking-wider text-white/70 block mb-1">
                       Delivery Notes / Special Instructions
                     </label>
                     <textarea
@@ -11092,13 +11107,13 @@ export default function AdminPanel({
 
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="text-[9.5px] font-black uppercase tracking-wider text-white/70 block">
+                      <label className="text-[11px] font-black uppercase tracking-wider text-white/70 block">
                         Precise GPS coordinates / Location
                       </label>
                       <button
                         type="button"
                         onClick={() => setShowUserManualCoords(!showUserManualCoords)}
-                        className="text-[9.5px] font-bold text-[#E21B70] hover:underline cursor-pointer"
+                        className="text-[11px] font-bold text-[#E21B70] hover:underline cursor-pointer"
                       >
                         {showUserManualCoords ? "Hide Manual Inputs" : "✍️ Manual Fill (Lat / Lng)"}
                       </button>
@@ -11136,7 +11151,7 @@ export default function AdminPanel({
                             type="button"
                             onClick={() => setUnlockCoords(null)}
                             aria-label="Clear coordinates"
-                            className="text-rose-500 hover:text-rose-400 text-xs font-bold px-2 py-1 min-h-[32px] cursor-pointer"
+                            className="text-rose-500 hover:text-rose-400 text-xs font-bold px-2 py-1 min-h-[40px] cursor-pointer"
                             title="Clear coordinates"
                           >
                             ✕
@@ -11148,7 +11163,7 @@ export default function AdminPanel({
                     {showUserManualCoords && (
                       <div className="grid grid-cols-2 gap-2.5 mt-2.5 p-3 bg-white/5 border border-white/10 rounded-2xl animate-fade-in">
                         <div>
-                          <label className="text-[9px] font-extrabold text-white/60 uppercase tracking-wider block mb-1">
+                          <label className="text-[11px] font-extrabold text-white/60 uppercase tracking-wider block mb-1">
                             Latitude (e.g. 26.7323)
                           </label>
                           <input
@@ -11166,7 +11181,7 @@ export default function AdminPanel({
                           />
                         </div>
                         <div>
-                          <label className="text-[9px] font-extrabold text-white/60 uppercase tracking-wider block mb-1">
+                          <label className="text-[11px] font-extrabold text-white/60 uppercase tracking-wider block mb-1">
                             Longitude (e.g. 67.7744)
                           </label>
                           <input
@@ -11220,7 +11235,7 @@ export default function AdminPanel({
       {/* COIN MANAGEMENT MODAL */}
       {coinManagingUser && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 backdrop-blur-xs p-4 animate-fade-in text-left">
-          <div className="glass-dark border border-white/10 rounded-[32px] max-w-md w-full overflow-hidden shadow-2xl p-6 relative animate-scale-up">
+          <div className="glass-dark border border-white/10 rounded-[32px] max-w-md w-full max-h-[90dvh] overflow-y-auto shadow-2xl p-4 sm:p-6 relative animate-scale-up">
             <button
               onClick={() => {
                 setCoinManagingUser(null);
@@ -11251,20 +11266,20 @@ export default function AdminPanel({
                 {/* User Current Balance */}
                 <div className="bg-amber-500/10 border border-amber-400/30 p-3.5 rounded-2xl text-xs space-y-1.5">
                   <div className="flex justify-between items-center">
-                    <span className="text-white/60 font-bold uppercase text-[9.5px]">Current Coin Balance:</span>
+                    <span className="text-white/60 font-bold uppercase text-[11px]">Current Coin Balance:</span>
                     <span className="text-amber-400 font-mono font-black text-sm bg-amber-500/15 px-2.5 py-0.5 rounded-full border border-amber-400/40">
                       {getUserCoins(coinManagingUser, deliverySettings)} Coins (Rs. {getUserCoins(coinManagingUser, deliverySettings)})
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-white/50 font-bold uppercase text-[9px]">Phone Number:</span>
+                    <span className="text-white/75 font-bold uppercase text-[11px]">Phone Number:</span>
                     <span className="text-white font-mono font-bold">{coinManagingUser.phone || "Guest"}</span>
                   </div>
                 </div>
 
                 {/* Coin Amount Input */}
                 <div>
-                  <label className="text-[9.5px] font-black uppercase tracking-wider text-white/70 block mb-1">
+                  <label className="text-[11px] font-black uppercase tracking-wider text-white/70 block mb-1">
                     Number of Coins (Amount) <span className="text-red-500">*</span>
                   </label>
                   <input
@@ -11279,7 +11294,7 @@ export default function AdminPanel({
 
                 {/* Custom Note / Message */}
                 <div>
-                  <label className="text-[9.5px] font-black uppercase tracking-wider text-white/70 block mb-1">
+                  <label className="text-[11px] font-black uppercase tracking-wider text-white/70 block mb-1">
                     Optional Note / Notification Message
                   </label>
                   <input
@@ -11473,12 +11488,12 @@ export default function AdminPanel({
 
         return (
           <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fade-in text-left">
-            <div className="glass-dark border border-white/10 rounded-[32px] max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl p-6 relative font-sans text-white animate-scale-up">
+            <div className="glass-dark border border-white/10 rounded-[32px] max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl p-4 sm:p-6 relative font-sans text-white animate-scale-up">
               <button
                 type="button"
                 onClick={() => setSelectedRiderStatsId(null)}
                 aria-label="Close rider report"
-                className="absolute top-6 right-6 text-white/50 hover:text-white/70 p-2 min-w-[40px] min-h-[40px] hover:bg-white/10 rounded-full transition cursor-pointer"
+                className="absolute top-6 right-6 text-white/75 hover:text-white/70 p-2 min-w-[40px] min-h-[40px] hover:bg-white/10 rounded-full transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -11518,7 +11533,7 @@ export default function AdminPanel({
                           key={item.id}
                           type="button"
                           onClick={() => setStatsTimeframe(item.id as any)}
-                          className={`px-2.5 py-1 text-[9.5px] font-black uppercase tracking-wide rounded-lg transition-all cursor-pointer ${
+                          className={`px-2.5 py-1 text-[11px] font-black uppercase tracking-wide rounded-lg transition-all cursor-pointer ${
                             statsTimeframe === item.id
                               ? "bg-[#E21B70] text-white"
                               : "text-white/60 hover:text-white/80 hover:bg-white/10"
@@ -11545,7 +11560,7 @@ export default function AdminPanel({
                     </label>
 
                     {selectedRiderObj.lastSettledAt && (
-                      <span className="text-[9px] bg-white/15 text-white/60 px-2 py-0.5 rounded-md font-bold uppercase">
+                      <span className="text-[11px] bg-white/15 text-white/60 px-2 py-0.5 rounded-md font-bold uppercase">
                         Aakhri Settle Time: {new Date(
                           parseDateToMillis(selectedRiderObj.lastSettledAt)
                         ).toLocaleDateString()}
@@ -11557,37 +11572,37 @@ export default function AdminPanel({
                 {/* Ledger Key Numbers */}
                 <div className="grid grid-cols-3 gap-3">
                   <div className="bg-white/5 border border-white/10 p-3 rounded-2xl text-center">
-                    <span className="text-[8.5px] text-white/60 uppercase tracking-widest font-black block leading-none">
+                    <span className="text-[11px] text-white/60 uppercase tracking-widest font-black block leading-none">
                       DELIVERED RUNS
                     </span>
                     <span className="text-lg font-black text-white block mt-1.5 leading-none">
                       {totalTimeframeOrders}
                     </span>
-                    <span className="text-[8px] text-white/50 font-bold block mt-1">
+                    <span className="text-[11px] text-white/75 font-bold block mt-1">
                       completed shipments
                     </span>
                   </div>
                   
                   <div className="bg-[#E21B70]/5 border border-[#E21B70]/10 p-3 rounded-2xl text-center">
-                    <span className="text-[8.5px] text-white/60 uppercase tracking-widest font-black block leading-none">
+                    <span className="text-[11px] text-white/60 uppercase tracking-widest font-black block leading-none">
                       TOTAL ORDER AMOUNT
                     </span>
                     <span className="text-lg font-black text-[#E21B70] block mt-1.5 leading-none font-mono">
                       Rs. {totalTimeframeSales}
                     </span>
-                    <span className="text-[8px] text-white/50 font-bold block mt-1">
+                    <span className="text-[11px] text-white/75 font-bold block mt-1">
                       cumulative collection
                     </span>
                   </div>
 
                   <div className="bg-emerald-500/5 border border-emerald-500/10 p-3 rounded-2xl text-center">
-                    <span className="text-[8.5px] text-white/60 uppercase tracking-widest font-black block leading-none">
+                    <span className="text-[11px] text-white/60 uppercase tracking-widest font-black block leading-none">
                       EARNED RIDER FEE (KAMAEE)
                     </span>
                     <span className="text-lg font-black text-emerald-400 block mt-1.5 leading-none font-mono font-sans">
                       Rs. {totalTimeframeCommission}
                     </span>
-                    <span className="text-[8px] text-white/50 font-bold block mt-1">
+                    <span className="text-[11px] text-white/75 font-bold block mt-1">
                       due rider fee payout
                     </span>
                   </div>
@@ -11597,11 +11612,11 @@ export default function AdminPanel({
                 <div className="space-y-3 pt-2">
                   <h4 className="text-[11px] font-black uppercase text-white/60 tracking-wider flex items-center justify-between">
                     <span>📅 Daily Performance Breakdown (Rozana Reports)</span>
-                    <span className="text-[10px] text-white/50 lowercase font-medium">({dailyGroupsArray.length} active days)</span>
+                    <span className="text-[10px] text-white/75 lowercase font-medium">({dailyGroupsArray.length} active days)</span>
                   </h4>
 
                   {dailyGroupsArray.length === 0 ? (
-                    <div className="text-center p-8 bg-white/5 border border-dashed border-white/10 rounded-2xl text-white/50 text-xs font-semibold">
+                    <div className="text-center p-8 bg-white/5 border border-dashed border-white/10 rounded-2xl text-white/75 text-xs font-semibold">
                       Is duration me koi completed deliveries nahi hain.
                     </div>
                   ) : (
@@ -11630,7 +11645,7 @@ export default function AdminPanel({
 
                           {/* Order-by-order detail drawer inside daily item */}
                           <div className="space-y-2 pt-1.5">
-                            <span className="text-[8.5px] font-black uppercase text-white/50 tracking-widest block">Deliveries List:</span>
+                            <span className="text-[11px] font-black uppercase text-white/75 tracking-widest block">Deliveries List:</span>
                             <div className="space-y-2 max-h-[280px] overflow-y-auto text-[10px] leading-none scrollbar-none">
                               {group.orders.map((order) => {
                                 const fee = order.deliveryFee !== undefined ? order.deliveryFee : 0;
@@ -11644,7 +11659,7 @@ export default function AdminPanel({
                                         <span className="text-white/80 font-sans truncate font-bold text-[10.5px]">{order.userName}</span>
                                       </div>
                                       <div className="flex items-center gap-2.5 shrink-0 text-[10px] font-sans">
-                                        <span className="text-white/50 font-medium">Order: Rs. {order.grandTotal || order.totalPrice}</span>
+                                        <span className="text-white/75 font-medium">Order: Rs. {order.grandTotal || order.totalPrice}</span>
                                         <span className="bg-[#E21B70]/10 text-[#E21B70] font-black px-2 py-0.5 rounded-md">
                                           Total: Rs. {riderTotal}
                                         </span>
@@ -11821,7 +11836,7 @@ export default function AdminPanel({
 
         return (
           <div className="fixed inset-0 z-[110] bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto animate-fade-in font-sans">
-            <div className="glass-dark rounded-3xl shadow-2xl max-w-4xl w-full p-6 space-y-6 max-h-[90vh] overflow-y-auto border border-white/5 flex flex-col justify-between animate-scale-up">
+            <div className="glass-dark rounded-3xl shadow-2xl max-w-4xl w-full p-4 sm:p-6 space-y-6 max-h-[90vh] overflow-y-auto border border-white/5 flex flex-col justify-between animate-scale-up">
               
               {/* Header */}
               <div className="flex justify-between items-start border-b border-white/10 pb-4">
@@ -11870,7 +11885,7 @@ export default function AdminPanel({
                   />
                   <div className="text-left leading-tight">
                     <span className="text-[11px] font-black text-white block">Settle kiya hua data bhi shamil karein</span>
-                    <span className="text-[9.5px] text-white/50 font-medium block">Include settled orders history</span>
+                    <span className="text-[11px] text-white/75 font-medium block">Include settled orders history</span>
                   </div>
                 </label>
               </div>
@@ -11878,33 +11893,33 @@ export default function AdminPanel({
               {/* Stats Grid */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="p-4 bg-emerald-500/5 border border-emerald-500/10 rounded-2xl space-y-1 text-left">
-                  <span className="text-[9px] font-black uppercase text-emerald-400 tracking-wider block">Delivered Orders Count</span>
+                  <span className="text-[11px] font-black uppercase text-emerald-400 tracking-wider block">Delivered Orders Count</span>
                   <div className="text-2xl font-black text-white font-mono">{totalOrdersCount}</div>
-                  <span className="text-[9.5px] text-white/60 font-semibold block">Total completed runs</span>
+                  <span className="text-[11px] text-white/60 font-semibold block">Total completed runs</span>
                 </div>
 
                 <div className="p-4 bg-purple-500/5 border border-purple-500/10 rounded-2xl space-y-1 text-left">
-                  <span className="text-[9px] font-black uppercase text-purple-400 tracking-wider block">Total Restaurant Sales</span>
+                  <span className="text-[11px] font-black uppercase text-purple-400 tracking-wider block">Total Restaurant Sales</span>
                   <div className="text-2xl font-black text-white font-mono">Rs. {totalRestaurantSales}</div>
-                  <span className="text-[9.5px] text-white/60 font-semibold block">Excludes other vendors' items</span>
+                  <span className="text-[11px] text-white/60 font-semibold block">Excludes other vendors' items</span>
                 </div>
 
                 <div className="p-4 bg-indigo-500/5 border border-indigo-500/10 rounded-2xl space-y-1 text-left">
-                  <span className="text-[9px] font-black uppercase text-indigo-400 tracking-wider block">Admin Commission</span>
+                  <span className="text-[11px] font-black uppercase text-indigo-400 tracking-wider block">Admin Commission</span>
                   <div className="text-2xl font-black text-indigo-400 font-mono">Rs. {Math.round(totalRestaurantCommission)}</div>
-                  <span className="text-[9.5px] text-white/60 font-semibold block">Based on per-item commission</span>
+                  <span className="text-[11px] text-white/60 font-semibold block">Based on per-item commission</span>
                 </div>
 
                 <div className="p-4 bg-[#E21B70]/5 border border-[#E21B70]/10 rounded-2xl space-y-1 text-left">
-                  <span className="text-[9px] font-black uppercase text-[#E21B70] tracking-wider block">Kul Kamaee (Total Earnings)</span>
+                  <span className="text-[11px] font-black uppercase text-[#E21B70] tracking-wider block">Kul Kamaee (Total Earnings)</span>
                   <div className="text-2xl font-black text-[#E21B70] font-mono">Rs. {Math.round(totalRestaurantSales - totalRestaurantCommission)}</div>
-                  <span className="text-[9.5px] text-white/60 font-semibold block">Sales minus Commission net payout</span>
+                  <span className="text-[11px] text-white/60 font-semibold block">Sales minus Commission net payout</span>
                 </div>
               </div>
 
               {/* Detailed Daily Breakdown */}
               <div className="space-y-3 text-left">
-                <h4 className="font-extrabold text-[11px] uppercase tracking-wider text-white/50 flex items-center gap-1.5 border-b border-white/5 pb-2">
+                <h4 className="font-extrabold text-[11px] uppercase tracking-wider text-white/75 flex items-center gap-1.5 border-b border-white/5 pb-2">
                   <span>📅</span> Daily Reports & Settle Breakdown
                 </h4>
 
@@ -11925,11 +11940,11 @@ export default function AdminPanel({
                           </span>
                           <div className="flex items-center gap-4 text-[10.5px]">
                             <div className="flex items-center gap-1">
-                              <span className="text-white/50 font-medium">Sales:</span>
+                              <span className="text-white/75 font-medium">Sales:</span>
                               <span className="font-mono text-white font-black">Rs. {group.sales}</span>
                             </div>
                             <div className="flex items-center gap-1">
-                              <span className="text-white/50 font-medium">Commission:</span>
+                              <span className="text-white/75 font-medium">Commission:</span>
                               <span className="font-mono text-emerald-400 font-black">Rs. {Math.round(group.commission)}</span>
                             </div>
                           </div>
@@ -11937,7 +11952,7 @@ export default function AdminPanel({
 
                         {/* Deliveries List */}
                         <div className="space-y-2 pt-1">
-                          <span className="text-[8.5px] font-black uppercase text-white/50 tracking-widest block">Orders List:</span>
+                          <span className="text-[11px] font-black uppercase text-white/75 tracking-widest block">Orders List:</span>
                           <div className="space-y-2 max-h-[220px] overflow-y-auto text-[10px] leading-none scrollbar-none">
                             {group.orders.map((order) => {
                               // Compute matching items and totals
@@ -11969,7 +11984,7 @@ export default function AdminPanel({
                                       <span className="text-white/80 font-sans truncate font-bold text-[10.5px]">{order.userName}</span>
                                     </div>
                                     <div className="flex items-center gap-2.5 shrink-0 text-[10px] font-sans">
-                                      <span className="text-white/50 font-medium">Order: Rs. {order.grandTotal}</span>
+                                      <span className="text-white/75 font-medium">Order: Rs. {order.grandTotal}</span>
                                       <span className="bg-[#E21B70]/10 text-[#E21B70] font-black px-2 py-0.5 rounded-md">
                                         Rest Sales: Rs. {orderSales}
                                       </span>
@@ -11979,7 +11994,7 @@ export default function AdminPanel({
                                   {/* Breakdown details */}
                                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 border-t border-white/10 pt-2 font-sans">
                                     <div className="space-y-1">
-                                      <span className="font-bold text-white/50 uppercase tracking-wider block">Items & Commission</span>
+                                      <span className="font-bold text-white/75 uppercase tracking-wider block">Items & Commission</span>
                                       {matchingItems.map((item, itemIdx) => {
                                         let itemCommStr = `Rs. ${(item.commission || 0) * item.quantity}`;
                                         if (isCustomCommission) {
@@ -12103,7 +12118,7 @@ export default function AdminPanel({
           <div>
             <h5 className="font-extrabold text-xs text-pink-400 uppercase tracking-wider flex items-center gap-2">
               Naya user aaya!
-              <span className="bg-[#E21B70]/20 text-pink-400 text-[8px] font-black px-1.5 py-0.5 rounded-md animate-pulse">
+              <span className="bg-[#E21B70]/20 text-pink-400 text-[11px] font-black px-1.5 py-0.5 rounded-md animate-pulse">
                 NEW USER
               </span>
             </h5>

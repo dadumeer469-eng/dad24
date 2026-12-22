@@ -224,6 +224,11 @@ export default function AdminOtpHub() {
 
   async function handleRegenerate(entry: OtpPendingRequest) {
     if (busyPhone) return;
+    if (entry.status === "verified" || entry.status === "locked") {
+      alert(entry.status === "verified" ? "Ye user verify ho chuka hai — naya code nahi banega." : "Ye user lock hai (5 ghalat koshish) — naya code nahi banega.");
+      return;
+    }
+    if (!window.confirm(`${entry.name || entry.phone} ke liye naya code banayen? Purana code kaam nahi karega.`)) return;
     setBusyPhone(entry.phone);
     try {
       const activeCodes = new Set<string>();
@@ -243,7 +248,7 @@ export default function AdminOtpHub() {
         [`pendingRequests.${key}.status`]: "code_ready",
       });
     } catch (err) {
-      console.warn("AdminOtpHub: regenerate failed", entry.phone, err);
+      console.warn("AdminOtpHub: regenerate failed", entry.phone, err); alert("Naya code nahi ban saka — internet check karke dobara koshish karein.");
     } finally {
       setBusyPhone(null);
     }
@@ -260,7 +265,7 @@ export default function AdminOtpHub() {
         [`pendingRequests.${mapKey(entry.phone)}`]: deleteField(),
       });
     } catch (err) {
-      console.warn("AdminOtpHub: remove failed", entry.phone, err);
+      console.warn("AdminOtpHub: remove failed", entry.phone, err); alert("Request nahi hati — internet check karke dobara koshish karein.");
     } finally {
       setBusyPhone(null);
     }
@@ -395,7 +400,7 @@ export default function AdminOtpHub() {
                     onClick={() => handleRegenerate(entry)}
                     disabled={busyPhone === entry.phone}
                     title="Naya code banayen"
-                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full text-white/70 hover:text-white hover:bg-white/10 border border-white/10 disabled:opacity-50"
+                    className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full text-white/70 hover:text-white hover:bg-white/10 border border-white/10 disabled:opacity-50"
                   >
                     <RefreshCw className="w-4 h-4" />
                   </button>
@@ -403,7 +408,7 @@ export default function AdminOtpHub() {
                     onClick={() => handleRemove(entry)}
                     disabled={busyPhone === entry.phone}
                     title="Request hatayen"
-                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full text-red-300/80 hover:text-red-300 hover:bg-red-500/10 border border-white/10 disabled:opacity-50"
+                    className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full text-red-300/80 hover:text-red-300 hover:bg-red-500/10 border border-white/10 disabled:opacity-50"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
