@@ -17,7 +17,7 @@ import { getSavedAddresses, saveRecentAddress, SavedAddressEntry } from "../util
 import EasypaisaPaymentBox from "./EasypaisaPaymentBox";
 import { RollingPrice } from "./CartMotionEffects";
 import { DEFAULT_FOOD_RESTAURANT, WhatsappTabHandle } from "../utils/whatsappOrder";
-import { deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, SMALL_ORDER_THRESHOLD_RS, SMALL_ORDER_DELIVERY_FEE_RS, DELIVERY_FEE_RS } from "../config/siteConfig";
+import { deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, SMALL_ORDER_THRESHOLD_RS, SMALL_ORDER_DELIVERY_FEE_RS, DELIVERY_FEE_RS, MIN_ORDER_RS, MIN_ORDER_TEXT } from "../config/siteConfig";
 import { trackInitiateCheckout } from "../utils/metaPixel";
 import { isInAppBrowser } from "../utils/orderLocation";
 import { useBodyScrollLock } from "../utils/useBodyScrollLock";
@@ -687,6 +687,12 @@ export default function CartDrawer({
 
   const handleNextFromBasket = () => {
     if (cartItems.length === 0) return;
+    if (hasFood && totalFoodItemsPrice < MIN_ORDER_RS) {
+      setCheckoutError(
+        `${MIN_ORDER_TEXT} Abhi Rs. ${totalFoodItemsPrice} hai, Rs. ${MIN_ORDER_RS - totalFoodItemsPrice} ka aur add karein.`,
+      );
+      return;
+    }
     setCheckoutError(null);
     onOrderLocationCheck?.();
     setWizardStep(2);
@@ -724,6 +730,13 @@ export default function CartDrawer({
     e.preventDefault();
     setCheckoutError(null);
     if (cartItems.length === 0) return;
+    if (hasFood && totalFoodItemsPrice < MIN_ORDER_RS) {
+      setCheckoutError(
+        `${MIN_ORDER_TEXT} Abhi Rs. ${totalFoodItemsPrice} hai, Rs. ${MIN_ORDER_RS - totalFoodItemsPrice} ka aur add karein.`,
+      );
+      setWizardStep(1);
+      return;
+    }
 
     const trimmedName = (nameInput.trim() || currentUser?.name || "").trim();
     if (!trimmedName) {
@@ -2046,6 +2059,11 @@ export default function CartDrawer({
                     <RollingPrice value={totalFoodItemsPrice} prefix="Rs. " />
                   </span>
                 </div>
+                {hasFood && totalFoodItemsPrice < MIN_ORDER_RS && (
+                  <p className="text-[11px] font-bold text-amber-600 dark:text-amber-300">
+                    {MIN_ORDER_TEXT} Rs. {MIN_ORDER_RS - totalFoodItemsPrice} ka aur add karein.
+                  </p>
+                )}
                 <button
                   type="button"
                   onClick={handleNextFromBasket}

@@ -546,7 +546,7 @@ export default function GroceryModule({
                     Daily Groceries Delivered Fast in Dadu
                   </h2>
                   <p className="text-sm sm:text-base text-white font-bold mt-1">
-                    Delivery Rs. 120 (Rs. 300 se kam) · Rs. 70 (Rs. 300 ya zyada) — free delivery nahi hai
+                    Delivery Rs. 120 (Rs. 800 se kam) · Rs. 70 (Rs. 800 ya zyada) — free delivery nahi hai
                   </p>
                   <button
                     type="button"

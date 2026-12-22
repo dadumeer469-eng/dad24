@@ -8326,7 +8326,7 @@ export default function App() {
                                     <div className="mt-1.5 text-[11px] font-bold text-white/95 flex flex-wrap items-center gap-x-2.5 gap-y-1 tabular-nums">
                                       <span>{vendorAllDishes.length} dishes</span>
                                       <span aria-hidden="true" className="text-white/50">·</span>
-                                      <span>Rs. 300+ par delivery sirf Rs. 70</span>
+                                      <span>Rs. 800+ par delivery sirf Rs. 70</span>
                                       {distanceDisplay && (
                                         <>
                                           <span aria-hidden="true" className="text-white/50">·</span>
@@ -8557,7 +8557,7 @@ export default function App() {
                         Rs. 300 me Pet Bhar
                       </h2>
                       <p className="text-[11px] sm:text-xs font-medium text-[#6E6E80] dark:text-[#A1A1B2] mb-3">
-                        Rs. 300 ya us se kam ke khane. Yaad rakho: Rs. 300 ya zyada ke order par delivery sirf Rs. 70
+                        Rs. 300 ya us se kam ke khane. Yaad rakho: kam se kam Rs. 400 ka order hoga, aur Rs. 800 ya zyada ke order par delivery sirf Rs. 70
                       </p>
                       <div className="flex gap-3 sm:gap-5 overflow-x-auto pb-2 snap-x">
                         {homeBudgetPicks.map((dish, idx) => (
