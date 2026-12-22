@@ -105,6 +105,72 @@ service cloud.firestore {
         ));
     }
 
+    // Menu ke restaurant wale helper (tafseel neeche menu match par hai).
+    function isValidRestaurantMenuFields(data) {
+      return data.keys().hasOnly([
+          'id', 'name', 'description', 'price', 'discountPrice', 'category',
+          'restaurantName', 'imageUrl', 'isAvailable', 'isVeg', 'isBestseller',
+          'isFeatured', 'type', 'position', 'rating', 'reviewCount', 'prepTime',
+          'openingTime', 'closingTime', 'commission', 'sizes', 'flavors', 'addOns'
+        ]) &&
+        data.get('name', '') is string &&
+        data.get('name', '').size() >= 1 &&
+        data.get('name', '').size() <= 80 &&
+        data.get('category', '') is string &&
+        data.get('category', '').size() >= 1 &&
+        data.get('category', '').size() <= 40 &&
+        data.get('description', '') is string &&
+        data.get('description', '').size() <= 250 &&
+        data.get('price', 0) is number &&
+        data.get('price', 0) > 0 &&
+        data.get('price', 0) <= 100000 &&
+        data.get('imageUrl', '') is string &&
+        data.get('imageUrl', '').size() <= 120000 &&
+        data.get('type', 'food') == 'food' &&
+        (!('isAvailable' in data) || data.isAvailable is bool) &&
+        (!('isVeg' in data) || data.isVeg is bool) &&
+        (!('isBestseller' in data) || data.isBestseller is bool) &&
+        (!('isFeatured' in data) || data.isFeatured is bool) &&
+        (!('discountPrice' in data) ||
+          (data.discountPrice is number && data.discountPrice >= 0 &&
+           data.discountPrice <= 100000)) &&
+        (!('rating' in data) ||
+          (data.rating is number && data.rating >= 0 && data.rating <= 5)) &&
+        (!('reviewCount' in data) ||
+          (data.reviewCount is number && data.reviewCount >= 0 &&
+           data.reviewCount <= 100000)) &&
+        (!('position' in data) ||
+          (data.position is number && data.position >= -10000 &&
+           data.position <= 100000)) &&
+        (!('sizes' in data) || (data.sizes is list && data.sizes.size() <= 12)) &&
+        (!('flavors' in data) || (data.flavors is list && data.flavors.size() <= 20)) &&
+        (!('addOns' in data) || (data.addOns is list && data.addOns.size() <= 20));
+    }
+
+    // Update par sirf BADLI hui cheezein jaanchi jati hain — purane
+    // admin doc me koi extra field (masalan costPrice) ya lambi
+    // description ho to restaurant ka price save us wajah se na ruke.
+    function isValidRestaurantMenuUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let data = request.resource.data;
+      return changed.hasOnly(['price', 'sizes', 'isAvailable', 'name',
+                              'description', 'category', 'imageUrl']) &&
+        (!changed.hasAny(['name']) ||
+          (data.name is string && data.name.size() >= 1 && data.name.size() <= 80)) &&
+        (!changed.hasAny(['category']) ||
+          (data.category is string && data.category.size() >= 1 &&
+           data.category.size() <= 40)) &&
+        (!changed.hasAny(['description']) ||
+          (data.description is string && data.description.size() <= 250)) &&
+        (!changed.hasAny(['price']) ||
+          (data.price is number && data.price > 0 && data.price <= 100000)) &&
+        (!changed.hasAny(['imageUrl']) ||
+          (data.imageUrl is string && data.imageUrl.size() <= 120000)) &&
+        (!changed.hasAny(['isAvailable']) || data.isAvailable is bool) &&
+        (!changed.hasAny(['sizes']) ||
+          (data.sizes is list && data.sizes.size() <= 12));
+    }
+
     // Users Collection rules
     match /users/{userId} {
       allow get: if isOwner(userId) || isAdmin() || isPhoneId(userId) ||
@@ -143,34 +209,36 @@ service cloud.firestore {
     }
 
     // Menu Collection rules
-    // Restaurant sirf APNE item ki price, size prices aur Chalu/Band
-    // (isAvailable) badal sakta hai. Item add karna, naam/tasveer/
-    // description badalna aur delete karna admin ke paas hai.
-    // Create sirf is liye diya hai ke bundled item (jo sirf code me hai)
-    // ki price pehli dafa badalne par us ka menu doc ban sake — aur wo
-    // bhi sirf apne restaurantName ke saath.
+    // Restaurant sirf APNE items par kaam kar sakta hai: naya item add,
+    // naam/description/category/tasveer/price/size prices/Chalu-Band
+    // badalna, aur apna item delete. Dusre restaurant ke item ko haath
+    // nahi lag sakta — create par restaurantName apna hona lazmi hai,
+    // update/delete par maujooda doc ka restaurantName apna hona lazmi
+    // hai, aur update me restaurantName badalna mana hai.
+    // Fields ki had: sirf neeche wale fields likhe ja sakte hain
+    // (featured/bestseller/discount/commission/rating update me nahi
+    // badal sakte), price Rs. 1..100000, naam 1..80 harf, category
+    // 1..40, description 250 tak, tasveer (data URL) 120000 harf tak
+    // (panel pic ko 640px / target 50KB se kam compress karke bhejta
+    // hai, ye had us se kahin upar ki safety hai taake koi MB wali pic
+    // doc me na ghus sake), type sirf 'food' (grocery/service nahi).
+    // Bundled item (jo sirf code me hai) ka pehla edit/price-change
+    // create se doc banata hai; bundled item delete delta tombstone se
+    // chhupta hai (settings/catalog_delta wali had neeche hai).
     match /menu/{dishId} {
       allow read: if true;
       allow create: if isAdmin() ||
         (isRestaurant() &&
          request.resource.data.get('restaurantName', '') == restaurantNameOfCaller() &&
-         request.resource.data.keys().hasOnly([
-           'id', 'name', 'description', 'price', 'discountPrice', 'category',
-           'restaurantName', 'imageUrl', 'isAvailable', 'isVeg', 'isBestseller',
-           'isFeatured', 'type', 'position', 'rating', 'reviewCount', 'prepTime',
-           'openingTime', 'closingTime', 'commission', 'sizes', 'flavors', 'addOns'
-         ]) &&
-         request.resource.data.price is number &&
-         request.resource.data.price > 0);
+         isValidRestaurantMenuFields(request.resource.data));
       allow update: if isAdmin() ||
         (isRestaurant() &&
          resource.data.get('restaurantName', '') == restaurantNameOfCaller() &&
          request.resource.data.get('restaurantName', '') == resource.data.restaurantName &&
-         request.resource.data.diff(resource.data).affectedKeys()
-           .hasOnly(['price', 'sizes', 'isAvailable']) &&
-         request.resource.data.price is number &&
-         request.resource.data.price > 0);
-      allow delete: if isAdmin();
+         isValidRestaurantMenuUpdate());
+      allow delete: if isAdmin() ||
+        (isRestaurant() &&
+         resource.data.get('restaurantName', '') == restaurantNameOfCaller());
     }
 
     // Orders Collection rules
@@ -230,8 +298,9 @@ service cloud.firestore {
     // (whatsapp/whatsappNumber/phone). Timing, fees, dusre restaurant —
     // kuch nahi.
     //
-    // catalog_delta: price change customer tak pohanchane ke liye
-    // restaurant ko delta doc me aik entry likhni parti hai. Rules ki
+    // catalog_delta: price change, naya item, edit ya delete (tombstone)
+    // customer tak pohanchane ke liye restaurant ko delta doc me aik
+    // entry likhni parti hai. Rules ki
     // had ye hai ke badli hui entry ki key ka naam rules me nikala nahi
     // ja sakta, is liye entry ke andar a='upsert' check nahi ho sakta.
     // Is liye sirf ye roka gaya hai: aik waqt me aik hi entry, clearedAt

@@ -1,48 +1,76 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   collection,
+  deleteField,
   doc,
+  getDoc,
   getDocs,
   limit,
   onSnapshot,
   orderBy,
   query,
   runTransaction,
+  updateDoc,
   where,
 } from "firebase/firestore";
+import {
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  updatePassword,
+} from "firebase/auth";
 import {
   AlertTriangle,
   CheckCircle2,
   Clock,
+  Eye,
+  EyeOff,
+  ImagePlus,
+  KeyRound,
   Loader2,
   LogOut,
   MessageCircle,
+  Pencil,
   Phone,
+  Plus,
   Power,
   RefreshCw,
   Save,
   Search,
   Store,
+  Trash2,
   UtensilsCrossed,
+  X,
 } from "lucide-react";
-import { cleanObject, db } from "../firebase";
+import { auth, cleanObject, db } from "../firebase";
 import type { Dish, Order, SystemSettings, UserProfile } from "../types";
 import { restaurantHoursText } from "../config/siteConfig";
 import { recordCatalogChange } from "../utils/catalogDelta";
 import { resolveRestaurantWhatsAppNumber } from "../utils/whatsappOrder";
+import {
+  compressRestaurantImage,
+  type CompressedRestaurantImage,
+} from "../utils/imageCompressor";
 
 /**
  * Restaurant Panel — restaurant ki apni ID se khulta hai (role "restaurant").
  *
- * Sirf chaar kaam, is se zyada kuch nahi:
+ * Sirf ye kaam, is se zyada kuch nahi:
  *  1. Dukaan Khuli/Band (settings/delivery_config ke restaurantStatuses
  *     me apne naam ka isTemporarilyUnavailable).
  *  2. Apne orders dekhna (order WhatsApp par hi jata hai, ye sirf record hai).
- *  3. Apne items ki price (size wale ki size price bhi) aur Chalu/Band.
- *     Save admin wale tareeke se hota hai: menu/{id} doc + catalog delta,
- *     taake customer ko naya rate jald dikhe. Bundled item ka menu doc
- *     pehle se na ho to poora item likh kar doc ban jata hai.
+ *  3. Apne items: price (size wale ki size price bhi), Chalu/Band, naya
+ *     item ADD, naam/description/category/tasveer badalna, aur apna item
+ *     DELETE (confirm ke saath). Save admin wale tareeke se hota hai:
+ *     menu/{id} doc + catalog delta, taake customer ko tabdeeli jald
+ *     dikhe. Bundled item ka menu doc pehle se na ho to poora item likh
+ *     kar doc ban jata hai; bundled item delete ho to delta tombstone
+ *     (a="delete") usay customer se chhupa deta hai. Tasveer upload
+ *     browser me hi auto-compress hoti hai (640px, WebP/JPEG, target
+ *     50KB se kam) aur data URL ban kar menu doc me save hoti hai —
+ *     admin wali tasveeron ka bhi yehi tareeka hai, Storage nahi hai.
  *  4. Apna WhatsApp number dekhna/badlana.
+ *  5. Apna password badalna (purana password de kar, Firebase Auth
+ *     reauthenticate + updatePassword).
  *
  * Dusre restaurant ka kuch nahi dikhta: items aur orders apne
  * restaurantName se filter hote hain, aur firestore.rules bhi yehi
@@ -115,6 +143,232 @@ function isPermissionError(err: any): boolean {
 
 const SAVE_ERROR =
   "Save nahi hua. Internet check karke dobara try karein. Agar phir bhi na ho to malik ko batayein — database ki ijazat (Firestore rules) lagani ho sakti hai.";
+
+/** Price ki had: is se zyada likhe to ghalti samjho (masalan 50000 ki
+ *  jagah 500000). firestore.rules me bhi yehi had hai. */
+const MAX_ITEM_PRICE = 100000;
+const MAX_NAME_LENGTH = 80;
+const MAX_CATEGORY_LENGTH = 40;
+const MAX_DESCRIPTION_LENGTH = 250;
+
+function formatFileSize(bytes: number): string {
+  if (!bytes || bytes <= 0) return "0 KB";
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Naam/price ki jaanch — ghalti ho to Roman Urdu message, warna null. */
+function validateNameAndPrice(name: string, priceRaw: string): string | null {
+  const cleanName = name.trim();
+  if (!cleanName) return "Item ka naam likhein. Naam ke baghair item nahi bane ga.";
+  if (cleanName.length > MAX_NAME_LENGTH)
+    return `Naam boht lamba hai. ${MAX_NAME_LENGTH} harf se chhota naam likhein.`;
+  if (!priceRaw.trim()) return "Price likhein. Price ke baghair item nahi bane ga.";
+  const price = Number(priceRaw);
+  if (!Number.isFinite(price) || price <= 0)
+    return "Price sahi likhein — Rs. 0 se zyada honi chahiye, masalan 350.";
+  if (price > MAX_ITEM_PRICE)
+    return `Price boht zyada likh di hai (Rs. ${price.toLocaleString("en-PK")}). Dobara parh kar sahi price likhein.`;
+  return null;
+}
+
+/**
+ * Menu doc me sirf wohi fields jo firestore.rules restaurant ko likhne
+ * dete hain. Bundled item ka poora object phaila kar likhne se koi
+ * extra field aa jaye to rules save rok dete hain — is liye fields
+ * chun kar likhe jate hain.
+ */
+function pickMenuFields(dish: Dish, restaurantName: string): Record<string, any> {
+  return cleanObject({
+    id: dish.id,
+    name: dish.name,
+    description: dish.description || "",
+    price: dish.price,
+    discountPrice: dish.discountPrice,
+    category: dish.category || "Khana",
+    restaurantName,
+    imageUrl: dish.imageUrl || "",
+    isAvailable: dish.isAvailable !== false,
+    isVeg: dish.isVeg,
+    isBestseller: dish.isBestseller,
+    isFeatured: dish.isFeatured,
+    type: "food",
+    position: dish.position,
+    rating: dish.rating,
+    reviewCount: dish.reviewCount,
+    prepTime: dish.prepTime,
+    openingTime: dish.openingTime,
+    closingTime: dish.closingTime,
+    commission: dish.commission,
+    sizes: dish.sizes,
+    flavors: dish.flavors,
+    addOns: dish.addOns,
+  });
+}
+
+interface ImagePickFieldProps {
+  /** Abhi lagi hui tasveer (edit me purani, add me khali). */
+  currentImageUrl?: string;
+  /** Nayi chuni hui, compress shuda tasveer (preview ke liye). */
+  picked: CompressedRestaurantImage | null;
+  busy: boolean;
+  error: string;
+  onPick: (file: File) => void;
+  onClearPicked: () => void;
+}
+
+/**
+ * Tasveer chunne wala hissa: bare button se gallery khulti hai, pic
+ * browser me auto-compress hoti hai, phir preview ke saath asal aur
+ * naya size KB me likha dikhta hai — save se pehle hi pata chal jata
+ * hai ke site par kitna load pare ga.
+ */
+function ImagePickField({
+  currentImageUrl,
+  picked,
+  busy,
+  error,
+  onPick,
+  onClearPicked,
+}: ImagePickFieldProps) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const previewUrl = picked?.dataUrl || currentImageUrl || "";
+  return (
+    <div>
+      <span className="text-xs font-black text-zinc-600">Tasveer (pic)</span>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) onPick(file);
+        }}
+      />
+      {previewUrl ? (
+        <div className="mt-1.5 flex items-start gap-3">
+          <img
+            src={previewUrl}
+            alt=""
+            className="w-24 h-24 rounded-2xl object-cover bg-zinc-100 border border-zinc-200 shrink-0"
+          />
+          <div className="min-w-0 flex-1">
+            {picked ? (
+              <p className="text-sm font-bold text-emerald-800 leading-relaxed">
+                Nayi pic tayyar hai: {formatFileSize(picked.originalBytes)} se
+                chhoti ho kar sirf {formatFileSize(picked.bytes)} reh gayi (
+                {picked.width}×{picked.height}px). Site par load na ke barabar
+                pare ga.
+              </p>
+            ) : (
+              <p className="text-sm font-semibold text-zinc-600 leading-relaxed">
+                Ye abhi wali tasveer hai. Badalna ho to neeche wala button
+                dabayein.
+              </p>
+            )}
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => inputRef.current?.click()}
+                disabled={busy}
+                className="min-h-[48px] px-4 rounded-2xl bg-zinc-900 hover:bg-zinc-800 text-white text-sm font-black flex items-center gap-2 cursor-pointer active:scale-[0.97] transition disabled:opacity-60"
+              >
+                {busy ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <ImagePlus className="w-4 h-4" />
+                )}
+                {busy ? "Pic chhoti ho rahi hai…" : "Dusri pic chunein"}
+              </button>
+              {picked && (
+                <button
+                  type="button"
+                  onClick={onClearPicked}
+                  disabled={busy}
+                  className="min-h-[48px] px-4 rounded-2xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-sm font-black flex items-center gap-1.5 cursor-pointer active:scale-[0.97] transition disabled:opacity-60"
+                >
+                  <X className="w-4 h-4" />
+                  Nayi pic hata dein
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={busy}
+          className="mt-1.5 w-full min-h-[64px] rounded-2xl border-2 border-dashed border-zinc-300 hover:border-[#D70F64] bg-[#fffafc] text-zinc-800 text-base font-black flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition disabled:opacity-60 px-4"
+        >
+          {busy ? (
+            <Loader2 className="w-5 h-5 animate-spin" />
+          ) : (
+            <ImagePlus className="w-5 h-5 text-[#D70F64]" />
+          )}
+          {busy
+            ? "Pic chhoti ho rahi hai…"
+            : "Gallery se tasveer chunein (khud chhoti ho jayegi)"}
+        </button>
+      )}
+      {error && (
+        <p className="mt-2 text-sm font-bold text-red-700 leading-relaxed">{error}</p>
+      )}
+    </div>
+  );
+}
+
+interface CategoryFieldProps {
+  categories: string[];
+  value: string;
+  newValue: string;
+  useNew: boolean;
+  onChange: (patch: { value?: string; newValue?: string; useNew?: boolean }) => void;
+}
+
+/** Category: apne restaurant ki maujooda categories me se chunein, ya
+ *  nayi category ka naam likh dein (customer page par wo khud ban
+ *  jati hai, kyunke wahan categories items se banti hain). */
+function CategoryField({ categories, value, newValue, useNew, onChange }: CategoryFieldProps) {
+  return (
+    <div>
+      <label className="block">
+        <span className="text-xs font-black text-zinc-600">Category</span>
+        <select
+          value={useNew ? "__new__" : value}
+          onChange={(e) => {
+            if (e.target.value === "__new__") onChange({ useNew: true });
+            else onChange({ useNew: false, value: e.target.value });
+          }}
+          className="mt-1 w-full min-h-[52px] rounded-xl border border-zinc-300 px-3 text-base font-bold bg-white outline-none focus:border-[#D70F64]"
+        >
+          {categories.map((cat) => (
+            <option key={cat} value={cat}>
+              {cat}
+            </option>
+          ))}
+          <option value="__new__">+ Nayi category likhein…</option>
+        </select>
+      </label>
+      {useNew && (
+        <label className="block mt-2.5">
+          <span className="text-xs font-black text-zinc-600">
+            Nayi category ka naam (masalan: BBQ, Nashta, Mithaas)
+          </span>
+          <input
+            value={newValue}
+            maxLength={MAX_CATEGORY_LENGTH}
+            onChange={(e) => onChange({ newValue: e.target.value })}
+            placeholder="Category ka naam likhein"
+            className="mt-1 w-full min-h-[52px] rounded-xl border border-zinc-300 px-3 text-base font-bold outline-none focus:border-[#D70F64]"
+          />
+        </label>
+      )}
+    </div>
+  );
+}
 
 export default function RestaurantPanel({
   currentUser,
@@ -302,7 +556,7 @@ export default function RestaurantPanel({
   );
 
   // ---- Apne items ----
-  const myDishes = useMemo(
+  const propDishes = useMemo(
     () =>
       dishes
         .filter(
@@ -314,6 +568,32 @@ export default function RestaurantPanel({
         .sort((a, b) => (a.position || 0) - (b.position || 0)),
     [dishes, nameKey],
   );
+  // Panel me add/edit/delete karne ke baad upar wali list (dishes prop)
+  // page dobara khulne tak purani rehti hai — is liye apni tabdeeli
+  // yahin upar laga kar dikhate hain (null = delete ho gaya).
+  const [localOverrides, setLocalOverrides] = useState<
+    Record<string, Dish | null>
+  >({});
+  const myDishes = useMemo(() => {
+    const byId = new Map<string, Dish>();
+    propDishes.forEach((d) => byId.set(d.id, d));
+    Object.keys(localOverrides).forEach((id) => {
+      const dish: Dish | null = localOverrides[id];
+      if (dish) byId.set(id, dish);
+      else byId.delete(id);
+    });
+    return [...byId.values()].sort(
+      (a, b) => (a.position || 0) - (b.position || 0),
+    );
+  }, [propDishes, localOverrides]);
+  const myCategories = useMemo(() => {
+    const cats: string[] = [];
+    myDishes.forEach((d) => {
+      const cat = (d.category || "").trim();
+      if (cat && !cats.includes(cat)) cats.push(cat);
+    });
+    return cats.length > 0 ? cats : ["Khana"];
+  }, [myDishes]);
   const [itemSearch, setItemSearch] = useState("");
   const shownDishes = myDishes.filter((d) =>
     d.name.toLowerCase().includes(itemSearch.trim().toLowerCase()),
@@ -348,11 +628,22 @@ export default function RestaurantPanel({
       showNotice(false, `"${dish.name}" ki price sahi likhein (Rs. 0 se zyada).`);
       return;
     }
+    if (price > MAX_ITEM_PRICE) {
+      showNotice(
+        false,
+        `"${dish.name}" ki price boht zyada likh di hai (Rs. ${price.toLocaleString("en-PK")}). Dobara parh kar sahi price likhein.`,
+      );
+      return;
+    }
     const sizes = (dish.sizes || []).map((s, i) => ({
       ...s,
       price: Math.round(Number(edit.sizePrices[i])),
     }));
-    if (sizes.some((s) => !Number.isFinite(s.price) || s.price <= 0)) {
+    if (
+      sizes.some(
+        (s) => !Number.isFinite(s.price) || s.price <= 0 || s.price > MAX_ITEM_PRICE,
+      )
+    ) {
       showNotice(false, `"${dish.name}" ke har size ki price sahi likhein.`);
       return;
     }
@@ -374,13 +665,15 @@ export default function RestaurantPanel({
           // nayi price ke saath likho taake customer ko asar dikhe.
           tx.set(
             ref,
-            cleanObject({
-              ...dish,
-              price,
-              ...(sizes.length > 0 ? { sizes } : {}),
-              isAvailable: edit.isAvailable,
+            pickMenuFields(
+              {
+                ...dish,
+                price,
+                ...(sizes.length > 0 ? { sizes } : {}),
+                isAvailable: edit.isAvailable,
+              },
               restaurantName,
-            }),
+            ),
           );
         }
       });
@@ -392,6 +685,16 @@ export default function RestaurantPanel({
         delete next[dish.id];
         return next;
       });
+      setLocalOverrides((prev) => ({
+        ...prev,
+        [dish.id]: {
+          ...dish,
+          price,
+          ...(sizes.length > 0 ? { sizes } : {}),
+          isAvailable: edit.isAvailable,
+          restaurantName,
+        },
+      }));
       setSavedId(dish.id);
       window.setTimeout(() => setSavedId((cur) => (cur === dish.id ? null : cur)), 3000);
       showNotice(true, `"${dish.name}" save ho gaya. Customer ko naya rate dikhega.`);
@@ -400,6 +703,370 @@ export default function RestaurantPanel({
       showNotice(false, SAVE_ERROR);
     } finally {
       setSavingId(null);
+    }
+  };
+
+  // ---- Naya item ADD ----
+  interface ItemFormState {
+    name: string;
+    price: string;
+    category: string;
+    newCategory: string;
+    useNewCategory: boolean;
+    description: string;
+    image: CompressedRestaurantImage | null;
+    imageBusy: boolean;
+    imageError: string;
+    error: string;
+    saving: boolean;
+  }
+  const emptyItemForm = (): ItemFormState => ({
+    name: "",
+    price: "",
+    category: myCategories[0] || "Khana",
+    newCategory: "",
+    useNewCategory: false,
+    description: "",
+    image: null,
+    imageBusy: false,
+    imageError: "",
+    error: "",
+    saving: false,
+  });
+  const [addOpen, setAddOpen] = useState(false);
+  const [addForm, setAddForm] = useState<ItemFormState>(emptyItemForm);
+  const patchAddForm = (patch: Partial<ItemFormState>) =>
+    setAddForm((prev) => ({ ...prev, ...patch }));
+
+  const pickImageInto = async (
+    file: File,
+    patch: (patch: Partial<ItemFormState>) => void,
+  ) => {
+    patch({ imageBusy: true, imageError: "" });
+    try {
+      const compressed = await compressRestaurantImage(file);
+      if (compressed.bytes > 85 * 1024) {
+        patch({
+          imageBusy: false,
+          imageError:
+            "Ye pic chhoti karne ke baad bhi boht bari hai. Koi aur pic chunein, ya is pic ka screenshot le kar wo lagayein.",
+        });
+        return;
+      }
+      patch({ image: compressed, imageBusy: false, imageError: "" });
+    } catch (err: any) {
+      patch({
+        imageBusy: false,
+        imageError:
+          err?.message || "Pic nahi lagi. Koi aur pic chunein.",
+      });
+    }
+  };
+
+  const resolveCategory = (form: ItemFormState): string | null => {
+    const cat = (form.useNewCategory ? form.newCategory : form.category).trim();
+    if (!cat || cat.length > MAX_CATEGORY_LENGTH) return null;
+    return cat;
+  };
+
+  const handleAddItem = async () => {
+    const problem = validateNameAndPrice(addForm.name, addForm.price);
+    if (problem) {
+      patchAddForm({ error: problem });
+      return;
+    }
+    const category = resolveCategory(addForm);
+    if (!category) {
+      patchAddForm({
+        error:
+          "Category ka naam likhein (boht lamba na ho), ya upar se maujooda category chunein.",
+      });
+      return;
+    }
+    if (addForm.imageBusy) {
+      patchAddForm({ error: "Pic abhi chhoti ho rahi hai, aik lamha ruk kar phir dabayein." });
+      return;
+    }
+    const price = Math.round(Number(addForm.price));
+    const id = `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const maxPosition = myDishes.reduce(
+      (max, d) => Math.max(max, d.position || 0),
+      0,
+    );
+    const newDish: Dish = {
+      id,
+      name: addForm.name.trim(),
+      description: addForm.description.trim().slice(0, MAX_DESCRIPTION_LENGTH),
+      price,
+      category,
+      restaurantName,
+      imageUrl: addForm.image?.dataUrl || "",
+      isAvailable: true,
+      type: "food",
+      position: maxPosition + 1,
+    };
+    patchAddForm({ saving: true, error: "" });
+    try {
+      // Admin wala hi tareeka: menu/{id} doc + catalog delta, taake
+      // customer ko naya item bina poora menu dobara parhe dikh jaye.
+      // Cart/order WhatsApp flow waisa hi rehta hai.
+      await runTransaction(db, async (tx) => {
+        tx.set(doc(db, "menu", id), pickMenuFields(newDish, restaurantName));
+      });
+      recordCatalogChange("menu", id, "upsert");
+      setLocalOverrides((prev) => ({ ...prev, [id]: newDish }));
+      setAddForm(emptyItemForm());
+      setAddOpen(false);
+      showNotice(
+        true,
+        `"${newDish.name}" add ho gaya. Customer ko menu me dikhega aur order WhatsApp par aayega.${
+          newDish.imageUrl
+            ? ""
+            : " Tasveer nahi lagayi — baad me item par 'Naam / Tasveer Badlein' se laga sakte hain."
+        }`,
+      );
+    } catch (err) {
+      console.error("[restaurant] item add:", err);
+      patchAddForm({ saving: false, error: SAVE_ERROR });
+    }
+  };
+
+  // ---- Item ka naam / description / category / tasveer badalna ----
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<ItemFormState>(emptyItemForm);
+  const patchEditForm = (patch: Partial<ItemFormState>) =>
+    setEditForm((prev) => ({ ...prev, ...patch }));
+
+  const openEditForm = (dish: Dish) => {
+    if (editingId === dish.id) {
+      setEditingId(null);
+      return;
+    }
+    setConfirmDeleteId(null);
+    setEditingId(dish.id);
+    setEditForm({
+      ...emptyItemForm(),
+      name: dish.name || "",
+      price: String(dish.price ?? ""),
+      category: (dish.category || "").trim() || myCategories[0] || "Khana",
+      description: dish.description || "",
+    });
+  };
+
+  const handleSaveEdit = async (dish: Dish) => {
+    const name = editForm.name.trim();
+    if (!name) {
+      patchEditForm({ error: "Naam khali nahi ho sakta. Item ka naam likhein." });
+      return;
+    }
+    if (name.length > MAX_NAME_LENGTH) {
+      patchEditForm({
+        error: `Naam boht lamba hai. ${MAX_NAME_LENGTH} harf se chhota naam likhein.`,
+      });
+      return;
+    }
+    const category = resolveCategory(editForm);
+    if (!category) {
+      patchEditForm({
+        error:
+          "Category ka naam likhein (boht lamba na ho), ya upar se maujooda category chunein.",
+      });
+      return;
+    }
+    if (editForm.imageBusy) {
+      patchEditForm({ error: "Pic abhi chhoti ho rahi hai, aik lamha ruk kar phir dabayein." });
+      return;
+    }
+    // Purani description lambi ho aur restaurant ne usay chhua hi na ho
+    // to waisi ki waisi rehne do — naam badalne par tafseel na kate.
+    const descriptionUnchanged =
+      editForm.description === (dish.description || "");
+    const description = descriptionUnchanged
+      ? dish.description || ""
+      : editForm.description.trim();
+    if (!descriptionUnchanged && description.length > MAX_DESCRIPTION_LENGTH) {
+      patchEditForm({
+        error: `Tafseel boht lambi hai. ${MAX_DESCRIPTION_LENGTH} harf se chhoti likhein.`,
+      });
+      return;
+    }
+    const imageUrl = editForm.image?.dataUrl || dish.imageUrl || "";
+    patchEditForm({ saving: true, error: "" });
+    try {
+      const ref = doc(db, "menu", dish.id);
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (snap.exists()) {
+          // Sirf ye chaar cheezein badlo — price/Chalu-Band upar wale
+          // hisse se hota hai, baaki admin ke paas rehta hai.
+          tx.update(ref, { name, description, category, imageUrl });
+        } else {
+          // Bundled item ka menu doc abhi bana hi nahi — poora item
+          // nayi tafseel ke saath likho taake customer ko asar dikhe.
+          tx.set(
+            ref,
+            pickMenuFields(
+              { ...dish, name, description, category, imageUrl },
+              restaurantName,
+            ),
+          );
+        }
+      });
+      recordCatalogChange("menu", dish.id, "upsert");
+      setLocalOverrides((prev) => ({
+        ...prev,
+        [dish.id]: { ...dish, name, description, category, imageUrl, restaurantName },
+      }));
+      setEditingId(null);
+      showNotice(true, `"${name}" save ho gaya. Customer ko nayi tafseel dikhegi.`);
+    } catch (err) {
+      console.error("[restaurant] item edit:", err);
+      patchEditForm({ saving: false, error: SAVE_ERROR });
+    }
+  };
+
+  // ---- Apna item DELETE (confirm ke saath) ----
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const handleDeleteItem = async (dish: Dish) => {
+    if (deletingId) return;
+    setDeletingId(dish.id);
+    try {
+      const ref = doc(db, "menu", dish.id);
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        // Doc ho to delete karo. Bundled item ka doc hota hi nahi —
+        // usay neeche wala delta tombstone customer se chhupata hai.
+        if (snap.exists()) tx.delete(ref);
+      });
+      // Tombstone: customer ka cache aur bundled menu dono se item
+      // hat jata hai (admin delete ka bhi yehi tareeka hai).
+      recordCatalogChange("menu", dish.id, "delete");
+      setLocalOverrides((prev) => ({ ...prev, [dish.id]: null }));
+      setEdits((prev) => {
+        const next = { ...prev };
+        delete next[dish.id];
+        return next;
+      });
+      setConfirmDeleteId(null);
+      if (editingId === dish.id) setEditingId(null);
+      showNotice(
+        true,
+        `"${dish.name}" delete ho gaya. Ab customer ko ye item nahi dikhega.`,
+      );
+    } catch (err) {
+      console.error("[restaurant] item delete:", err);
+      showNotice(false, SAVE_ERROR);
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  // ---- Apna password badalna ----
+  const [oldPassword, setOldPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [newPasswordAgain, setNewPasswordAgain] = useState("");
+  const [showPasswords, setShowPasswords] = useState(false);
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordDone, setPasswordDone] = useState(false);
+
+  const handleChangePassword = async () => {
+    setPasswordDone(false);
+    if (!oldPassword) {
+      setPasswordError("Pehle purana password likhein.");
+      return;
+    }
+    if (newPassword.length < 6) {
+      setPasswordError("Naya password boht chhota hai — kam se kam 6 harf ka rakhein.");
+      return;
+    }
+    if (newPassword !== newPasswordAgain) {
+      setPasswordError(
+        "Naya password dono jagah aik jaisa nahi likha. Dono khano me bilkul wahi password likhein.",
+      );
+      return;
+    }
+    if (newPassword === oldPassword) {
+      setPasswordError("Naya password purane wala hi hai. Koi naya password rakhein.");
+      return;
+    }
+    const user = auth.currentUser;
+    const email = user?.email || currentUser.email || "";
+    const hasPasswordLogin = (user?.providerData || []).some(
+      (provider) => provider.providerId === "password",
+    );
+    if (user && !hasPasswordLogin) {
+      setPasswordError(
+        "Is ID ka password yahan se nahi badal sakta (ye ID password wali login se nahi bani). Malik ko batayein.",
+      );
+      return;
+    }
+    if (!user || !email) {
+      setPasswordError(
+        "Password yahan se nahi badal raha. Bahir nikal kar dobara login karein, phir try karein. Phir bhi na ho to malik ko batayein.",
+      );
+      return;
+    }
+    setPasswordBusy(true);
+    setPasswordError("");
+    try {
+      // Pehle purana password verify karo, phir naya rakho.
+      const credential = EmailAuthProvider.credential(email, oldPassword);
+      await reauthenticateWithCredential(user, credential);
+      await updatePassword(user, newPassword);
+      // Kuch purani IDs par password record me bhi likha hota tha —
+      // wo purana password login me na chale, is liye hata do.
+      // (Restaurant ID par aam tor par ye field hota hi nahi.)
+      try {
+        const profileSnap = await getDoc(doc(db, "users", user.uid));
+        if (profileSnap.exists() && "password" in profileSnap.data()) {
+          await updateDoc(doc(db, "users", user.uid), {
+            password: deleteField(),
+          });
+        }
+      } catch {
+        /* ye safai best-effort hai, password badal chuka hai */
+      }
+      setOldPassword("");
+      setNewPassword("");
+      setNewPasswordAgain("");
+      setPasswordDone(true);
+      showNotice(
+        true,
+        "Password badal gaya. Agli dafa login me naya password likhein.",
+      );
+    } catch (err: any) {
+      console.error("[restaurant] password change:", err?.code || err);
+      const code = String(err?.code || "");
+      if (
+        code === "auth/wrong-password" ||
+        code === "auth/invalid-credential" ||
+        code === "auth/invalid-login-credentials"
+      ) {
+        setPasswordError(
+          "Purana password galat hai. Wahi password likhein jis se abhi login kiya tha.",
+        );
+      } else if (code === "auth/weak-password") {
+        setPasswordError("Naya password boht chhota hai — kam se kam 6 harf ka rakhein.");
+      } else if (code === "auth/too-many-requests") {
+        setPasswordError(
+          "Boht zyada ghalat try ho gayi hain. Thodi der ruk kar phir try karein.",
+        );
+      } else if (code === "auth/network-request-failed") {
+        setPasswordError("Internet nahi chal raha. Internet check karke dobara try karein.");
+      } else if (code === "auth/requires-recent-login") {
+        setPasswordError(
+          "Bahir nikal kar dobara login karein, phir password badlein.",
+        );
+      } else {
+        setPasswordError(
+          "Password nahi badla. Internet check karke dobara try karein. Phir bhi na ho to malik ko batayein.",
+        );
+      }
+    } finally {
+      setPasswordBusy(false);
     }
   };
 
@@ -733,7 +1400,7 @@ export default function RestaurantPanel({
           )}
         </section>
 
-        {/* 3. Items: price + Chalu/Band */}
+        {/* 3. Items: add, price, Chalu/Band, naam/tasveer, delete */}
         <section className="bg-white rounded-3xl border border-zinc-200 p-4 sm:p-5 shadow-sm">
           <h2 className="text-base font-black flex items-center gap-2">
             <UtensilsCrossed className="w-5 h-5 text-[#D70F64]" />
@@ -742,8 +1409,132 @@ export default function RestaurantPanel({
           <p className="text-sm text-zinc-600 font-medium mt-1 leading-relaxed">
             Price badal kar <b>Save</b> dabayein — customer ko naya rate
             dikhega. Jo cheez aaj khatam ho gayi ho usay <b>Band</b> kar
-            dein, kal <b>Chalu</b> kar dein.
+            dein, kal <b>Chalu</b> kar dein. Naya item khud add kar sakte
+            hain, aur har item ka naam/tasveer bhi khud badal sakte hain.
           </p>
+
+          {!addOpen ? (
+            <button
+              type="button"
+              onClick={() => {
+                setAddForm(emptyItemForm());
+                setAddOpen(true);
+              }}
+              className="mt-4 w-full min-h-[60px] rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-black flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition"
+            >
+              <Plus className="w-5 h-5" />
+              Naya Item Add Karein
+            </button>
+          ) : (
+            <div className="mt-4 rounded-2xl border-2 border-emerald-200 bg-emerald-50/50 p-4 space-y-3.5">
+              <h3 className="text-base font-black text-zinc-900 flex items-center gap-2">
+                <Plus className="w-5 h-5 text-emerald-600" />
+                Naya Item
+              </h3>
+              <label className="block">
+                <span className="text-xs font-black text-zinc-600">
+                  Item ka naam *
+                </span>
+                <input
+                  value={addForm.name}
+                  maxLength={MAX_NAME_LENGTH}
+                  onChange={(e) => patchAddForm({ name: e.target.value, error: "" })}
+                  placeholder="Masalan: Chicken Shawarma"
+                  className="mt-1 w-full min-h-[52px] rounded-xl border border-zinc-300 bg-white px-3 text-base font-bold outline-none focus:border-emerald-600"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-black text-zinc-600">
+                  Price (Rs.) *
+                </span>
+                <input
+                  inputMode="numeric"
+                  value={addForm.price}
+                  onChange={(e) =>
+                    patchAddForm({
+                      price: e.target.value.replace(/[^\d]/g, "").slice(0, 6),
+                      error: "",
+                    })
+                  }
+                  placeholder="Masalan: 350"
+                  className="mt-1 w-full min-h-[52px] rounded-xl border border-zinc-300 bg-white px-3 text-base font-black outline-none focus:border-emerald-600"
+                />
+              </label>
+              <CategoryField
+                categories={myCategories}
+                value={addForm.category}
+                newValue={addForm.newCategory}
+                useNew={addForm.useNewCategory}
+                onChange={(patch) =>
+                  patchAddForm({
+                    ...(patch.value !== undefined ? { category: patch.value } : {}),
+                    ...(patch.newValue !== undefined
+                      ? { newCategory: patch.newValue }
+                      : {}),
+                    ...(patch.useNew !== undefined
+                      ? { useNewCategory: patch.useNew }
+                      : {}),
+                    error: "",
+                  })
+                }
+              />
+              <label className="block">
+                <span className="text-xs font-black text-zinc-600">
+                  Chhoti si tafseel (description) — na likhein to bhi chalega
+                </span>
+                <textarea
+                  value={addForm.description}
+                  maxLength={MAX_DESCRIPTION_LENGTH}
+                  rows={2}
+                  onChange={(e) =>
+                    patchAddForm({ description: e.target.value, error: "" })
+                  }
+                  placeholder="Masalan: Garam paratha, chicken, sauce aur salad ke saath"
+                  className="mt-1 w-full rounded-xl border border-zinc-300 bg-white px-3 py-3 text-base font-semibold outline-none focus:border-emerald-600 resize-none"
+                />
+              </label>
+              <ImagePickField
+                picked={addForm.image}
+                busy={addForm.imageBusy}
+                error={addForm.imageError}
+                onPick={(file) => pickImageInto(file, patchAddForm)}
+                onClearPicked={() => patchAddForm({ image: null, imageError: "" })}
+              />
+              <p className="text-xs font-semibold text-zinc-500 leading-relaxed">
+                Tasveer lagane se customer zyada order karta hai. Pic kitni bhi
+                bari ho, yahan khud chhoti ho kar save hogi — site slow nahi
+                hogi.
+              </p>
+              {addForm.error && (
+                <p className="rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-sm font-bold text-red-900 leading-relaxed">
+                  {addForm.error}
+                </p>
+              )}
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleAddItem}
+                  disabled={addForm.saving || addForm.imageBusy}
+                  className="flex-1 min-h-[58px] rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-black flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
+                >
+                  {addForm.saving ? (
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                  ) : (
+                    <Plus className="w-5 h-5" />
+                  )}
+                  {addForm.saving ? "Item add ho raha hai…" : "Item Add Kar Dein"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAddOpen(false)}
+                  disabled={addForm.saving}
+                  className="min-h-[58px] px-6 rounded-2xl bg-white border border-zinc-300 text-zinc-900 text-base font-black cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
+                >
+                  Band karein
+                </button>
+              </div>
+            </div>
+          )}
 
           <label className="mt-4 flex items-center gap-2 rounded-2xl border border-zinc-300 px-3.5 min-h-[52px] bg-white focus-within:border-[#D70F64]">
             <Search className="w-5 h-5 text-zinc-400 shrink-0" />
@@ -757,8 +1548,9 @@ export default function RestaurantPanel({
 
           {myDishes.length === 0 ? (
             <p className="mt-5 text-sm font-semibold text-zinc-500 leading-relaxed">
-              Is restaurant ke items abhi load nahi hue. Thodi der ruk kar
-              page dobara kholein, ya malik ko batayein.
+              Abhi is restaurant ka koi item nahi hai. Upar wale hare button
+              se pehla item add karein. Agar items hone chahiye thay to page
+              dobara kholein, ya malik ko batayein.
             </p>
           ) : shownDishes.length === 0 ? (
             <p className="mt-5 text-sm font-semibold text-zinc-500">
@@ -875,6 +1667,176 @@ export default function RestaurantPanel({
                             ? "Save karein"
                             : "Koi tabdeeli nahi"}
                     </button>
+                    <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditForm(dish)}
+                        className={`min-h-[52px] rounded-2xl text-sm font-black flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition ${
+                          editingId === dish.id
+                            ? "bg-zinc-900 text-white"
+                            : "bg-zinc-100 hover:bg-zinc-200 text-zinc-900"
+                        }`}
+                      >
+                        <Pencil className="w-4 h-4" />
+                        Naam / Tasveer Badlein
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingId(null);
+                          setConfirmDeleteId(
+                            confirmDeleteId === dish.id ? null : dish.id,
+                          );
+                        }}
+                        className="min-h-[52px] rounded-2xl bg-white border-2 border-red-200 hover:bg-red-50 text-red-700 text-sm font-black flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        Item Delete Karein
+                      </button>
+                    </div>
+
+                    {confirmDeleteId === dish.id && (
+                      <div className="mt-3 rounded-2xl bg-red-50 border border-red-200 p-4">
+                        <p className="text-sm font-bold text-red-900 leading-relaxed">
+                          Pakka delete karna hai? <b>"{dish.name}"</b> customer
+                          ko bilkul nahi dikhega aur ye wapas nahi aayega. Agar
+                          sirf aaj khatam hua hai to delete na karein — upar
+                          wala <b>Band</b> button dabayein.
+                        </p>
+                        <div className="mt-3 flex flex-col sm:flex-row gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteItem(dish)}
+                            disabled={deletingId === dish.id}
+                            className="flex-1 min-h-[54px] rounded-2xl bg-red-600 hover:bg-red-700 text-white text-base font-black flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
+                          >
+                            {deletingId === dish.id ? (
+                              <Loader2 className="w-5 h-5 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-5 h-5" />
+                            )}
+                            {deletingId === dish.id
+                              ? "Delete ho raha hai…"
+                              : "Haan, pakka delete kar dein"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            disabled={deletingId === dish.id}
+                            className="min-h-[54px] px-6 rounded-2xl bg-white border border-zinc-300 text-zinc-900 text-base font-black cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
+                          >
+                            Nahi, rehne dein
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {editingId === dish.id && (
+                      <div className="mt-3 rounded-2xl border-2 border-zinc-200 bg-[#fffafc] p-4 space-y-3.5">
+                        <h3 className="text-base font-black text-zinc-900 flex items-center gap-2">
+                          <Pencil className="w-5 h-5 text-[#D70F64]" />
+                          Naam / Tasveer Badlein
+                        </h3>
+                        <label className="block">
+                          <span className="text-xs font-black text-zinc-600">
+                            Item ka naam *
+                          </span>
+                          <input
+                            value={editForm.name}
+                            maxLength={MAX_NAME_LENGTH}
+                            onChange={(e) =>
+                              patchEditForm({ name: e.target.value, error: "" })
+                            }
+                            className="mt-1 w-full min-h-[52px] rounded-xl border border-zinc-300 bg-white px-3 text-base font-bold outline-none focus:border-[#D70F64]"
+                          />
+                        </label>
+                        <CategoryField
+                          categories={
+                            myCategories.includes(editForm.category)
+                              ? myCategories
+                              : [editForm.category, ...myCategories]
+                          }
+                          value={editForm.category}
+                          newValue={editForm.newCategory}
+                          useNew={editForm.useNewCategory}
+                          onChange={(patch) =>
+                            patchEditForm({
+                              ...(patch.value !== undefined
+                                ? { category: patch.value }
+                                : {}),
+                              ...(patch.newValue !== undefined
+                                ? { newCategory: patch.newValue }
+                                : {}),
+                              ...(patch.useNew !== undefined
+                                ? { useNewCategory: patch.useNew }
+                                : {}),
+                              error: "",
+                            })
+                          }
+                        />
+                        <label className="block">
+                          <span className="text-xs font-black text-zinc-600">
+                            Chhoti si tafseel (description)
+                          </span>
+                          <textarea
+                            value={editForm.description}
+                            maxLength={MAX_DESCRIPTION_LENGTH}
+                            rows={2}
+                            onChange={(e) =>
+                              patchEditForm({
+                                description: e.target.value,
+                                error: "",
+                              })
+                            }
+                            className="mt-1 w-full rounded-xl border border-zinc-300 bg-white px-3 py-3 text-base font-semibold outline-none focus:border-[#D70F64] resize-none"
+                          />
+                        </label>
+                        <ImagePickField
+                          currentImageUrl={dish.imageUrl}
+                          picked={editForm.image}
+                          busy={editForm.imageBusy}
+                          error={editForm.imageError}
+                          onPick={(file) => pickImageInto(file, patchEditForm)}
+                          onClearPicked={() =>
+                            patchEditForm({ image: null, imageError: "" })
+                          }
+                        />
+                        <p className="text-xs font-semibold text-zinc-500 leading-relaxed">
+                          Price badalna ho to upar price wale khane se badal kar
+                          Save dabayein.
+                        </p>
+                        {editForm.error && (
+                          <p className="rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-sm font-bold text-red-900 leading-relaxed">
+                            {editForm.error}
+                          </p>
+                        )}
+                        <div className="flex flex-col sm:flex-row gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => handleSaveEdit(dish)}
+                            disabled={editForm.saving || editForm.imageBusy}
+                            className="flex-1 min-h-[56px] rounded-2xl bg-[#D70F64] hover:bg-[#B80C54] text-white text-base font-black flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
+                          >
+                            {editForm.saving ? (
+                              <Loader2 className="w-5 h-5 animate-spin" />
+                            ) : (
+                              <Save className="w-5 h-5" />
+                            )}
+                            {editForm.saving
+                              ? "Save ho raha hai…"
+                              : "Tabdeeli Save Karein"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingId(null)}
+                            disabled={editForm.saving}
+                            className="min-h-[56px] px-6 rounded-2xl bg-white border border-zinc-300 text-zinc-900 text-base font-black cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
+                          >
+                            Band karein
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -973,6 +1935,123 @@ export default function RestaurantPanel({
           </div>
         </section>
 
+        {/* 5. Password badalna */}
+        <section className="bg-white rounded-3xl border border-zinc-200 p-4 sm:p-5 shadow-sm">
+          <h2 className="text-base font-black flex items-center gap-2">
+            <KeyRound className="w-5 h-5 text-[#D70F64]" />
+            Mera Password Badlein
+          </h2>
+          <p className="text-sm text-zinc-600 font-medium mt-1 leading-relaxed">
+            Pehle purana password likhein, phir naya password do dafa likhein
+            taake ghalti na ho. Naya password kam se kam 6 harf ka ho.
+          </p>
+
+          <div className="mt-4 space-y-3.5">
+            <label className="block">
+              <span className="text-xs font-black text-zinc-600">
+                Purana password
+              </span>
+              <input
+                type={showPasswords ? "text" : "password"}
+                autoComplete="current-password"
+                value={oldPassword}
+                onChange={(e) => {
+                  setOldPassword(e.target.value);
+                  setPasswordError("");
+                  setPasswordDone(false);
+                }}
+                placeholder="Purana password likhein"
+                className="mt-1 w-full min-h-[56px] rounded-2xl border border-zinc-300 px-4 text-base font-bold outline-none focus:border-[#D70F64]"
+              />
+            </label>
+            <label className="block">
+              <span className="text-xs font-black text-zinc-600">
+                Naya password (kam se kam 6 harf)
+              </span>
+              <input
+                type={showPasswords ? "text" : "password"}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => {
+                  setNewPassword(e.target.value);
+                  setPasswordError("");
+                  setPasswordDone(false);
+                }}
+                placeholder="Naya password likhein"
+                className="mt-1 w-full min-h-[56px] rounded-2xl border border-zinc-300 px-4 text-base font-bold outline-none focus:border-[#D70F64]"
+              />
+            </label>
+            <label className="block">
+              <span className="text-xs font-black text-zinc-600">
+                Naya password dobara likhein (wahi wala)
+              </span>
+              <input
+                type={showPasswords ? "text" : "password"}
+                autoComplete="new-password"
+                value={newPasswordAgain}
+                onChange={(e) => {
+                  setNewPasswordAgain(e.target.value);
+                  setPasswordError("");
+                  setPasswordDone(false);
+                }}
+                placeholder="Naya password dobara likhein"
+                className={`mt-1 w-full min-h-[56px] rounded-2xl border px-4 text-base font-bold outline-none ${
+                  newPasswordAgain.length > 0 && newPassword !== newPasswordAgain
+                    ? "border-red-400 bg-red-50"
+                    : "border-zinc-300 focus:border-[#D70F64]"
+                }`}
+              />
+            </label>
+            {newPasswordAgain.length > 0 && newPassword !== newPasswordAgain && (
+              <p className="text-sm font-bold text-red-700">
+                Naya password dono jagah aik jaisa nahi hai. Dono khano me
+                bilkul wahi likhein.
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowPasswords((v) => !v)}
+              className="min-h-[48px] px-4 rounded-2xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-sm font-black flex items-center gap-2 cursor-pointer active:scale-[0.97] transition"
+            >
+              {showPasswords ? (
+                <EyeOff className="w-4 h-4" />
+              ) : (
+                <Eye className="w-4 h-4" />
+              )}
+              {showPasswords ? "Password chhupayein" : "Password dikhayein"}
+            </button>
+          </div>
+
+          {passwordError && (
+            <p className="mt-3.5 rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-sm font-bold text-red-900 leading-relaxed">
+              {passwordError}
+            </p>
+          )}
+          {passwordDone && (
+            <p className="mt-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm font-bold text-emerald-900 leading-relaxed flex items-start gap-2.5">
+              <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
+              <span>
+                Password badal gaya hai. Agli dafa login me naya password
+                likhein. Naya password kisi ko na batayein.
+              </span>
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={handleChangePassword}
+            disabled={passwordBusy}
+            className="mt-4 w-full min-h-[58px] rounded-2xl bg-zinc-900 hover:bg-zinc-800 text-white text-base font-black flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
+          >
+            {passwordBusy ? (
+              <Loader2 className="w-5 h-5 animate-spin" />
+            ) : (
+              <KeyRound className="w-5 h-5" />
+            )}
+            {passwordBusy ? "Password badal raha hai…" : "Password Badal Dein"}
+          </button>
+        </section>
+
         <button
           type="button"
           onClick={onClose}
@@ -981,8 +2060,9 @@ export default function RestaurantPanel({
           Site dekhein (customer wali shakal)
         </button>
         <p className="text-center text-xs font-semibold text-zinc-500 leading-relaxed px-2">
-          Kuch samajh na aaye ya save na ho to malik ko batayein. Timing,
-          naye items aur tasveerein malik ke paas hain.
+          Kuch samajh na aaye ya save na ho to malik ko batayein. Dukaan ki
+          timing badalna malik ke paas hai — item, tasveer, WhatsApp number
+          aur password aap khud badal sakte hain.
         </p>
       </main>
     </div>
