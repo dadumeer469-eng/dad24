@@ -421,44 +421,50 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
             loading="eager"
           />
         </motion.div>
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-black/30" />
+        {/* Gradient sirf neeche gehra hai jahan naam/chips hain — banner
+            ka darmiyan wala hissa saaf dikhta hai, text tasveer ko
+            nahi dhakta. */}
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/15 to-black/25" />
 
-        <div className="absolute top-4 left-4 right-4 flex items-center justify-between">
+        <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/95 hover:bg-white text-slate-900 font-black text-xs shadow-lg active:scale-95 cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/95 hover:bg-white text-slate-900 font-black text-[11px] shadow-lg active:scale-95 cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-3.5 h-3.5" />
             Back
           </button>
-          {openBadge(false)}
+          {openBadge(true)}
         </div>
 
         <motion.div
           style={reducedMotion ? undefined : { opacity: heroTextOpacity, y: heroTextY }}
-          className="absolute bottom-4 left-4 right-4 text-white will-change-transform"
+          className="absolute bottom-3 left-3 right-3 text-white will-change-transform"
         >
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight drop-shadow">
+          <h1 className="text-xl sm:text-2xl font-black tracking-tight leading-tight truncate drop-shadow">
             {restaurantName}
           </h1>
-          {/* Bharose wali line: pehle yahan baghair asal review ke 4.8
-              rating dikhti thi, wo hata di — ab asal baat likhi hai. */}
-          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-3 py-1.5 text-[11.5px] font-extrabold leading-snug text-white">
-            <ShieldCheck className="w-4 h-4 shrink-0 text-pink-200" aria-hidden="true" />
-            {deliveryTime} me ghar par · Paisay khana milne par (COD)
-          </p>
-          <div className="mt-2 flex flex-wrap items-center gap-3 text-xs font-bold text-slate-100">
-            <span className="inline-flex items-center rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-2.5 py-0.5 tabular-nums">
-              Rs. 300+ par delivery sirf Rs. 70
+          {/* Chhoti chips ek patti me side par — pehle lambi trust patti
+              aur bare chips banner ko dhak dete thay. Bharose wali baat
+              (waqt + COD), delivery charge aur timing, teeno chhote
+              alfaaz me; jagah kam ho to timing chip dusri line par
+              aa jati hai, banner ka darmiyan phir bhi saaf rehta hai. */}
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold text-slate-100">
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-2 py-1 whitespace-nowrap">
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-pink-200" aria-hidden="true" />
+              {deliveryTime} · Paisay khana milne par (COD)
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5">
-              <Clock className="w-3.5 h-3.5 text-pink-300" />
+            <span className="inline-flex items-center rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-2 py-1 whitespace-nowrap tabular-nums">
+              Rs. 300+ par delivery Rs. 70
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-2 py-1 whitespace-nowrap">
+              <Clock className="w-3.5 h-3.5 text-pink-300" aria-hidden="true" />
               {restaurantHoursText(restaurantName)}
             </span>
             {distanceDisplay && (
-              <span className="inline-flex items-center gap-1 text-pink-200">
-                <MapPin className="w-3.5 h-3.5" />
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-2 py-1 whitespace-nowrap text-pink-200">
+                <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
                 {distanceDisplay}
               </span>
             )}
@@ -467,13 +473,15 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
       </div>
 
       <div className="max-w-5xl mx-auto px-4 pt-4 space-y-3">
-        {/* Alerts */}
+        {/* Alerts — band honay ki baat upar badge me aa gayi hai
+            ("Band hai · 6:00 PM khulega"), yahan wahi dohrana nahi:
+            sirf ye ke menu dekh sakte hain, order khulne par hoga. */}
         {(isRestaurantClosed || isRiderRangeExceeded) && (
-          <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 flex items-center gap-2.5 text-amber-900 text-xs font-bold">
+          <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 flex items-center gap-2 text-amber-900 text-[11.5px] font-bold leading-snug">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
               {isRestaurantClosed
-                ? `Band hai — ${openingTimeDisplay(restaurantName)} khulega. Timing: ${restaurantHoursText(restaurantName)} (Pakistan time). Menu dekh sakte hain, order khulne par karein.`
+                ? "Menu dekh sakte hain — order dukaan khulne par karein."
                 : "Your pinned location is outside our regular delivery range."}
             </span>
           </div>

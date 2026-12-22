@@ -43,20 +43,29 @@ service cloud.firestore {
           get(/databases/$(database)/documents/users/$('g_' + request.auth.uid)).data.role == 'rider'));
     }
 
-    // Helper: restaurant ID wale ka restaurant naam ('' agar restaurant nahi).
-    // Role aur restaurantName users doc se aate hain jo sirf admin likhta
-    // hai; band (blocked) ID ko kuch nahi milta.
-    function restaurantNameOfCaller() {
-      // Bina login wale (guest customer) par request.auth null hota hai —
-      // pehle wo check, warna function error de kar guest ke orders bhi
-      // rok dega.
-      let data = !isAuthenticated()
+    // Helper: bulane wale ka users doc ({} agar login nahi ya doc nahi).
+    // Ek hi jagah se parha jata hai taake har check par exists+get
+    // dobara na ho — orders ki list query par access calls ki had
+    // (10) hai, aur purani shakal me isAdmin + isRestaurant +
+    // restaurantNameOfCaller + isRider mila kar wo had choo sakti thi.
+    function callerUserData() {
+      return !isAuthenticated()
         ? {}
         : (exists(/databases/$(database)/documents/users/$(request.auth.uid))
             ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data
             : (exists(/databases/$(database)/documents/users/$('g_' + request.auth.uid))
                 ? get(/databases/$(database)/documents/users/$('g_' + request.auth.uid)).data
                 : {}));
+    }
+
+    // Helper: restaurant ID wale ka restaurant naam ('' agar restaurant nahi).
+    // Role aur restaurantName users doc se aate hain jo sirf admin likhta
+    // hai; band (blocked) ID ko kuch nahi milta.
+    function restaurantNameOfCaller() {
+      // Bina login wale (guest customer) par request.auth null hota hai —
+      // callerUserData pehle wo check karta hai, warna function error
+      // de kar guest ke orders bhi rok dega.
+      let data = callerUserData();
       return (data.get('role', '') == 'restaurant' &&
               data.get('status', '') != 'blocked')
         ? data.get('restaurantName', '')
@@ -65,6 +74,22 @@ service cloud.firestore {
 
     function isRestaurant() {
       return restaurantNameOfCaller() != '';
+    }
+
+    // Helper: ye order bulane wale restaurant ka apna hai ya nahi.
+    // Users doc EK dafa parh kar role/blocked/naam teeno check hote
+    // hain, aur order ke restaurantName se seedha muqabla hota hai —
+    // panel ki list query (where restaurantName == apna naam) ko
+    // Firestore isi shakal me prove kar sakta hai. Dusre restaurant
+    // ka order is se kabhi nahi khulta: naam users doc se aata hai,
+    // jo sirf admin likhta hai.
+    function isOwnRestaurantOrder() {
+      let data = callerUserData();
+      return data.get('role', '') == 'restaurant' &&
+        data.get('status', '') != 'blocked' &&
+        data.get('restaurantName', '') != '' &&
+        'restaurantName' in resource.data &&
+        resource.data.restaurantName == data.get('restaurantName', '');
     }
 
     // Helper: prevent non-admin privilege escalation or self-unblocking
@@ -252,30 +277,39 @@ service cloud.firestore {
       // Restaurant sirf apne restaurant ke orders parh sakta hai
       // (order par restaurantName field; purane orders par ye field
       // nahi hai, wo restaurant ko rules se nahi milenge).
-      allow read: if isAdmin() ||
-        (isRestaurant() &&
-         resource.data.get('restaurantName', '') == restaurantNameOfCaller()) ||
+      // Restaurant wali branch SAB SE PEHLE hai aur users doc ek hi
+      // dafa parhti hai: pehle isAdmin/isRestaurant/isRider ke
+      // exists+get mila kar access calls ki had (10) choo sakti thi,
+      // jo panel ki list query ko permission-denied de sakti thi.
+      // riderId/userId wale raste 'in' guard ke saath hain taake
+      // jis order par ye field hai hi nahi (masalan rider assign
+      // nahi hua) wahan missing-field error poori query na rok de.
+      allow read: if isOwnRestaurantOrder() ||
+        isAdmin() ||
         resource.data.status == 'confirmed' ||
         (isRider() && resource.data.status == 'pending') ||
-        isOwner(resource.data.riderId) ||
+        ('riderId' in resource.data && isOwner(resource.data.riderId)) ||
         ('riderId' in resource.data && isPhoneId(resource.data.riderId)) ||
-        isOwner(resource.data.userId) ||
+        ('userId' in resource.data && isOwner(resource.data.userId)) ||
         resource.data.userId == 'guest' ||
-        isPhoneId(resource.data.userId);
+        ('userId' in resource.data && isPhoneId(resource.data.userId));
 
       // Restaurant orders badal nahi sakta (sirf dekhna hai) — is liye
       // neeche wale purane customer/rider raste restaurant ID par band hain.
       allow update: if isAdmin() ||
         (!isRestaurant() &&
-        (((resource.data.status == 'confirmed' || resource.data.status == 'pending') &&
-         request.resource.data.status == 'accepted' &&
+        (((resource.data.get('status', '') == 'confirmed' ||
+           resource.data.get('status', '') == 'pending') &&
+         request.resource.data.get('status', '') == 'accepted' &&
          ('riderId' in request.resource.data) &&
          (isPhoneId(request.resource.data.riderId) || isOwner(request.resource.data.riderId))) ||
-        isOwner(resource.data.riderId) ||
+        ('riderId' in resource.data && isOwner(resource.data.riderId)) ||
         ('riderId' in resource.data && isPhoneId(resource.data.riderId)) ||
-        ((resource.data.userId == 'guest' ||
-          isPhoneId(resource.data.userId) ||
-          isOwner(resource.data.userId)) &&
+        ((resource.data.get('userId', '') == 'guest' ||
+          ('userId' in resource.data && isPhoneId(resource.data.userId)) ||
+          ('userId' in resource.data && isOwner(resource.data.userId))) &&
+         'status' in resource.data &&
+         'status' in request.resource.data &&
          request.resource.data.status == resource.data.status)));
 
       allow delete: if isAdmin();
@@ -387,25 +421,30 @@ service cloud.firestore {
       allow create: if isValidId(orderId) &&
         request.resource.data.keys().hasAny(['items', 'grandTotal', 'totalPrice']);
 
+      // Orders wali hi hifazat: riderId/userId par 'in' guard taake
+      // missing field ka error query na rok de.
       allow read: if isAdmin() ||
         resource.data.status == 'confirmed' ||
         (isRider() && resource.data.status == 'pending') ||
-        isOwner(resource.data.riderId) ||
+        ('riderId' in resource.data && isOwner(resource.data.riderId)) ||
         ('riderId' in resource.data && isPhoneId(resource.data.riderId)) ||
-        isOwner(resource.data.userId) ||
+        ('userId' in resource.data && isOwner(resource.data.userId)) ||
         resource.data.userId == 'guest' ||
-        isPhoneId(resource.data.userId);
+        ('userId' in resource.data && isPhoneId(resource.data.userId));
 
       allow update: if isAdmin() ||
-        ((resource.data.status == 'confirmed' || resource.data.status == 'pending') &&
-         request.resource.data.status == 'accepted' &&
+        ((resource.data.get('status', '') == 'confirmed' ||
+          resource.data.get('status', '') == 'pending') &&
+         request.resource.data.get('status', '') == 'accepted' &&
          ('riderId' in request.resource.data) &&
          (isPhoneId(request.resource.data.riderId) || isOwner(request.resource.data.riderId))) ||
-        isOwner(resource.data.riderId) ||
+        ('riderId' in resource.data && isOwner(resource.data.riderId)) ||
         ('riderId' in resource.data && isPhoneId(resource.data.riderId)) ||
-        ((resource.data.userId == 'guest' ||
-          isPhoneId(resource.data.userId) ||
-          isOwner(resource.data.userId)) &&
+        ((resource.data.get('userId', '') == 'guest' ||
+          ('userId' in resource.data && isPhoneId(resource.data.userId)) ||
+          ('userId' in resource.data && isOwner(resource.data.userId))) &&
+         'status' in resource.data &&
+         'status' in request.resource.data &&
          request.resource.data.status == resource.data.status);
 
       allow delete: if isAdmin();

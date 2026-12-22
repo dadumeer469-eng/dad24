@@ -44,7 +44,12 @@ import {
 } from "lucide-react";
 import { auth, cleanObject, db } from "../firebase";
 import type { Dish, Order, SystemSettings, UserProfile } from "../types";
-import { restaurantHoursText } from "../config/siteConfig";
+import {
+  formatTime12h,
+  nowMinutesPKT,
+  restaurantHoursPKT,
+  restaurantHoursText,
+} from "../config/siteConfig";
 import { recordCatalogChange } from "../utils/catalogDelta";
 import { resolveRestaurantWhatsAppNumber } from "../utils/whatsappOrder";
 import {
@@ -117,6 +122,34 @@ function pktDateKey(ms: number): string {
   } catch {
     return new Date(ms).toDateString();
   }
+}
+
+/** "18:00" -> 1080 (aadhi raat se minute). Ghalat shakal par null. */
+function hhmmToMinutes(hhmm?: string | null): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || "").trim());
+  if (!m) return null;
+  return (Number(m[1]) % 24) * 60 + Number(m[2]);
+}
+
+/**
+ * Timing ke andar hai ya nahi (Pakistan time). Aadhi raat paar wali
+ * timing (masalan 6:00 PM – 3:00 AM, ya 4:00 PM – 12:00 AM) bhi sahi:
+ * band hone ka waqt khulne se pehle ho to "khulne ke baad YA band
+ * hone se pehle" wala hisab lagta hai. Maloom timing na ho to true —
+ * purana behavior (sirf switch) rehta hai.
+ */
+function isWithinShopTiming(
+  restaurantName: string,
+  nowMin: number,
+): boolean {
+  const hours = restaurantHoursPKT(restaurantName);
+  const openMin = hhmmToMinutes(hours?.open);
+  const closeMin = hhmmToMinutes(hours?.close);
+  if (openMin === null || closeMin === null || openMin === closeMin)
+    return true;
+  return openMin < closeMin
+    ? nowMin >= openMin && nowMin < closeMin
+    : nowMin >= openMin || nowMin < closeMin;
 }
 
 function formatOrderTime(ms: number): string {
@@ -419,9 +452,34 @@ export default function RestaurantPanel({
     return () => unsub();
   }, [restaurantName, nameKey]);
 
+  // Switch ki halat: restaurant ne khud dukaan band ki hai ya nahi.
+  // Toggle ka matlab sirf yehi hai — neeche asal halat is se alag hai.
   const isShopClosed = ownStatus?.isTemporarilyUnavailable === true;
   const [shopBusy, setShopBusy] = useState(false);
   const [confirmCloseShop, setConfirmCloseShop] = useState(false);
+
+  // Asal halat = timing ke andar AND switch chalu. Timing se bahir
+  // switch chalu ho to bhi dukaan band hai (site par bhi band dikhti
+  // hai) — panel pehle sirf switch dekh kar "Khuli hai" keh deta tha.
+  // Waqt Pakistan time ka hai aur har 30 second me taaza hota hai,
+  // taake khulne/band hone ka waqt aate hi panel khud badal jaye.
+  const [nowMinPKT, setNowMinPKT] = useState(() => nowMinutesPKT());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMinPKT(nowMinutesPKT()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
+  const withinTiming = isWithinShopTiming(restaurantName, nowMinPKT);
+  const isEffectivelyOpen = withinTiming && !isShopClosed;
+  const openingTimeText =
+    formatTime12h(restaurantHoursPKT(restaurantName)?.open) || "";
+  // Upar wale badge ki asal halat. Timing se bahir aur switch chalu ho
+  // to kab khulegi ye bhi likha hai; switch band ho to sirf "Band hai"
+  // (timing par khud nahi khulegi, is liye "khulegi" nahi likhte).
+  const shopStateBadgeText = isEffectivelyOpen
+    ? "Khuli hai"
+    : !withinTiming && !isShopClosed && openingTimeText
+      ? `Band hai · ${openingTimeText} khulegi`
+      : "Band hai";
 
   /** Sirf apne restaurantStatuses hisse ko badlo — baaki sab waisa hi.
    *  Transaction is liye ke dusra restaurant/admin usi waqt kuch badle
@@ -451,11 +509,17 @@ export default function RestaurantPanel({
     try {
       await updateOwnStatus({ isTemporarilyUnavailable: !isShopClosed });
       setConfirmCloseShop(false);
+      // Notice asal halat ke hisab se: timing se bahir switch chalu
+      // karne se dukaan abhi nahi khulti, timing par khud khulegi.
       showNotice(
         true,
         !isShopClosed
-          ? "Dukaan BAND kar di gayi hai. Ab customer order nahi kar sakega."
-          : "Dukaan KHUL gayi hai. Ab order aa sakta hai.",
+          ? withinTiming
+            ? "Dukaan BAND kar di gayi hai. Ab customer order nahi kar sakega."
+            : "Dukaan BAND kar di gayi hai. Timing par bhi khud nahi khulegi, jab tak switch dobara chalu nahi karte."
+          : withinTiming
+            ? "Dukaan KHUL gayi hai. Ab order aa sakta hai."
+            : `Switch chalu kar diya hai. Dukaan ${openingTimeText} par khud khul jayegi — abhi timing se bahir hai, order nahi aa sakta.`,
       );
     } catch (err) {
       console.error("[restaurant] shop toggle:", err);
@@ -1193,18 +1257,18 @@ export default function RestaurantPanel({
                   {restaurantName}
                 </h1>
                 <span
-                  className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                    isShopClosed
-                      ? "bg-red-50 text-red-700"
-                      : "bg-emerald-50 text-emerald-700"
+                  className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${
+                    isEffectivelyOpen
+                      ? "bg-emerald-50 text-emerald-700"
+                      : "bg-red-50 text-red-700"
                   }`}
                 >
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
-                      isShopClosed ? "bg-red-500" : "bg-emerald-500"
+                      isEffectivelyOpen ? "bg-emerald-500" : "bg-red-500"
                     }`}
                   />
-                  {isShopClosed ? "Band hai" : "Khuli hai"}
+                  {shopStateBadgeText}
                 </span>
               </div>
               <p className="text-[11px] text-zinc-500 font-medium flex items-center gap-1 truncate">
@@ -1272,15 +1336,21 @@ export default function RestaurantPanel({
                 <p className="text-sm font-bold flex items-center gap-1.5">
                   <span
                     className={`w-2 h-2 rounded-full shrink-0 ${
-                      isShopClosed ? "bg-red-500" : "bg-emerald-500"
+                      isEffectivelyOpen ? "bg-emerald-500" : "bg-red-500"
                     }`}
                   />
-                  {isShopClosed ? "Dukaan Band hai" : "Dukaan Khuli hai"}
+                  {isEffectivelyOpen
+                    ? "Dukaan Khuli hai"
+                    : !withinTiming && !isShopClosed && openingTimeText
+                      ? `Dukaan Band hai · ${openingTimeText} khulegi`
+                      : "Dukaan Band hai"}
                 </p>
                 <p className="text-xs text-zinc-500 font-medium mt-0.5 leading-snug">
                   {isShopClosed
                     ? "Customer order nahi kar sakta. Kholne ke liye switch dabayein."
-                    : "Timing ke andar order aa sakta hai. Band karne ke liye switch dabayein."}
+                    : withinTiming
+                      ? "Timing ke andar order aa sakta hai. Band karne ke liye switch dabayein."
+                      : `Switch chalu hai — dukaan ${openingTimeText} par khud khul jayegi. Abhi timing se bahir hai, customer order nahi kar sakta.`}
                 </p>
               </div>
               <button
@@ -1314,9 +1384,9 @@ export default function RestaurantPanel({
             {confirmCloseShop && !isShopClosed && (
               <div className="mt-3 rounded-xl bg-red-50 border border-red-200 px-3.5 py-3">
                 <p className="text-sm font-semibold text-red-900 leading-relaxed">
-                  Pakka band karna hai? Band karte hi customer order nahi kar
-                  sakega aur koi naya order nahi aayega, jab tak aap dobara
-                  dukaan nahi kholte.
+                  {withinTiming
+                    ? "Pakka band karna hai? Band karte hi customer order nahi kar sakega aur koi naya order nahi aayega, jab tak aap dobara dukaan nahi kholte."
+                    : `Pakka band karna hai? Abhi timing se bahir hai, lekin switch band karne se dukaan ${openingTimeText} par bhi khud nahi khulegi, jab tak aap switch dobara chalu nahi karte.`}
                 </p>
                 <div className="mt-3 flex flex-col sm:flex-row gap-2.5">
                   <button
