@@ -5508,6 +5508,119 @@ export default function App() {
     return map;
   }, [cartItems]);
 
+  // CEO improvement (22 Dec 2026): ad se aane wale log site par ruken aur
+  // order tak pohnchen. Home par Saare Items feed se pehle saste popular
+  // items aur Rs 300 tak ke items dikhao. Sirf asal menu, sirf available
+  // items, band restaurant ke items kabhi nahi. Prices nahi badalte.
+  const { homeBestDeals, homeBudgetPicks } = React.useMemo(() => {
+    const effectivePrice = (dish: Dish) =>
+      dish.discountPrice && dish.discountPrice > 0 ? dish.discountPrice : dish.price;
+    const available = filteredDishes.filter((dish) => {
+      const rName = dish.restaurantName || "Dadu Fast Food & Kitchen";
+      return dish.isAvailable !== false && !checkIsRestaurantClosed(rName);
+    });
+    const popularityScore = (dish: Dish) => {
+      const text = `${dish.name} ${dish.category}`.toLowerCase();
+      let score = 0;
+      if (dish.isBestseller) score += 50;
+      if (dish.isFeatured) score += 40;
+      if (dish.discountPrice && dish.discountPrice > 0 && dish.discountPrice < dish.price) score += 25;
+      if (/zinger|broast/.test(text)) score += 30;
+      if (/pizza|biryani/.test(text)) score += 26;
+      if (/burger|roll|shawarma|tikka|kabab|kebab/.test(text)) score += 22;
+      if (/wings|sandwich|pasta|fries/.test(text)) score += 12;
+      score += Math.min(20, (dish.rating || 0) * 4);
+      score += Math.min(10, (dish.reviewCount || 0) / 20);
+      // Rs 300 ke aas paas wali price zyada logon ke budget me aati hai.
+      score -= Math.abs(effectivePrice(dish) - 300) / 25;
+      return score;
+    };
+    const balanceRestaurants = (dishes: Dish[], limit: number) => {
+      const byRestaurant = new Map<string, Dish[]>();
+      for (const dish of dishes) {
+        const rName = dish.restaurantName || "Dadu Fast Food & Kitchen";
+        const list = byRestaurant.get(rName) || [];
+        list.push(dish);
+        byRestaurant.set(rName, list);
+      }
+      const groups = [...byRestaurant.values()];
+      const picks: Dish[] = [];
+      let round = 0;
+      while (picks.length < limit && groups.some((g) => round < g.length)) {
+        for (const group of groups) {
+          if (round < group.length && picks.length < limit) picks.push(group[round]);
+        }
+        round += 1;
+      }
+      return picks;
+    };
+    const diversify = (dishes: Dish[]) => {
+      const seenNames = new Set<string>();
+      const categoryCount = new Map<string, number>();
+      return dishes.filter((dish) => {
+        const nameKey = dish.name.trim().toLowerCase();
+        const categoryKey = (dish.category || "").trim().toLowerCase();
+        if (seenNames.has(nameKey)) return false;
+        if ((categoryCount.get(categoryKey) || 0) >= 3) return false;
+        seenNames.add(nameKey);
+        categoryCount.set(categoryKey, (categoryCount.get(categoryKey) || 0) + 1);
+        return true;
+      });
+    };
+    const deals = balanceRestaurants(
+      diversify(
+        available
+          .filter((dish) => effectivePrice(dish) >= 200 && effectivePrice(dish) <= 450)
+          .sort((a, b) => popularityScore(b) - popularityScore(a)),
+      ),
+      8,
+    );
+    const dealIds = new Set(deals.map((dish) => dish.id));
+    const budgetCandidates = available
+      .filter((dish) => {
+        const price = effectivePrice(dish);
+        const category = (dish.category || "").toLowerCase();
+        return (
+          price >= 150 &&
+          price <= 300 &&
+          !/tandoori|drinks|beverages|fries/.test(category) &&
+          !/naan|roti|tea|chai|limca|pepsi|shake/.test(dish.name.toLowerCase())
+        );
+      })
+      .sort((a, b) => popularityScore(b) - popularityScore(a));
+    const budget = balanceRestaurants(
+      diversify([
+        ...budgetCandidates.filter((dish) => !dealIds.has(dish.id)),
+        ...budgetCandidates.filter((dish) => dealIds.has(dish.id)),
+      ]),
+      8,
+    );
+    return { homeBestDeals: deals, homeBudgetPicks: budget };
+  }, [filteredDishes, checkIsRestaurantClosed]);
+
+  const renderHomeDishCard = (dish: Dish, idx: number, keyPrefix: string) => {
+    const dishRestaurantName = dish.restaurantName || "Dadu Fast Food & Kitchen";
+    const openingTime =
+      deliverySettings?.restaurantStatuses?.[dishRestaurantName]?.openingTime ||
+      deliverySettings?.restaurantStatus?.openingTime;
+    const cartItem = cartItemByDishId.get(dish.id);
+    return (
+      <DashboardMenuItemCard
+        key={`${keyPrefix}-${dish.id}`}
+        dish={dish}
+        idx={idx}
+        isRestaurantClosed={checkIsRestaurantClosed(dishRestaurantName)}
+        openingTime={openingTime}
+        isFavorite={favoriteDishIdSet.has(dish.id)}
+        quantityInCart={cartItem ? cartItem.quantity : 0}
+        onToggleFavorite={toggleFavorite}
+        onSelectDetail={setActiveDetailDish}
+        onAddToCart={handleAddToCart}
+        onUpdateCartQuantity={handleUpdateCartQuantity}
+      />
+    );
+  };
+
   const {
     visibleItems: visibleFoodDishes,
     hasMore: foodBatchHasMore,
@@ -8050,6 +8163,64 @@ export default function App() {
                     catalog grid hi kaam karta hai. Infinite batch loading
                     wahi visibleFoodDishes/observer istemal karta hai. */}
                 {selectedRestaurant === "All Restaurants" && activeCategory === "All" && !searchQuery && quickFilter === "all" && !showFavoritesOnly && filteredDishes.length > 0 && (
+                  <>
+                  {(homeBestDeals.length > 0 || homeBudgetPicks.length > 0) && (
+                    <section className="max-w-7xl mx-auto px-3.5 sm:px-4 mt-6" aria-label="Order karna asaan hai">
+                      <div className="rounded-2xl border border-[#D70F64]/25 bg-[#D70F64]/5 dark:bg-[#D70F64]/10 px-4 py-3.5 sm:px-5">
+                        <h2 className="text-sm sm:text-base font-extrabold tracking-tight text-[#111118] dark:text-[#F5F5F8]">
+                          Order karna asaan hai
+                        </h2>
+                        <ol className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs sm:text-sm font-semibold text-[#3F3F4D] dark:text-[#D7D7E2]">
+                          <li className="flex items-center gap-2">
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#D70F64] text-[11px] font-black text-white">1</span>
+                            Khana chuno
+                          </li>
+                          <li className="flex items-center gap-2">
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#D70F64] text-[11px] font-black text-white">2</span>
+                            Cart me dalo
+                          </li>
+                          <li className="flex items-center gap-2">
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#D70F64] text-[11px] font-black text-white">3</span>
+                            WhatsApp par order bhejo — paisay ghar par (COD)
+                          </li>
+                        </ol>
+                      </div>
+                    </section>
+                  )}
+                  {homeBestDeals.length > 0 && (
+                    <section className="max-w-7xl mx-auto px-3.5 sm:px-4 mt-6" aria-label="Aaj ki Best Deals">
+                      <h2 className="text-base sm:text-lg font-semibold tracking-tight text-[#111118] dark:text-[#F5F5F8] mb-1">
+                        Aaj ki Best Deals
+                      </h2>
+                      <p className="text-[11px] sm:text-xs font-medium text-[#6E6E80] dark:text-[#A1A1B2] mb-3">
+                        Dono restaurants ke saste aur mashhoor khane — Rs. 200 se Rs. 450 tak
+                      </p>
+                      <div className="flex gap-3 sm:gap-5 overflow-x-auto pb-2 snap-x">
+                        {homeBestDeals.map((dish, idx) => (
+                          <div key={`best-deal-wrap-${dish.id}`} className="w-[46%] sm:w-[31%] lg:w-[23%] shrink-0 snap-start">
+                            {renderHomeDishCard(dish, idx, "best-deal")}
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+                  {homeBudgetPicks.length > 0 && (
+                    <section className="max-w-7xl mx-auto px-3.5 sm:px-4 mt-6" aria-label="Rs 300 me Pet Bhar">
+                      <h2 className="text-base sm:text-lg font-semibold tracking-tight text-[#111118] dark:text-[#F5F5F8] mb-1">
+                        Rs. 300 me Pet Bhar
+                      </h2>
+                      <p className="text-[11px] sm:text-xs font-medium text-[#6E6E80] dark:text-[#A1A1B2] mb-3">
+                        Rs. 300 ya us se kam ke khane. Yaad rakho: Rs. 300 ya zyada ke order par delivery sirf Rs. 70
+                      </p>
+                      <div className="flex gap-3 sm:gap-5 overflow-x-auto pb-2 snap-x">
+                        {homeBudgetPicks.map((dish, idx) => (
+                          <div key={`budget-wrap-${dish.id}`} className="w-[46%] sm:w-[31%] lg:w-[23%] shrink-0 snap-start">
+                            {renderHomeDishCard(dish, idx, "budget-pick")}
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  )}
                   <section className="max-w-7xl mx-auto px-3.5 sm:px-4 mt-6">
                     <h2 className="text-base sm:text-lg font-semibold tracking-tight text-[#111118] dark:text-[#F5F5F8] mb-1">
                       Saare Items{" "}
@@ -8108,6 +8279,7 @@ export default function App() {
                       )}
                     </div>
                   </section>
+                  </>
                 )}
               </main>
 
