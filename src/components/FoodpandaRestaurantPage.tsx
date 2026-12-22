@@ -152,12 +152,20 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   const heroTextY = useTransform(heroProgress, [0, 0.55], [0, -14]);
 
   const { scrollY } = useScroll();
-  const [showMiniHeader, setShowMiniHeader] = useState(false);
+  /* Scroll par alag back+naam+Band wali patti nahi aati (owner hukm
+     22 Dec: do patti jagah leti hain). Hero ke back/badge scroll ke saath
+     upar hat jate hain, search+category patti sab se upar chipak jati hai,
+     aur usi patti me search ke saath chhota back button aa jata hai taake
+     wapas jane ka rasta na khoye. Upar scroll par back button ghul kar
+     hat jata hai aur hero wapas aa jata hai. Hysteresis se kinare par
+     jhatka/flicker nahi hota. */
+  const [showBackInBar, setShowBackInBar] = useState(false);
   useMotionValueEvent(scrollY, "change", (y) => {
     const heroH = heroRef.current?.offsetHeight ?? 208;
-    setShowMiniHeader((prev) => {
-      const next = y > heroH - 64;
-      return prev === next ? prev : next;
+    setShowBackInBar((prev) => {
+      if (!prev && y > heroH - 90) return true;
+      if (prev && y < heroH - 140) return false;
+      return prev;
     });
   });
 
@@ -176,7 +184,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
         if (cat) setActiveCategory((prev) => (prev === cat ? prev : cat));
       },
       // Upar chipki pattiyon ke neeche wala hissa hi "active" mana jaye.
-      { rootMargin: "-162px 0px -62% 0px", threshold: 0 },
+      { rootMargin: "-112px 0px -62% 0px", threshold: 0 },
     );
     els.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
@@ -205,7 +213,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
     const el = document.getElementById(categorySectionId(initialCategory));
     if (el) {
       initialScrollDoneRef.current = true;
-      const top = el.getBoundingClientRect().top + window.scrollY - 162;
+      const top = el.getBoundingClientRect().top + window.scrollY - 112;
       window.scrollTo({ top: Math.max(0, top), behavior: "instant" as ScrollBehavior });
     }
   }, [initialCategory, sections]);
@@ -217,9 +225,9 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
       cat === "All" ? "restaurant-menu-top" : categorySectionId(cat),
     );
     if (!el) return;
-    // Chipke header + category patti ke neeche section ka sar aaye.
+    // Upar chipki search+category patti ke neeche section ka sar aaye.
     const top =
-      el.getBoundingClientRect().top + window.scrollY - (cat === "All" ? 60 : 162);
+      el.getBoundingClientRect().top + window.scrollY - (cat === "All" ? 8 : 112);
     window.scrollTo({
       top: Math.max(0, top),
       behavior: reducedMotion ? "auto" : "smooth",
@@ -398,37 +406,9 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
 
   return (
     <div className="min-h-screen bg-slate-50 pb-28">
-      {/* Chipka chhota header — hero sikudne ke baad utar aata hai.
-          Glass sirf header par (usool). */}
-      <AnimatePresence>
-        {showMiniHeader && (
-          <motion.div
-            initial={reducedMotion ? false : { y: -56, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={reducedMotion ? { opacity: 0 } : { y: -56, opacity: 0 }}
-            transition={springSmooth}
-            className="fixed top-0 left-0 right-0 z-40 bg-white/85 backdrop-blur-md border-b border-slate-200/70 shadow-[0_4px_18px_rgba(15,23,42,0.08)]"
-          >
-            <div className="max-w-5xl mx-auto px-4 h-14 flex items-center gap-3">
-              <button
-                type="button"
-                onClick={onBack}
-                aria-label="Back"
-                className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 shadow-sm active:scale-95 shrink-0 cursor-pointer"
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </button>
-              <p className="flex-1 min-w-0 truncate text-sm font-black text-slate-900">
-                {restaurantName}
-              </p>
-              {openBadge(true)}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       {/* Restaurant Hero Banner — scroll par tasveer dheere sikudti/parallax
-          hoti hai aur naam ghul kar chipke header me badal jata hai. */}
+          hoti hai, back+naam+Band badge upar hat jate hain aur neeche wali
+          search+category patti sab se upar chipak jati hai. */}
       <div ref={heroRef} className="relative h-52 sm:h-64 w-full overflow-hidden bg-slate-900">
         <motion.div
           style={reducedMotion ? undefined : { y: heroImgY, scale: heroImgScale }}
@@ -499,14 +479,48 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
           </div>
         )}
 
-        {/* Search + chipki category patti: scroll ke saath upar chipki
-            rehti hai (chipke header ke neeche), active chip scrollspy se
-            khud badalta hai, tap par section par smooth le jati hai. */}
+        {/* Search + chipki category patti: scroll par sab se upar chipak
+            jati hai (back+naam+Band wali alag patti nahi aati), active chip
+            scrollspy se khud badalta hai, tap par section par smooth le
+            jati hai. Scroll halat me search ke saath chhota back button
+            aa jata hai taake wapas jane ka rasta na khoye. */}
         <div
           id="restaurant-menu-top"
-          className="sticky top-[60px] z-30 mx-1.5 bg-white/90 backdrop-blur-md rounded-[20px] border border-slate-200/70 p-1.5 shadow-[0_4px_16px_rgba(15,23,42,0.07)] space-y-1.5 scroll-mt-[64px]"
+          className="sticky top-2 z-30 mx-1.5 bg-white/90 backdrop-blur-md rounded-[20px] border border-slate-200/70 p-1.5 shadow-[0_4px_16px_rgba(15,23,42,0.07)] space-y-1.5 scroll-mt-2"
         >
-          <div className="relative">
+          <div className="flex items-center">
+            <div
+              aria-hidden={!showBackInBar}
+              style={{
+                width: showBackInBar ? 42 : 0,
+                opacity: showBackInBar ? 1 : 0,
+              }}
+              className={`shrink-0 overflow-hidden ${
+                reducedMotion
+                  ? ""
+                  : "transition-[width,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={onBack}
+                tabIndex={showBackInBar ? 0 : -1}
+                aria-label={`Back — ${restaurantName}`}
+                title={restaurantName}
+                className="relative inline-flex items-center justify-center w-9 h-9 min-h-[36px] rounded-full bg-slate-100 hover:bg-slate-200 text-slate-900 active:scale-95 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                {/* Khula/band ka chhota nishan — poora badge nahi, jagah
+                    nahi leta, lekin halat samajh aa jati hai. */}
+                <span
+                  aria-hidden="true"
+                  className={`absolute top-0.5 right-0.5 w-2 h-2 rounded-full border border-white ${
+                    isRestaurantClosed ? "bg-[#B91C1C]" : "bg-[#15803D]"
+                  }`}
+                />
+              </button>
+            </div>
+            <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               id="restaurant-search-input"
@@ -526,6 +540,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
                 ×
               </button>
             )}
+            </div>
           </div>
 
           <div
@@ -622,7 +637,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               id={categorySectionId(section.category)}
               data-category={section.category}
               aria-label={section.category}
-              className="scroll-mt-[164px]"
+              className="scroll-mt-[112px]"
             >
               <h2 className="text-sm sm:text-base font-black tracking-tight text-slate-900 pt-2 pb-2.5">
                 {section.category}
