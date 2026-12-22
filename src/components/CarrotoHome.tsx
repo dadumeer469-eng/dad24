@@ -61,7 +61,6 @@ import {
   Sandwich,
   ShieldCheck,
   Soup,
-  TrendingUp,
   UtensilsCrossed,
   Wheat,
   Zap,
@@ -440,7 +439,41 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   Sandwich: Sandwich,
   "Tea & Chai": Coffee,
   Specials: ChefHat,
+  "BBQ & Grill": Flame,
+  "Karahi & Handi": Soup,
+  "Rice & Biryani": Wheat,
+  Tandoori: Croissant,
 };
+
+/** Chip par chhota saaf naam; filter asal category naam se hi lagta hai. */
+const CATEGORY_LABELS: Record<string, string> = {
+  All: "Saare",
+  Burgers: "Burger",
+  "Rolls & Wraps": "Rolls",
+  "BBQ & Grill": "BBQ",
+  "Karahi & Handi": "Karahi",
+  "Rice & Biryani": "Biryani",
+};
+
+/** Log sab se zyada ye khane dhoondte hain, is liye patti ki tartib ye hai.
+ *  Jo category asal menu me nahi, wo chip bhi nahi banti (count 0 wali
+ *  categories pehle hi hat jati hain). */
+const CATEGORY_ORDER = [
+  "Pizza",
+  "Burgers",
+  "Rice & Biryani",
+  "Rolls & Wraps",
+  "BBQ & Grill",
+  "Karahi & Handi",
+  "Broast",
+  "Pasta",
+  "Sandwich",
+  "Fries",
+  "Specials",
+  "Tandoori",
+  "Tea & Chai",
+  "Desi Food",
+];
 
 /** Category name → dish categories whose photo can stand in for it. The
  *  catalogue has no "Desi Food" or "Tea & Chai" dish category, so those
@@ -448,6 +481,10 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
 const CATEGORY_PHOTO_MATCH: Record<string, string[]> = {
   All: [],
   "Desi Food": ["Specials", "Chicken & Rice"],
+  "BBQ & Grill": ["BBQ & Grill", "BBQ"],
+  "Karahi & Handi": ["Karahi & Handi"],
+  "Rice & Biryani": ["Rice & Biryani"],
+  Tandoori: ["Tandoori"],
   Pizza: ["Pizza", "Pizzas"],
   Burgers: ["Burgers", "Burger"],
   Broast: ["Broast"],
@@ -461,22 +498,6 @@ const CATEGORY_PHOTO_MATCH: Record<string, string[]> = {
   "Tea & Chai": ["Only Tea"],
   Specials: ["Specials"],
 };
-
-const DEFAULT_CATEGORY_NAMES = [
-  "All",
-  "Desi Food",
-  "Pizza",
-  "Burgers",
-  "Broast",
-  "Rolls & Wraps",
-  "Pasta",
-  "Lasagna",
-  "Fries",
-  "Paratha",
-  "Sandwich",
-  "Tea & Chai",
-  "Specials",
-];
 
 export interface CategoryIconRowProps {
   /** App.tsx normalizedFoodCategories. */
@@ -496,30 +517,44 @@ export function CategoryIconRow({
   const reduceMotion = useReducedMotion();
 
   const categories = useMemo(() => {
-    const fromProps = (foodCategories || [])
-      .filter((c) => !c.name.toLowerCase().includes("home service") && c.name !== "All")
-      .sort((a, b) => (a.position || 0) - (b.position || 0));
+    const fromProps = (foodCategories || []).filter(
+      (c) =>
+        !c.name.toLowerCase().includes("home service") &&
+        c.name !== "All" &&
+        // Sirf asal menu wali categories: jis me ek bhi item nahi, us ka
+        // chip dabane par khali page aata tha, is liye wo chip hi nahi.
+        (typeof c.count !== "number" || c.count > 0),
+    );
     const seen = new Set<string>(["all"]);
-    const list: { name: string; imageUrl?: string }[] = [{ name: "All" }];
+    const rest: { name: string; imageUrl?: string; count?: number }[] = [];
     for (const c of fromProps) {
       const lower = c.name.trim().toLowerCase();
       if (seen.has(lower)) continue;
       seen.add(lower);
-      list.push({ name: c.name, imageUrl: c.imageUrl || c.bgImageUrl });
+      rest.push({
+        name: c.name,
+        imageUrl: c.imageUrl || c.bgImageUrl,
+        count: c.count,
+      });
     }
-    // If the catalogue carries no categories at all, fall back to the same
-    // default names FoodpandaHero uses — the row still renders.
-    if (list.length <= 1) {
-      return DEFAULT_CATEGORY_NAMES.map((name) => ({ name }));
-    }
-    return list;
+    rest.sort((a, b) => {
+      const ai = CATEGORY_ORDER.indexOf(a.name);
+      const bi = CATEGORY_ORDER.indexOf(b.name);
+      if (ai === -1 && bi === -1) return a.name.localeCompare(b.name);
+      if (ai === -1) return 1;
+      if (bi === -1) return -1;
+      return ai - bi;
+    });
+    return [{ name: "All" }, ...rest];
   }, [foodCategories]);
 
   // Real dish photo per category (first available dish in that category).
   const photoByCategory = useMemo(() => {
     const map = new Map<string, string>();
     for (const d of dishes) {
-      if (!d.imageUrl || d.isAvailable === false || isDrinkDish(d)) continue;
+      // isAvailable band restaurant par false ho jata hai; din ke waqt
+      // category ki photo phir bhi dikhni chahiye, is liye wo check nahi.
+      if (!d.imageUrl || isDrinkDish(d)) continue;
       const wanted = CATEGORY_PHOTO_MATCH[d.category] || [d.category];
       for (const catName of wanted) {
         const key = catName.toLowerCase();
@@ -537,71 +572,91 @@ export function CategoryIconRow({
     return map;
   }, [dishes]);
 
+  if (categories.length <= 1) return null;
+
   return (
-    <section aria-label="Food categories" className="max-w-7xl mx-auto mt-2">
+    <section aria-label="Food categories" className="max-w-7xl mx-auto mt-4">
+      <div className="px-4 mb-2.5 flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#14141A] dark:text-[#F5F5F8] leading-tight">
+            Kya khana hai?
+          </h2>
+          <p className="text-xs font-medium text-[#5A5A6B] dark:text-[#A1A1B2] mt-0.5">
+            Category par tap karein, us ke items seedha neeche aa jayenge
+          </p>
+        </div>
+        {activeCategory !== "All" && (
+          <button
+            type="button"
+            onClick={() => onSelectCategory("All")}
+            className="shrink-0 min-h-[44px] px-2 text-xs font-extrabold text-[#D70F64] dark:text-[#FF4D94] hover:underline cursor-pointer active:scale-95 transition-transform"
+          >
+            Saare dekhein
+          </button>
+        )}
+      </div>
       <NoClipScroller ariaLabel="Food categories">
         {categories.map((cat) => {
           const isSelected = activeCategory === cat.name;
           const CategoryIcon = CATEGORY_ICONS[cat.name] ?? UtensilsCrossed;
           const photoUrl =
             cat.imageUrl || photoByCategory.get(cat.name.toLowerCase());
+          const label = CATEGORY_LABELS[cat.name] || cat.name;
           return (
             <motion.button
               key={cat.name}
               type="button"
               onClick={() => onSelectCategory(cat.name)}
               aria-pressed={isSelected}
-              aria-label={`${cat.name} category${isSelected ? ", selected" : ""}`}
-              whileHover={reduceMotion ? undefined : { y: -2 }}
-              whileTap={reduceMotion ? undefined : { scale: 0.95 }}
+              aria-label={`${label} category${isSelected ? ", selected" : ""}`}
+              whileTap={reduceMotion ? undefined : { scale: 0.96 }}
               transition={springSnappy}
-              className="group relative flex flex-col items-center gap-1.5 shrink-0 w-[76px] sm:w-[86px] snap-start cursor-pointer"
+              className={`relative inline-flex items-center gap-2 shrink-0 min-h-[48px] pl-1.5 pr-3.5 py-1.5 rounded-full border cursor-pointer transition-[color,background-color,border-color,box-shadow] duration-180 ${
+                isSelected
+                  ? "bg-[#D70F64] border-[#D70F64] text-white shadow-[0_6px_16px_rgba(215,15,100,0.32)]"
+                  : "bg-white/90 dark:bg-[#14141A]/90 backdrop-blur-md border-[#E6E6EE] dark:border-[#272733] text-[#14141A] dark:text-[#F5F5F8] shadow-[0_1px_4px_rgba(0,0,0,0.06)] hover:border-[#D70F64]/50"
+              }`}
             >
-              <span className="relative w-16 h-16 sm:w-[70px] sm:h-[70px]">
-                {isSelected && (
-                  <motion.span
-                    layoutId="cuisine-active-ring"
-                    transition={springSnappy}
-                    aria-hidden="true"
-                    className="absolute -inset-[3px] rounded-full border-2 border-[#D70F64] shadow-[0_0_0_3px_rgba(215,15,100,0.16)] pointer-events-none"
-                  />
-                )}
-                <span
-                  className={`w-full h-full rounded-full overflow-hidden flex items-center justify-center border shadow-md transition-colors duration-180 ${
-                    isSelected
-                      ? "border-transparent bg-[#FFF0F5] dark:bg-[#2A101C]"
-                      : "border-[#E6E6EE] dark:border-[#272733] bg-white dark:bg-[#14141A] group-hover:border-[#D70F64]/50"
-                  }`}
-                >
-                  {photoUrl ? (
-                    <img
-                      src={photoUrl}
-                      alt={`${cat.name} dishes in Dadu`}
-                      loading="lazy"
-                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-110"
-                    />
-                  ) : (
-                    <CategoryIcon
-                      className={`w-5 h-5 transition-colors ${
-                        isSelected
-                          ? "text-[#D70F64] dark:text-[#FF5C9E]"
-                          : "text-[#14141A] dark:text-[#F5F5F8]"
-                      }`}
-                      strokeWidth={1.6}
-                      aria-hidden="true"
-                    />
-                  )}
-                </span>
-              </span>
               <span
-                className={`text-[11px] font-bold text-center leading-tight line-clamp-1 w-full transition-colors duration-180 ${
+                className={`w-9 h-9 rounded-full overflow-hidden shrink-0 flex items-center justify-center ${
                   isSelected
-                    ? "text-[#D70F64] dark:text-[#FF5C9E]"
-                    : "text-[#14141A] dark:text-[#F5F5F8]"
+                    ? "bg-white/20 ring-2 ring-white/60"
+                    : "bg-[#FFF0F5] dark:bg-[#2A101C]"
                 }`}
               >
-                {cat.name}
+                {photoUrl ? (
+                  <img
+                    src={photoUrl}
+                    alt=""
+                    loading="lazy"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <CategoryIcon
+                    className={`w-4.5 h-4.5 ${
+                      isSelected
+                        ? "text-white"
+                        : "text-[#D70F64] dark:text-[#FF5C9E]"
+                    }`}
+                    strokeWidth={1.8}
+                    aria-hidden="true"
+                  />
+                )}
               </span>
+              <span className="text-[13px] font-extrabold tracking-tight whitespace-nowrap">
+                {label}
+              </span>
+              {typeof cat.count === "number" && cat.count > 0 && (
+                <span
+                  className={`text-[10px] font-black tabular-nums rounded-full px-1.5 py-0.5 leading-none ${
+                    isSelected
+                      ? "bg-white/25 text-white"
+                      : "bg-zinc-100 dark:bg-white/10 text-zinc-500 dark:text-zinc-400"
+                  }`}
+                >
+                  {cat.count}
+                </span>
+              )}
             </motion.button>
           );
         })}
@@ -905,14 +960,15 @@ export function TrendingNow({
                     <UtensilsCrossed className="w-8 h-8 text-white/70" aria-hidden="true" />
                   </span>
                 )}
-                <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-[#E21B70] text-white px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide shadow">
-                  <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" /> Trending
+                {/* Sirf ek badge: asal haal — khula hai ya band hai */}
+                <span
+                  className={`absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full backdrop-blur-md border border-white/25 px-2.5 py-1 text-[11px] font-extrabold text-white shadow ${
+                    closed ? "bg-[#B91C1C]/95" : "bg-[#15803D]/95"
+                  }`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-white" aria-hidden="true" />
+                  {closed ? "Band hai · shaam 4 baje khulega" : "Khula hai"}
                 </span>
-                {closed && (
-                  <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#B91C1C] text-white text-[11px] font-extrabold shadow">
-                    Closed
-                  </span>
-                )}
               </button>
               <div className="p-4 flex flex-col gap-1 flex-1">
                 <h3 className="font-extrabold text-lg tracking-tight text-[#14141A] dark:text-[#F5F5F8] leading-tight">
@@ -922,20 +978,17 @@ export function TrendingNow({
                   {restaurant.cuisines.join(", ")}
                   {typeof count === "number" && count > 0 ? ` · ${count} dishes` : ""}
                 </p>
-                {openStatusDetail?.(restaurant.name) && (
-                  <p className="text-xs font-semibold text-[#14141A] dark:text-[#F5F5F8] flex items-center gap-1.5 mt-1">
-                    <Clock className="w-3.5 h-3.5 shrink-0 text-[#E21B70] dark:text-[#FF4D94]" aria-hidden="true" />
-                    {openStatusDetail(restaurant.name)}
-                  </p>
-                )}
-                <p className="text-xs font-semibold text-[#14141A] dark:text-[#F5F5F8] flex items-center gap-1.5 flex-wrap mt-1">
-                  <Clock className="w-3.5 h-3.5 shrink-0 text-[#5A5A6B] dark:text-[#A1A1B2]" aria-hidden="true" />
-                  {deliveryTimeText}
-                  <span className="text-[#E6E6EE] dark:text-[#272733]" aria-hidden="true">
-                    •
+                {/* Bharose wali line — jhooti rating ki jagah asal baat:
+                    kitni der me khana ghar par hoga aur paisay kab dene hain. */}
+                <p className="mt-2 flex items-center gap-1.5 rounded-xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200/80 dark:border-white/10 px-2.5 py-2 text-[11.5px] font-extrabold leading-snug text-zinc-800 dark:text-zinc-100">
+                  <ShieldCheck className="w-4 h-4 shrink-0 text-[#15803D] dark:text-[#4ADE80]" aria-hidden="true" />
+                  <span>
+                    {deliveryTimeText} me ghar par · Paisay khana milne par (COD)
                   </span>
-                  <Bike className="w-4 h-4 shrink-0 text-[#15803D] dark:text-[#4ADE80]" aria-hidden="true" />
-                  {feeText(foodDeliveryFee, isRiderRangeExceeded)}
+                </p>
+                <p className="mt-1.5 inline-flex self-start items-center gap-1.5 rounded-full bg-zinc-100 dark:bg-white/[0.06] px-2.5 py-1 text-[11px] font-extrabold text-zinc-700 dark:text-zinc-200 tabular-nums">
+                  <Bike className="w-3.5 h-3.5 shrink-0 text-[#15803D] dark:text-[#4ADE80]" aria-hidden="true" />
+                  Rs. 300+ par delivery sirf Rs. 70
                 </p>
                 <button
                   type="button"

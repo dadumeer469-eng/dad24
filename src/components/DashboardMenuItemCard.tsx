@@ -70,16 +70,15 @@ export const DashboardMenuItemCard = React.memo(function DashboardMenuItemCard({
         </div>
       )}
 
+      {/* Band restaurant: pehle poora card safed parat se dhak jata tha aur
+          naam/price parha nahi jata tha (search me khaas tor par). Ab photo
+          par saaf laal badge hai, naam aur pink price waisay hi dikhte hain,
+          aur + button band rehta hai taake order na ho sake. */}
       {isRestaurantClosed && (
-        <div className="absolute inset-0 bg-white/80 dark:bg-[#0B0B0F]/80 z-20 flex flex-col items-center justify-center text-center p-3 cursor-not-allowed">
-          <Clock className="w-6 h-6 text-[#DC2626] mb-1" />
-          <span className="font-bold text-xs uppercase tracking-wider text-[#DC2626]">
-            Closed
-          </span>
-          <span className="text-[11px] font-semibold text-[#14141A] dark:text-[#F5F5F8] mt-1 bg-white dark:bg-[#14141A] px-2.5 py-0.5 rounded-lg border border-[#E6E6EE] dark:border-[#272733]">
-            Opens {openingTimeDisplay(dishRestaurantName, openingTime)}
-          </span>
-        </div>
+        <span className="absolute top-2 left-2 z-20 inline-flex items-center gap-1 rounded-full bg-[#B91C1C]/95 backdrop-blur-md border border-white/25 text-white text-[10px] font-extrabold px-2.5 py-1 shadow-md">
+          <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+          Band hai · {openingTimeDisplay(dishRestaurantName, openingTime)} khulega
+        </span>
       )}
 
       {/* Card Image — Foodpanda-style: clean photo, white + button overlaps bottom-right */}
@@ -99,7 +98,7 @@ export const DashboardMenuItemCard = React.memo(function DashboardMenuItemCard({
           }
           alt={`${dish.name} from ${dishRestaurantName}`}
           className="w-full h-full"
-          imgClassName="object-cover group-hover:scale-[1.07] transition-transform duration-300 ease-out will-change-transform"
+          imgClassName={`object-cover group-hover:scale-[1.07] transition-transform duration-300 ease-out will-change-transform ${isRestaurantClosed ? "grayscale-[35%] opacity-80" : ""}`}
         />
 
         {dish.isAvailable && quantityInCart > 0 ? (
@@ -177,7 +176,7 @@ export const DashboardMenuItemCard = React.memo(function DashboardMenuItemCard({
         <div className="flex items-baseline gap-1.5 flex-wrap pt-0.5">
           {hasDiscount ? (
             <>
-              <span className="font-extrabold text-base sm:text-lg text-[#E21B70] dark:text-[#FF4D94]">
+              <span className="font-extrabold text-base sm:text-lg text-[#E21B70] dark:text-[#FF4D94] tabular-nums">
                 Rs. {dish.discountPrice}
               </span>
               <span className="text-xs line-through text-[#9a9aad] dark:text-[#717185]">
@@ -188,7 +187,7 @@ export const DashboardMenuItemCard = React.memo(function DashboardMenuItemCard({
               </span>
             </>
           ) : (
-            <span className="font-extrabold text-base sm:text-lg text-[#E21B70] dark:text-[#FF4D94]">
+            <span className="font-extrabold text-base sm:text-lg text-[#E21B70] dark:text-[#FF4D94] tabular-nums">
               Rs. {dish.price}
             </span>
           )}

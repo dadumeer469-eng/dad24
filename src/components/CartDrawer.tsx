@@ -16,7 +16,94 @@ import { getSavedAddresses, saveRecentAddress, SavedAddressEntry } from "../util
 import EasypaisaPaymentBox from "./EasypaisaPaymentBox";
 import { RollingPrice } from "./CartMotionEffects";
 import { DEFAULT_FOOD_RESTAURANT, WhatsappTabHandle } from "../utils/whatsappOrder";
-import { deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, SMALL_ORDER_THRESHOLD_RS } from "../config/siteConfig";
+import { deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, SMALL_ORDER_THRESHOLD_RS, SMALL_ORDER_DELIVERY_FEE_RS, DELIVERY_FEE_RS } from "../config/siteConfig";
+
+/**
+ * Cart ki delivery wali line, progress bar ke saath.
+ * Rule wahi purana hai (siteConfig): subtotal Rs. 300 se kam = delivery
+ * Rs. 120, Rs. 300 ya zyada = Rs. 70. Khali cart par kuch nahi dikhta.
+ * Bar transform (scaleX) se bharta hai, layout nahi hilta — kamzor phone
+ * par bhi naram chalta hai.
+ */
+function DeliveryFeeProgress({ subtotal }: { subtotal: number }) {
+  if (!subtotal || subtotal <= 0) return null;
+  const reached = subtotal >= SMALL_ORDER_THRESHOLD_RS;
+  const remaining = Math.max(0, SMALL_ORDER_THRESHOLD_RS - subtotal);
+  const pct = Math.min(100, Math.round((subtotal / SMALL_ORDER_THRESHOLD_RS) * 100));
+  return (
+    <div
+      className={`rounded-2xl border p-3.5 ${
+        reached
+          ? "bg-emerald-50/90 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-900/50"
+          : "bg-zinc-50/90 dark:bg-white/[0.04] backdrop-blur-md border-zinc-200 dark:border-white/10"
+      }`}
+      role="status"
+      aria-label={
+        reached
+          ? `Delivery sirf Rs. ${DELIVERY_FEE_RS} lag rahi hai`
+          : `Aur Rs. ${remaining} add karein, delivery Rs. ${SMALL_ORDER_DELIVERY_FEE_RS} se Rs. ${DELIVERY_FEE_RS} ho jayegi`
+      }
+    >
+      <div className="flex items-start gap-2.5">
+        <span
+          className={`mt-0.5 flex w-8 h-8 shrink-0 items-center justify-center rounded-full ${
+            reached
+              ? "bg-emerald-500 text-white"
+              : "bg-zinc-900 dark:bg-white text-white dark:text-zinc-900"
+          }`}
+        >
+          {reached ? (
+            <Check className="w-4 h-4" strokeWidth={3} aria-hidden="true" />
+          ) : (
+            <ShoppingBag className="w-4 h-4" aria-hidden="true" />
+          )}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p
+            className={`text-[13px] font-black leading-snug ${
+              reached
+                ? "text-emerald-800 dark:text-emerald-200"
+                : "text-zinc-900 dark:text-zinc-100"
+            }`}
+          >
+            {reached ? (
+              <>Delivery sirf Rs. {DELIVERY_FEE_RS} lag rahi hai</>
+            ) : (
+              <>
+                Aur Rs. {remaining} add karein, delivery Rs.{" "}
+                {SMALL_ORDER_DELIVERY_FEE_RS} se Rs. {DELIVERY_FEE_RS} ho
+                jayegi
+              </>
+            )}
+          </p>
+          <p className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
+            Rs. {SMALL_ORDER_THRESHOLD_RS}+ par delivery sirf Rs. {DELIVERY_FEE_RS}
+            {reached
+              ? ` · Rs. ${SMALL_ORDER_THRESHOLD_RS} poora ho gaya`
+              : ` · Abhi khana Rs. ${subtotal} ka hai`}
+          </p>
+          <div
+            className="mt-2.5 h-2 rounded-full bg-black/[0.07] dark:bg-white/10 overflow-hidden"
+            aria-hidden="true"
+          >
+            <div
+              className={`h-full w-full origin-left rounded-full transition-transform duration-500 ease-out ${
+                reached
+                  ? "bg-emerald-500"
+                  : "bg-gradient-to-r from-[#E21B70] to-[#D70F64]"
+              }`}
+              style={{ transform: `scaleX(${pct / 100})` }}
+            />
+          </div>
+          <div className="mt-1.5 flex items-center justify-between text-[10px] font-black tabular-nums text-zinc-400 dark:text-zinc-500">
+            <span>Rs. {subtotal}</span>
+            <span>Rs. {SMALL_ORDER_THRESHOLD_RS}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 // Guest checkout (CEO improvement): bina login order — naam/number/address
 // phone me save rehta hai taake agli dafa bhara mile, account/PIN majboori nahi.
@@ -329,7 +416,6 @@ export default function CartDrawer({
   // bhi charge free/double/extra nahi hota. Site tax aur night surcharge
   // bhi band hain taake total = items + delivery charge hi rahe
   // (rider tip / voucher customer ki marzi se alag hain).
-  const isSmallOrder = hasFood && totalFoodItemsPrice > 0 && totalFoodItemsPrice < SMALL_ORDER_THRESHOLD_RS;
   const finalDeliveryFee = hasFood ? deliveryFeeForSubtotal(totalFoodItemsPrice) : 0;
   const siteTax = 0;
   const nightSurcharge = 0;
@@ -828,18 +914,28 @@ export default function CartDrawer({
         <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-4 bg-white dark:bg-zinc-950">
           
           {cartItems.length === 0 ? (
-            <div className="text-center py-20 space-y-3">
-              <span className="text-4xl block animate-bounce">🛒</span>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">Your Dadu Cart is empty!</p>
+            <div className="text-center py-16 px-6 space-y-3 animate-fade-in">
+              <span className="mx-auto flex w-16 h-16 items-center justify-center rounded-full bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/10">
+                <ShoppingBag className="w-7 h-7 text-[#D70F64]" aria-hidden="true" />
+              </span>
+              <p className="text-base font-black text-zinc-900 dark:text-zinc-100">
+                Cart abhi khali hai
+              </p>
+              <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 leading-relaxed max-w-[280px] mx-auto">
+                Pasandeeda khana chunein — 25–35 min me ghar par, paisay khana
+                milne par (COD).
+              </p>
               <button
+                type="button"
                 onClick={onClose}
-                className="bg-[#E21B70] hover:bg-[#C2145E] transition-all duration-300 active:scale-[0.97] active:brightness-110 text-white font-black text-xs uppercase tracking-wider py-3 px-6 rounded-xl cursor-pointer shadow-xs relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100"
+                className="min-h-[48px] bg-[#D70F64] hover:bg-[#C2145E] transition-[background-color,transform] duration-180 active:scale-[0.97] text-white font-black text-xs uppercase tracking-wider py-3 px-7 rounded-full cursor-pointer shadow-[0_8px_20px_rgba(215,15,100,0.30)]"
               >
-                Go Add Tea & Food
+                Khana dekhein
               </button>
             </div>
           ) : wizardStep === 1 ? (
             <div className="space-y-3 animate-fade-in">
+              {hasFood && <DeliveryFeeProgress subtotal={totalFoodItemsPrice} />}
               {cartItems.filter((item) => item.quantity > 0).map((item, idx) => (
                 <div key={`${item.dishId}-${idx}`} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3.5 rounded-2xl shadow-xs transition-transform duration-300 md:hover:-translate-y-0.5">
                   <div className="flex gap-3">
@@ -1427,15 +1523,7 @@ export default function CartDrawer({
                   />
                 )}
               </div>
-              {isSmallOrder && (
-                <div className="bg-amber-500/10 border border-amber-500/25 rounded-2xl p-3 text-[11px] text-amber-600 dark:text-amber-400 flex items-start gap-2.5">
-                  <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-extrabold block text-amber-600 dark:text-amber-300">Delivery charge Rs. 120 (order Rs. {SMALL_ORDER_THRESHOLD_RS} se kam hai)</span>
-                    Rs. {SMALL_ORDER_THRESHOLD_RS - totalFoodItemsPrice} ka aur khana add karein to delivery charge Rs. 70 ho jayega. {DELIVERY_FEE_RULE_TEXT}
-                  </div>
-                </div>
-              )}
+              {hasFood && <DeliveryFeeProgress subtotal={totalFoodItemsPrice} />}
 
               {/* 1-TAP AUTO-APPLY BEST VOUCHER BANNER */}
               {!appliedVoucher && (() => {

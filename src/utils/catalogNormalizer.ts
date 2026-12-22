@@ -158,9 +158,16 @@ const CATEGORY_ALIASES: Record<string, string> = {
   "b.b.q": "BBQ & Grill",
   "desi": "Desi Food",
   "desi food": "Desi Food",
-  "chicken & rice": "Desi Food",
-  "karahi": "Desi Food",
-  "biryani": "Desi Food",
+  "chicken & rice": "Rice & Biryani",
+  "rice & biryani": "Rice & Biryani",
+  "rice and biryani": "Rice & Biryani",
+  "karahi": "Karahi & Handi",
+  "karahi & handi": "Karahi & Handi",
+  "karahi and handi": "Karahi & Handi",
+  "handi": "Karahi & Handi",
+  "biryani": "Rice & Biryani",
+  "bbq & grill": "BBQ & Grill",
+  "tandoori": "Tandoori",
   "tea": "Tea & Chai",
   "only tea": "Tea & Chai",
   "chai": "Tea & Chai",
@@ -215,7 +222,19 @@ export function recategorizeDish(dish: Dish): string {
   if (/\b(chai|doodh\s+patti|green\s+tea|kehwa|kahwa|karak\s+tea|black\s+tea|masala\s+tea|iced\s+tea|tea)\b/i.test(nameOnly)) {
     return "Tea & Chai";
   }
-  if (/\b(biryani|karahi|handi|nihari|pulao|haleem|qorma|korma|daal|dal|palak|saag|paye|sindhi|mutton|makhni|naan|roti|chapati|keema|qeema)\b/i.test(nameOnly) && baseCat !== "BBQ & Grill") {
+  // Biryani aur Karahi home ki category patti par apne naam se hain, is
+  // liye inhen "Desi Food" me ghulne ki bajaye asal category me rakho —
+  // warna Biryani/Karahi chip dabane par filter khali aa jata tha.
+  if (/\b(biryani|pulao)\b/i.test(nameOnly) || /\bfried\s+rice\b/i.test(nameOnly)) {
+    return "Rice & Biryani";
+  }
+  if (/\b(karahi|handi)\b/i.test(nameOnly)) {
+    return "Karahi & Handi";
+  }
+  if (/\b(naan|roti|chapati)\b/i.test(nameOnly) && baseCat === "Tandoori") {
+    return "Tandoori";
+  }
+  if (/\b(nihari|haleem|qorma|korma|daal|dal|palak|saag|paye|sindhi|mutton|makhni|naan|roti|chapati|keema|qeema)\b/i.test(nameOnly) && baseCat !== "BBQ & Grill") {
     return "Desi Food";
   }
   if (/\bparatha\b/i.test(nameOnly) && !/\broll\b/i.test(nameOnly)) {
@@ -627,27 +646,139 @@ export function normalizeFoodCategories<
   return result;
 }
 
+// Search ke aam Roman Urdu / ghalat spelling wale lafz asal naam se mila do,
+// taake "brost", "briyani", "jinger" likhne par bhi item mil jaye.
+const SEARCH_SYNONYMS: Record<string, string> = {
+  brost: "broast",
+  briyani: "biryani",
+  biriyani: "biryani",
+  jinger: "zinger",
+  zingar: "zinger",
+  lazania: "lasagna",
+  lazina: "lasagna",
+  vaggis: "veggie",
+  vaggi: "veggie",
+  karai: "karahi",
+  kabab: "kabab",
+  kebab: "kabab",
+  shawrma: "shawarma",
+  burgar: "burger",
+  piza: "pizza",
+};
+
+/** Query ko saaf tokens me toro: "&" aur nishan hatao, taake restaurant ka
+ *  poora naam ("Puff & Stuff Cafe") likhne par bhi us ke items milen —
+ *  pehle "&" wala token kabhi match nahi hota tha aur result khali aata tha. */
+function searchTokens(rawQuery: string): string[] {
+  return rawQuery
+    .trim()
+    .toLowerCase()
+    .replace(/&/g, " ")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((t) => SEARCH_SYNONYMS[t] || t);
+}
+
+function tokenMatchesHaystack(token: string, haystack: string): boolean {
+  const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (token.length <= 3) {
+    return new RegExp(`\\b${escaped}`, "i").test(haystack);
+  }
+  if (haystack.includes(token)) return true;
+  // Jama (plural) lafz: "pizzas" -> "pizza", "burgers" -> "burger".
+  if (token.endsWith("s") && haystack.includes(token.slice(0, -1))) return true;
+  // "kabab" aur "kebab" dono spelling menu me milti hain.
+  if (token === "kabab" && haystack.includes("kebab")) return true;
+  return false;
+}
+
+// Ye lafz khane ke aam naam hain. Restaurant ke naam me "Pizza" hone ki
+// wajah se "pizza" search par poora D Pizza Food menu (broast, rolls sab)
+// nahi aana chahiye — sirf pizza wale items aayen.
+const COMMON_DISH_TOKENS = new Set([
+  "pizza", "burger", "burgers", "roll", "rolls", "broast", "biryani",
+  "karahi", "handi", "bbq", "pasta", "fries", "sandwich", "zinger",
+  "tikka", "kabab", "naan", "chai", "tea", "food", "cafe",
+]);
+
+/** Category ka search-lafz: "Rice & Biryani" category ki wajah se biryani
+ *  search me Chicken Fried Rice nahi aana chahiye, isi tarah karahi search
+ *  me sirf handi wale items bhi nahi. Naam/description hi kaafi hai. */
+function categorySearchText(category: string): string {
+  const c = (category || "").toLowerCase();
+  if (c === "rice & biryani") return "rice";
+  if (c === "karahi & handi") return "";
+  return c;
+}
+
 export function matchesFoodSearch(dish: Dish, rawQuery: string): boolean {
   const q = rawQuery.trim().toLowerCase();
   if (!q) return true;
 
-  const haystack = `${dish.name} ${dish.category} ${dish.restaurantName || ""} ${dish.description || ""}`.toLowerCase();
+  const dishHaystack =
+    `${dish.name} ${categorySearchText(dish.category)} ${dish.description || ""}`.toLowerCase();
+  const restaurantHaystack = (dish.restaurantName || "").toLowerCase();
 
   if (q === "tea" || q === "chai") {
-    return /\b(tea|chai|kehwa|kahwa|doodh\s+patti)\b/i.test(haystack) && !/\bsteak\b/i.test(dish.name.toLowerCase());
+    return /\b(tea|chai|kehwa|kahwa|doodh\s+patti)\b/i.test(dishHaystack) && !/\bsteak\b/i.test(dish.name.toLowerCase());
   }
 
-  const tokens = q.split(/\s+/).filter(Boolean);
-  return tokens.every((token) => {
-    const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    if (token.length <= 3) {
-      return new RegExp(`\\b${escaped}`, "i").test(haystack);
-    }
-    if (token === "brost") return /\bbroast\b/i.test(haystack);
-    if (token === "lazania" || token === "lazina") return /\blasagna\b/i.test(haystack);
-    if (token === "vaggis" || token === "vaggi") return /\bveggie/i.test(haystack);
-    return haystack.includes(token);
-  });
+  const tokens = searchTokens(rawQuery);
+  if (tokens.length === 0) return true;
+
+  // Restaurant ke naam se search: "Puff & Stuff", "puff", "D Pizza Food"
+  // likhne par us restaurant ke saare items aayen.
+  const allTokensInRestaurant = tokens.every((t) =>
+    tokenMatchesHaystack(t, restaurantHaystack),
+  );
+  const firstSingular = tokens[0].endsWith("s")
+    ? tokens[0].slice(0, -1)
+    : tokens[0];
+  if (
+    allTokensInRestaurant &&
+    (tokens.length >= 2 ||
+      (!COMMON_DISH_TOKENS.has(tokens[0]) &&
+        !COMMON_DISH_TOKENS.has(firstSingular)))
+  ) {
+    return true;
+  }
+
+  // Aam search: har lafz item me mile, ya restaurant ke khaas naam
+  // (masalan "puff pizza" me "puff") se mile.
+  return tokens.every(
+    (token) =>
+      tokenMatchesHaystack(token, dishHaystack) ||
+      (!COMMON_DISH_TOKENS.has(token) &&
+        !COMMON_DISH_TOKENS.has(
+          token.endsWith("s") ? token.slice(0, -1) : token,
+        ) &&
+        tokenMatchesHaystack(token, restaurantHaystack)),
+  );
+}
+
+/** Search results ki tartib: jis item ke naam me lafz seedha mile wo pehle,
+ *  phir category, phir restaurant naam, aakhir me description wala. Is se
+ *  "zinger" par Zinger Burger upar aata hai, Zinger Jumbo Roll baad me. */
+export function foodSearchScore(dish: Dish, rawQuery: string): number {
+  const tokens = searchTokens(rawQuery);
+  if (tokens.length === 0) return 0;
+  const name = (dish.name || "").toLowerCase();
+  const category = (dish.category || "").toLowerCase();
+  const restaurant = (dish.restaurantName || "").toLowerCase();
+  let score = 0;
+  const nameWords = name.split(/\s+/).filter(Boolean);
+  for (const token of tokens) {
+    if (name === token) score += 60;
+    else if (nameWords[nameWords.length - 1] === token) score += 45;
+    else if (name.startsWith(token)) score += 40;
+    else if (new RegExp(`\\b${token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(name)) score += 30;
+    else if (name.includes(token)) score += 20;
+    else if (category.includes(token)) score += 12;
+    else if (restaurant.includes(token)) score += 8;
+    else score += 2; // sirf description me mila
+  }
+  return score;
 }
 
 function formatTime12h(hhmm?: string): string {

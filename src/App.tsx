@@ -181,6 +181,7 @@ import {
   normalizeCatalog,
   normalizeFoodCategories,
   matchesFoodSearch,
+  foodSearchScore,
   getShopProfile,
   getShopOpenStatus,
   generateUniqueOrderId,
@@ -206,7 +207,6 @@ import {
   Wrench,
   HeartHandshake,
   UtensilsCrossed,
-  Compass,
   MapPin,
   Heart,
   LogOut,
@@ -216,7 +216,7 @@ import {
   Phone,
   Plus,
   Minus,
-  Star,
+  ShieldCheck,
   ChevronRight,
   X,
   Bike,
@@ -5491,8 +5491,10 @@ export default function App() {
       const rName = dish.restaurantName || "Dadu Fast Food & Kitchen";
       const matchesRestaurant =
         q.length > 0 || selectedRestaurant === "All Restaurants" || rName === selectedRestaurant;
+      // Search ke waqt purana filter (Under Rs. 300, Favourites wagera)
+      // rok nahi banta — "biryani" likhne par biryani har haal me aaye.
       const matchesFavorites =
-        !showFavoritesOnly || favoriteDishIds.includes(dish.id);
+        q.length > 0 || !showFavoritesOnly || favoriteDishIds.includes(dish.id);
       const matchesSearch = !q || matchesFoodSearch(dish, q);
 
       const effectivePrice = dish.discountPrice && dish.discountPrice > 0 ? dish.discountPrice : dish.price;
@@ -5500,7 +5502,9 @@ export default function App() {
       const restProfile = getShopProfile(rName, deliverySettings, undefined, orders);
 
       let matchesQuickFilter = true;
-      if (quickFilter === "top_rated") {
+      if (q.length > 0) {
+        matchesQuickFilter = true;
+      } else if (quickFilter === "top_rated") {
         matchesQuickFilter = Boolean(
           dish.isFeatured ||
             (restProfile.rating !== null && Number(restProfile.rating) >= 4.5),
@@ -5533,6 +5537,7 @@ export default function App() {
   // featured sort is memoised here instead of re-running inline on every
   // render, and the per-dish favourite / cart lookups use a Set / Map.
   const sortedFilteredDishes = React.useMemo(() => {
+    const q = (debouncedSearchQuery || "").trim();
     return [...filteredDishes].sort((a, b) => {
       const dishRestaurantNameA = a.restaurantName || "Dadu Fast Food & Kitchen";
       const aClosed = checkIsRestaurantClosed(dishRestaurantNameA) ? 1 : 0;
@@ -5542,6 +5547,18 @@ export default function App() {
 
       if (aClosed !== bClosed) {
         return aClosed - bClosed;
+      }
+
+      // Search me sab se milta-julta item pehle (Zinger Burger, Zinger
+      // Jumbo Roll se upar), dono restaurant ke items saath saath.
+      if (q) {
+        const scoreDiff = foodSearchScore(b, q) - foodSearchScore(a, q);
+        if (scoreDiff !== 0) return scoreDiff;
+        const nameLenDiff = a.name.length - b.name.length;
+        if (nameLenDiff !== 0) return nameLenDiff;
+        const priceA = a.discountPrice && a.discountPrice > 0 ? a.discountPrice : a.price;
+        const priceB = b.discountPrice && b.discountPrice > 0 ? b.discountPrice : b.price;
+        return priceA - priceB;
       }
 
       if (a.isFeatured !== b.isFeatured) {
@@ -5554,7 +5571,7 @@ export default function App() {
       }
       return String(b.id).localeCompare(String(a.id));
     });
-  }, [filteredDishes, checkIsRestaurantClosed]);
+  }, [filteredDishes, checkIsRestaurantClosed, debouncedSearchQuery]);
 
   const favoriteDishIdSet = React.useMemo(() => new Set(favoriteDishIds), [favoriteDishIds]);
   // Keyed by the BASE dish id (baseDishId, falling back to dishId) and
@@ -7151,7 +7168,14 @@ export default function App() {
                   dishes={finalDishes}
                   activeCategory={activeCategory}
                   onSelectCategory={(cat) => {
+                    // Category ek tap me lage: purana search / quick filter /
+                    // favourites saaf, warna chip dabane par bhi purane
+                    // items hi dikhte rehte thay. "Saare" par sab wapas.
                     setActiveCategory(cat);
+                    setSearchQuery("");
+                    setQuickFilter("all");
+                    setShowFavoritesOnly(false);
+                    setSelectedRestaurant("All Restaurants");
                     document
                       .getElementById("catalog-section")
                       ?.scrollIntoView({ behavior: "smooth" });
@@ -7674,8 +7698,10 @@ export default function App() {
                     />
 
                     <div className="flex items-center justify-between gap-2 flex-wrap border-b border-[#E6E6EE] dark:border-[#272733] pb-2.5">
-                      <h2 className="text-base sm:text-lg font-semibold tracking-tight text-[#111118] dark:text-[#F5F5F8]">
-                        {quickFilter !== "all"
+                      <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#111118] dark:text-[#F5F5F8] leading-tight">
+                        {searchQuery
+                          ? `"${searchQuery}" ke results`
+                          : quickFilter !== "all"
                           ? quickFilter === "top_rated"
                             ? "Featured Picks"
                             : quickFilter === "under_300"
@@ -7687,17 +7713,17 @@ export default function App() {
                                   : quickFilter === "pizza"
                                     ? "Pizzas & Pasta"
                                     : "Chai & Sweets"
-                          : selectedRestaurant === "All Restaurants"
-                            ? activeCategory === "All"
-                              ? "Restaurants in Dadu"
-                              : activeCategory
-                            : selectedRestaurant}{" "}
+                            : selectedRestaurant === "All Restaurants"
+                              ? activeCategory === "All"
+                                ? "Restaurants in Dadu"
+                                : activeCategory
+                              : selectedRestaurant}{" "}
                         <span className="text-sm font-semibold text-[#5A5A6B] dark:text-[#A3A3B5] tabular-nums">
                           ({selectedRestaurant === "All Restaurants" && activeCategory === "All" && !searchQuery && quickFilter === "all" && !showFavoritesOnly ? `${uniqueRestaurants.length} ${uniqueRestaurants.length === 1 ? "kitchen" : "kitchens"}` : `${filteredDishes.length} items`})
                         </span>
                       </h2>
                       <div className="flex items-center gap-2">
-                        {quickFilter === "all" && selectedRestaurant === "All Restaurants" && (
+                        {quickFilter === "all" && selectedRestaurant === "All Restaurants" && activeCategory === "All" && !searchQuery && (
                           <button
                             type="button"
                             onClick={() => {
@@ -7710,7 +7736,7 @@ export default function App() {
                             See All →
                           </button>
                         )}
-                        {quickFilter !== "all" && (
+                        {quickFilter !== "all" && !searchQuery && (
                           <button
                             type="button"
                             onClick={() => setQuickFilter("all")}
@@ -7720,9 +7746,22 @@ export default function App() {
                           </button>
                         )}
                         {searchQuery && (
-                          <span className="text-xs text-[#5A5A6B] dark:text-[#A3A3B5] font-semibold">
-                            Matching "{searchQuery}"
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSearchQuery("")}
+                            className="min-h-[44px] px-2.5 text-xs font-extrabold text-[#D70F64] dark:text-[#FF4D94] hover:underline cursor-pointer shrink-0 active:scale-95 transition-transform"
+                          >
+                            Search saaf karein ✕
+                          </button>
+                        )}
+                        {!searchQuery && activeCategory !== "All" && (
+                          <button
+                            type="button"
+                            onClick={() => setActiveCategory("All")}
+                            className="min-h-[44px] px-2.5 text-xs font-extrabold text-[#D70F64] dark:text-[#FF4D94] hover:underline cursor-pointer shrink-0 active:scale-95 transition-transform"
+                          >
+                            Saare dekhein ✕
+                          </button>
                         )}
                       </div>
                     </div>
@@ -7774,7 +7813,6 @@ export default function App() {
                               ? calculateDistanceKm(refCoords.latitude, refCoords.longitude, vendorCoords.lat, vendorCoords.lng).toFixed(1) + " km"
                               : null;
 
-                            const feeDisplay = "Rs. 70–120";
 
                             return (
                               <a
@@ -7815,18 +7853,12 @@ export default function App() {
                                       <XCircle className="w-3.5 h-3.5 shrink-0" />
                                     )}
                                     <span>
-                                      {openStatus.label}
-                                      {openStatus.detail ? ` · ${openStatus.detail}` : ""}
+                                      {openStatus.isOpen
+                                        ? "Khula hai"
+                                        : "Band hai · shaam 4 baje khulega"}
                                     </span>
                                   </div>
 
-                                  {/* Distance Badge Top Left (Only if real coordinates exist) */}
-                                  {distanceDisplay && (
-                                    <div className="absolute top-3 left-3 bg-[#0B0B0F]/85 text-white border border-white/15 px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 tabular-nums">
-                                      <Compass className="w-3.5 h-3.5 text-[#FF4D94]" />
-                                      <span>{distanceDisplay}</span>
-                                    </div>
-                                  )}
 
                                   <div className="absolute bottom-3 left-4 right-4 text-white">
                                     <h3 className="font-extrabold text-lg sm:text-xl tracking-tight leading-tight mb-0.5">
@@ -7835,24 +7867,21 @@ export default function App() {
                                     <p className="text-xs text-white/85 line-clamp-1 mb-1.5">
                                       {shopProfile.oneLineDescription}
                                     </p>
-                                    <div className="text-[11px] font-bold text-white/95 flex flex-wrap items-center gap-x-2.5 gap-y-1 tabular-nums">
-                                      {shopProfile.rating && shopProfile.reviewCount > 0 ? (
-                                        <span className="inline-flex items-center bg-black/55 px-1.5 py-0.5 rounded-md">
-                                          <Star className="w-3 h-3 text-amber-400 mr-1 fill-current" />
-                                          {shopProfile.rating} ({shopProfile.reviewCount})
-                                        </span>
-                                      ) : (
-                                        <span className="inline-flex items-center bg-black/55 px-1.5 py-0.5 rounded-md">
-                                          {vendorAllDishes.length} dishes available
-                                        </span>
+                                    {/* Bharose wali line — rating ki jagah asal baat */}
+                                    <p className="inline-flex items-center gap-1.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-2.5 py-1 text-[11px] font-extrabold leading-snug text-white">
+                                      <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-pink-200" aria-hidden="true" />
+                                      {shopProfile.deliveryTime} me ghar par · Paisay khana milne par (COD)
+                                    </p>
+                                    <div className="mt-1.5 text-[11px] font-bold text-white/95 flex flex-wrap items-center gap-x-2.5 gap-y-1 tabular-nums">
+                                      <span>{vendorAllDishes.length} dishes</span>
+                                      <span aria-hidden="true" className="text-white/50">·</span>
+                                      <span>Rs. 300+ par delivery sirf Rs. 70</span>
+                                      {distanceDisplay && (
+                                        <>
+                                          <span aria-hidden="true" className="text-white/50">·</span>
+                                          <span>{distanceDisplay}</span>
+                                        </>
                                       )}
-                                      <span className="inline-flex items-center">
-                                        <Clock className="w-3 h-3 mr-1 text-[#FF4D94]" /> {shopProfile.deliveryTime}
-                                      </span>
-                                      <span className="inline-flex items-center">
-                                        <MapPin className="w-3 h-3 mr-1 text-[#FF4D94]" /> {feeDisplay}
-                                        {shopProfile.minOrder !== null ? ` · Min Rs. ${shopProfile.minOrder}` : ""}
-                                      </span>
                                     </div>
                                   </div>
                                 </div>
@@ -7977,18 +8006,36 @@ export default function App() {
                           )}
                         </div>
                         <div>
-                          <h3 className="font-semibold text-base text-[#111118] dark:text-[#F5F5F8]">
+                          <h3 className="font-extrabold text-base text-[#111118] dark:text-[#F5F5F8]">
                             {showFavoritesOnly
-                              ? "No favorites yet"
-                              : "No matching dishes found"}
-                          </h3>
-                          <p className="text-xs text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed mt-1.5 px-2">
-                            {showFavoritesOnly
-                              ? "Tap the heart icon on any dish to save it to your favorites."
+                              ? "Abhi koi favourite nahi"
                               : searchQuery
-                                ? `No dishes matched "${searchQuery}". Try another keyword or browse all kitchens.`
-                                : "No dishes are currently available in this filter."}
+                                ? `"${searchQuery}" nahi mila`
+                                : "Is filter me abhi koi item nahi"}
+                          </h3>
+                          <p className="text-xs font-medium text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed mt-1.5 px-2">
+                            {showFavoritesOnly
+                              ? "Kisi khane par dil wale nishan ko dabayen, wo yahan aa jayega."
+                              : searchQuery
+                                ? "Ye khana dono restaurant ke menu me nahi hai. Neeche wale mashhoor khano me se chunein, ya saara menu dekhein."
+                                : "Saare items dekhne ke liye filter saaf karein."}
                           </p>
+                          {searchQuery && !showFavoritesOnly && (
+                            <div className="flex flex-wrap justify-center gap-2 pt-1">
+                              {["Zinger", "Pizza", "Biryani", "Roll", "Broast"].map(
+                                (term) => (
+                                  <button
+                                    key={term}
+                                    type="button"
+                                    onClick={() => setSearchQuery(term)}
+                                    className="min-h-[44px] px-4 rounded-full bg-white dark:bg-[#14141A] border border-zinc-200 dark:border-[#272733] text-[#D70F64] dark:text-[#FF8FBF] text-xs font-extrabold cursor-pointer active:scale-95 transition-transform"
+                                  >
+                                    {term}
+                                  </button>
+                                ),
+                              )}
+                            </div>
+                          )}
                         </div>
                         <button
                           type="button"
@@ -8000,7 +8047,7 @@ export default function App() {
                           }}
                           className="min-h-[44px] bg-[#D70F64] hover:bg-[#B80C54] text-white font-medium py-2.5 px-6 text-xs rounded-xl cursor-pointer transition-[color,background-color,border-color,transform,opacity] duration-180 active:scale-[0.97] active:brightness-110 relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-[opacity,transform] after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100"
                         >
-                          Show all kitchens
+                          Saara menu dekhein
                         </button>
                       </div>
                     )}

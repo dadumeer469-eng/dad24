@@ -2,19 +2,19 @@ import React, { useMemo, useState } from "react";
 import {
   ArrowLeft,
   Search,
-  Star,
+  ShieldCheck,
   Clock,
   Heart,
   Plus,
   ShoppingBag,
   AlertTriangle,
-  Sparkles,
   MapPin,
 } from "lucide-react";
 import { Dish, Order, OrderItem, SystemSettings } from "../types";
 import { getDefaultRestaurantImage } from "../data";
 import { LazyImage } from "./LazyImage";
 import { restaurantHoursText } from "../config/siteConfig";
+import { matchesFoodSearch } from "../utils/catalogNormalizer";
 
 interface FoodpandaRestaurantPageProps {
   restaurantName: string;
@@ -79,15 +79,14 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   }, [restaurantDishes]);
 
   const filteredDishes = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = searchQuery.trim();
     return restaurantDishes.filter((d) => {
-      if (activeCategory !== "All" && d.category !== activeCategory) return false;
+      // Search ke waqt category filter rok nahi banta, warna "biryani"
+      // likhne par bhi purani category ki wajah se result khali aata tha.
+      if (!q && activeCategory !== "All" && d.category !== activeCategory)
+        return false;
       if (!q) return true;
-      return (
-        (d.name || "").toLowerCase().includes(q) ||
-        (d.description || "").toLowerCase().includes(q) ||
-        (d.category || "").toLowerCase().includes(q)
-      );
+      return matchesFoodSearch(d, q);
     });
   }, [restaurantDishes, activeCategory, searchQuery]);
 
@@ -101,7 +100,6 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
 
   const deliveryTime =
     "25–35 min";
-  const deliveryFeeText = "Rs. 70–120"; // < Rs. 300: Rs. 120, Rs. 300+: Rs. 70 (siteConfig rule)
 
   const getDishQtyInCart = (dishId: string) =>
     (cartItems || [])
@@ -131,27 +129,32 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
             Back
           </button>
 
-          {isRestaurantClosed && (
-            <span className="px-3 py-1.5 rounded-xl bg-red-600 text-white text-xs font-black shadow-md">
-              Closed Now
-            </span>
-          )}
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full backdrop-blur-md border border-white/25 text-white text-[11px] font-extrabold shadow-md ${
+              isRestaurantClosed ? "bg-[#B91C1C]/95" : "bg-[#15803D]/95"
+            }`}
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-white" aria-hidden="true" />
+            {isRestaurantClosed
+              ? "Band hai · shaam 4 baje khulega"
+              : "Khula hai"}
+          </span>
         </div>
 
         <div className="absolute bottom-4 left-4 right-4 text-white">
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight drop-shadow">
             {restaurantName}
           </h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs font-bold text-slate-100">
-            <span className="inline-flex items-center gap-1">
-              <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-              {(restaurantConfig?.rating || 4.8).toFixed(1)}
+          {/* Bharose wali line: pehle yahan baghair asal review ke 4.8
+              rating dikhti thi, wo hata di — ab asal baat likhi hai. */}
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-3 py-1.5 text-[11.5px] font-extrabold leading-snug text-white">
+            <ShieldCheck className="w-4 h-4 shrink-0 text-pink-200" aria-hidden="true" />
+            {deliveryTime} me ghar par · Paisay khana milne par (COD)
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-3 text-xs font-bold text-slate-100">
+            <span className="inline-flex items-center rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-2.5 py-0.5 tabular-nums">
+              Rs. 300+ par delivery sirf Rs. 70
             </span>
-            <span className="inline-flex items-center gap-1">
-              <Clock className="w-3.5 h-3.5 text-pink-300" />
-              {deliveryTime}
-            </span>
-            <span>Delivery {deliveryFeeText} (Rs. 300 se kam par Rs. 120)</span>
             <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5">
               <Clock className="w-3.5 h-3.5 text-pink-300" />
               {restaurantHoursText(restaurantName)}
@@ -187,9 +190,19 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={`Search in ${restaurantName}...`}
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#D70F64] focus:bg-white"
+              placeholder={`${restaurantName} me khana dhoondein — zinger, pizza, roll...`}
+              className="w-full min-h-[44px] pl-10 pr-11 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#D70F64] focus:bg-white"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label="Search saaf karein"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-full text-slate-500 hover:text-[#D70F64] hover:bg-pink-50 cursor-pointer active:scale-95 transition-transform"
+              >
+                ×
+              </button>
+            )}
           </div>
 
           <div className="flex gap-2 overflow-x-auto pb-0.5 no-scrollbar">
@@ -198,13 +211,14 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
                 key={cat}
                 type="button"
                 onClick={() => setActiveCategory(cat)}
-                className={`shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-black transition-all ${
+                aria-pressed={activeCategory === cat}
+                className={`shrink-0 min-h-[40px] px-4 py-2 rounded-full text-xs font-black transition-[color,background-color,transform] duration-180 active:scale-95 cursor-pointer ${
                   activeCategory === cat
-                    ? "bg-[#D70F64] text-white shadow-sm"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    ? "bg-[#D70F64] text-white shadow-[0_6px_16px_rgba(215,15,100,0.30)]"
+                    : "bg-slate-100 text-slate-700 hover:bg-pink-50 hover:text-[#D70F64]"
                 }`}
               >
-                {cat}
+                {cat === "All" ? "Saare" : cat}
               </button>
             ))}
           </div>
@@ -212,10 +226,29 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
 
         {/* Dish Grid */}
         {filteredDishes.length === 0 ? (
-          <div className="py-14 text-center bg-white rounded-3xl border border-slate-200/70">
-            <Sparkles className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-            <p className="text-sm font-black text-slate-800">No dishes matched</p>
-            <p className="text-xs text-slate-500 mt-1">Try another search term or category.</p>
+          <div className="py-12 px-6 text-center bg-white rounded-3xl border border-slate-200/70">
+            <span className="mx-auto mb-3 flex w-14 h-14 items-center justify-center rounded-full bg-zinc-100 border border-zinc-200">
+              <Search className="w-6 h-6 text-[#D70F64]" aria-hidden="true" />
+            </span>
+            <p className="text-base font-black text-slate-900">
+              {searchQuery
+                ? `"${searchQuery}" yahan nahi mila`
+                : "Is category me abhi koi item nahi"}
+            </p>
+            <p className="text-xs font-medium text-slate-500 mt-1.5 leading-relaxed">
+              Zinger, pizza, roll ya broast likh kar dekhein, ya saara menu
+              khol lein.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery("");
+                setActiveCategory("All");
+              }}
+              className="mt-4 min-h-[44px] px-6 rounded-full bg-[#D70F64] hover:bg-[#b80c55] text-white text-xs font-black cursor-pointer active:scale-95 transition-transform"
+            >
+              Saara menu dekhein
+            </button>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
@@ -262,14 +295,14 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
                     <div className="mt-3 flex items-center justify-between gap-2">
                       <div className="flex items-baseline gap-1.5">
                         {dish.sizes && dish.sizes.length > 1 ? (
-                          <span className="text-[11px] font-black text-slate-900 leading-tight">
+                          <span className="text-[11.5px] font-black text-[#D70F64] leading-tight tabular-nums">
                             {dish.sizes
                               .map((sz) => `${sz.name} Rs. ${sz.price}`)
                               .join("  ·  ")}
                           </span>
                         ) : (
                           <>
-                            <span className="text-sm font-black text-slate-900">
+                            <span className="text-base font-black text-[#D70F64] tabular-nums">
                               Rs. {displayPrice}
                             </span>
                             {dish.discountPrice && dish.discountPrice < dish.price && (
@@ -292,14 +325,18 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
                             onAddToCart(dish, 1);
                           }
                         }}
-                        className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
+                        className={`inline-flex items-center justify-center gap-1 min-h-[40px] px-4 py-2 rounded-full text-xs font-black transition-[color,background-color,transform] duration-180 ${
                           unavailable
                             ? "bg-slate-100 text-slate-400 cursor-not-allowed"
                             : "bg-[#D70F64] hover:bg-[#b80c55] text-white shadow-sm active:scale-95"
                         }`}
                       >
-                        <Plus className="w-3.5 h-3.5" />
-                        {qty > 0 ? `Add (${qty})` : "Add"}
+                        <Plus className="w-4 h-4" />
+                        {isRestaurantClosed
+                          ? "Band hai"
+                          : qty > 0
+                            ? `Add (${qty})`
+                            : "Add"}
                       </button>
                     </div>
                   </div>
@@ -367,11 +404,11 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
 
       {/* Floating Cart Bar */}
       {cartCountTotal > 0 && (
-        <div className="fixed bottom-[84px] lg:bottom-4 left-4 right-4 z-40 max-w-lg mx-auto">
+        <div className="fixed bottom-[84px] lg:bottom-4 left-4 right-4 z-40 max-w-lg mx-auto animate-slide-up">
           <button
             type="button"
             onClick={onViewCart}
-            className="w-full py-3.5 px-5 rounded-2xl bg-[#D70F64] hover:bg-[#b80c55] text-white shadow-xl shadow-pink-600/30 flex items-center justify-between font-black text-sm active:scale-[0.98] transition-all"
+            className="w-full min-h-[52px] py-3.5 px-5 rounded-2xl bg-[#D70F64]/95 backdrop-blur-md border border-white/25 hover:bg-[#b80c55] text-white shadow-xl shadow-pink-600/30 flex items-center justify-between font-black text-sm active:scale-[0.98] transition-[background-color,transform] duration-180 cursor-pointer"
           >
             <span className="inline-flex items-center gap-2">
               <span className="w-6 h-6 rounded-lg bg-white/20 flex items-center justify-center text-xs">

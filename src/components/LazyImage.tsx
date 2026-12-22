@@ -43,12 +43,9 @@ export const LazyImage: React.FC<LazyImageProps> = ({
   };
 
   return (
-    <div className={`relative overflow-hidden bg-slate-100 ${className}`}>
+    <div className={`relative overflow-hidden bg-[#EBEBF2] dark:bg-[#1D1D26] ${className}`}>
       {!loaded && (
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-slate-100 via-slate-200/70 to-slate-100 animate-pulse"
-        />
+        <div aria-hidden="true" className="absolute inset-0 skeleton-box" />
       )}
       <img
         ref={(el) => {
