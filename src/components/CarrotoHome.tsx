@@ -822,7 +822,7 @@ export function PromoBannerCarousel({
       kind: "delivery-charge",
       dish: heroDish,
       kicker: "Delivery charge",
-      title: "Rs. 800 se kam par delivery Rs. 120, Rs. 800+ par Rs. 70",
+      title: "Rs. 500 se kam par delivery Rs. 120, Rs. 500+ par Rs. 70",
       sub: `Har order par delivery charge lagega, free delivery nahi hai · Cash on Delivery & Easypaisa · ${deliveryTimeText}`,
     });
     return out;
@@ -1048,7 +1048,7 @@ export function TrendingNow({
                 </p>
                 <p className="mt-1.5 inline-flex self-start items-center gap-1.5 rounded-full bg-zinc-100 dark:bg-white/[0.06] px-2.5 py-1 text-[11px] font-extrabold text-zinc-700 dark:text-zinc-200 tabular-nums">
                   <Bike className="w-3.5 h-3.5 shrink-0 text-[#15803D] dark:text-[#4ADE80]" aria-hidden="true" />
-                  Rs. 800+ par delivery sirf Rs. 70
+                  Rs. 500+ par delivery sirf Rs. 70
                 </p>
                 <button
                   type="button"

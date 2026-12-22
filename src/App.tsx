@@ -8326,7 +8326,7 @@ export default function App() {
                                     <div className="mt-1.5 text-[11px] font-bold text-white/95 flex flex-wrap items-center gap-x-2.5 gap-y-1 tabular-nums">
                                       <span>{vendorAllDishes.length} dishes</span>
                                       <span aria-hidden="true" className="text-white/50">·</span>
-                                      <span>Rs. 800+ par delivery sirf Rs. 70</span>
+                                      <span>Rs. 500+ par delivery sirf Rs. 70</span>
                                       {distanceDisplay && (
                                         <>
                                           <span aria-hidden="true" className="text-white/50">·</span>
@@ -8557,7 +8557,7 @@ export default function App() {
                         Rs. 300 me Pet Bhar
                       </h2>
                       <p className="text-[11px] sm:text-xs font-medium text-[#6E6E80] dark:text-[#A1A1B2] mb-3">
-                        Rs. 300 ya us se kam ke khane. Yaad rakho: kam se kam Rs. 400 ka order hoga, aur Rs. 800 ya zyada ke order par delivery sirf Rs. 70
+                        Rs. 300 ya us se kam ke khane. Yaad rakho: kam se kam Rs. 400 ka order hoga, aur Rs. 500 ya zyada ke order par delivery sirf Rs. 70
                       </p>
                       <div className="flex gap-3 sm:gap-5 overflow-x-auto pb-2 snap-x">
                         {homeBudgetPicks.map((dish, idx) => (
@@ -8974,6 +8974,56 @@ export default function App() {
             </a>
           )}
         </div>
+        {/* Keyword guide — band rehta hai, click par khulta hai */}
+        <details className="group mb-6 overflow-hidden rounded-2xl border border-[#E6E6EE] bg-white/60 dark:border-[#272733] dark:bg-white/[0.03]">
+          <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left [&::-webkit-details-marker]:hidden">
+            <span>
+              <span className="block text-[11px] font-semibold tracking-wide text-[#111118] dark:text-[#F5F5F8]">
+                Food Delivery in Dadu
+              </span>
+              <span className="mt-0.5 block text-[11px] leading-snug text-[#5A5A6B] dark:text-[#A3A3B5]">
+                Restaurants, pizza, burgers and zinger — delivered across Dadu City
+              </span>
+            </span>
+            <ChevronRight
+              className="h-4 w-4 shrink-0 text-[#D70F64] transition-transform duration-200 group-open:rotate-90 dark:text-[#FF4D94]"
+              aria-hidden="true"
+            />
+          </summary>
+          <div className="grid grid-cols-1 gap-4 border-t border-[#E6E6EE] px-4 py-4 text-xs leading-relaxed text-[#5A5A6B] dark:border-[#272733] dark:text-[#A3A3B5] sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <h4 className="text-[11px] font-semibold tracking-wide text-[#111118] dark:text-[#F5F5F8]">
+                Online Food Delivery
+              </h4>
+              <p>
+                Dadu Food is a local online food delivery service for Dadu City. If you
+                are searching for food delivery near me or fast food delivery near me,
+                you can browse the menu, place your order and pay cash on delivery.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <h4 className="text-[11px] font-semibold tracking-wide text-[#111118] dark:text-[#F5F5F8]">
+                Restaurants in Dadu
+              </h4>
+              <p>
+                From a favourite Dadu restaurant to other well-known restaurants in
+                Dadu, our food delivery Dadu service brings local kitchens to your
+                door. We work to offer the best food delivery in Dadu — hot, fresh
+                and on time.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <h4 className="text-[11px] font-semibold tracking-wide text-[#111118] dark:text-[#F5F5F8]">
+                Pizza, Burger &amp; Zinger
+              </h4>
+              <p>
+                Popular choices include the pizza Dadu families love, a juicy burger
+                Dadu style, and the crispy zinger Dadu customers order again and
+                again, along with BBQ, rolls, karahi and more.
+              </p>
+            </div>
+          </div>
+        </details>
         <div className="pt-4 border-t border-[#E6E6EE] dark:border-[#272733] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
           <p className="font-bold text-[#111118] dark:text-[#F5F5F8]">
             © {new Date().getFullYear()} Dadu Food Delivery Services. All Rights Reserved.

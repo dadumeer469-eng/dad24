@@ -450,7 +450,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               {deliveryTime} · Paisay khana milne par (COD)
             </span>
             <span className="inline-flex items-center rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-2 py-1 whitespace-nowrap tabular-nums">
-              Rs. 800+ par delivery Rs. 70
+              Rs. 500+ par delivery Rs. 70
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-2 py-1 whitespace-nowrap">
               <Clock className="w-3.5 h-3.5 text-pink-300" aria-hidden="true" />

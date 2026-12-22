@@ -2,22 +2,22 @@
 // Single source of truth for user-facing fee/time/hours so every screen
 // shows the same numbers. Admin panel data is NOT deleted; these flags
 // only control what the user panel shows/charges.
-export const DELIVERY_FEE_RS = 70; // standard fee (order Rs. 800 ya zyada)
-export const SMALL_ORDER_THRESHOLD_RS = 800;
-export const SMALL_ORDER_DELIVERY_FEE_RS = 120; // order Rs. 800 se kam
+export const DELIVERY_FEE_RS = 70; // standard fee (order Rs. 500 ya zyada)
+export const SMALL_ORDER_THRESHOLD_RS = 500;
+export const SMALL_ORDER_DELIVERY_FEE_RS = 120; // order Rs. 500 se kam
 export const MIN_ORDER_RS = 400; // is se kam order nahi hoga (user, 22 Dec 2026)
 export const MIN_ORDER_TEXT =
   "Kam se kam Rs. 400 ka order hoga — kuch aur add karein.";
 export const DELIVERY_FEE_RULE_TEXT =
-  "Kam se kam Rs. 400 ka order hoga. Delivery charge har order par lagega: Rs. 800 se kam order par Rs. 120, Rs. 800 ya zyada par Rs. 70. Free delivery nahi hai.";
+  "Kam se kam Rs. 400 ka order hoga. Delivery charge har order par lagega: Rs. 500 se kam order par Rs. 120, Rs. 500 ya zyada par Rs. 70. Free delivery nahi hai.";
 export const DELIVERY_FEE_RULE_SHORT =
-  "Delivery Rs. 120 (order Rs. 800 se kam) \u00b7 Rs. 70 (Rs. 800 ya zyada)";
+  "Delivery Rs. 120 (order Rs. 500 se kam) \u00b7 Rs. 70 (Rs. 500 ya zyada)";
 
 /**
  * THE delivery charge rule (user, 22 Dec 2026) — single source of truth.
  * Minimum order Rs. 400. Koi order free nahi: har delivery order par
- * charge lagega. Items subtotal Rs. 800 se kam -> Rs. 120;
- * Rs. 800 ya zyada -> Rs. 70.
+ * charge lagega. Items subtotal Rs. 500 se kam -> Rs. 120;
+ * Rs. 500 ya zyada -> Rs. 70.
  * First order / bara order / grocery / medicine — sab par yehi rule.
  * Empty cart (subtotal 0) par koi order nahi banta, is liye 0.
  */

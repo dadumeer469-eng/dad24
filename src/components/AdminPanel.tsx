@@ -4603,7 +4603,7 @@ export default function AdminPanel({
                   Delivery Fees, Site Tax &amp; Night Surcharge
                 </h4>
                 <p className="text-[10.5px] text-white/70 font-medium leading-relaxed">
-                  Delivery charge rule (22 Dec 2026): kam se kam Rs. 400 ka order hoga, har order par charge lagega — Rs. 800 se kam order par Rs. 120, Rs. 800 ya zyada par Rs. 70. Free delivery, first-order free, double fee, site tax, night surcharge aur priority extra sab BAND hain; neeche wale purane inputs ab charge par asar nahi karte.
+                  Delivery charge rule (22 Dec 2026): kam se kam Rs. 400 ka order hoga, har order par charge lagega — Rs. 500 se kam order par Rs. 120, Rs. 500 ya zyada par Rs. 70. Free delivery, first-order free, double fee, site tax, night surcharge aur priority extra sab BAND hain; neeche wale purane inputs ab charge par asar nahi karte.
                 </p>
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div>
