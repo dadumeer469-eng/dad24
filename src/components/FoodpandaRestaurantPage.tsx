@@ -176,7 +176,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
         if (cat) setActiveCategory((prev) => (prev === cat ? prev : cat));
       },
       // Upar chipki pattiyon ke neeche wala hissa hi "active" mana jaye.
-      { rootMargin: "-180px 0px -62% 0px", threshold: 0 },
+      { rootMargin: "-162px 0px -62% 0px", threshold: 0 },
     );
     els.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
@@ -205,7 +205,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
     const el = document.getElementById(categorySectionId(initialCategory));
     if (el) {
       initialScrollDoneRef.current = true;
-      const top = el.getBoundingClientRect().top + window.scrollY - 186;
+      const top = el.getBoundingClientRect().top + window.scrollY - 162;
       window.scrollTo({ top: Math.max(0, top), behavior: "instant" as ScrollBehavior });
     }
   }, [initialCategory, sections]);
@@ -219,7 +219,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
     if (!el) return;
     // Chipke header + category patti ke neeche section ka sar aaye.
     const top =
-      el.getBoundingClientRect().top + window.scrollY - (cat === "All" ? 64 : 186);
+      el.getBoundingClientRect().top + window.scrollY - (cat === "All" ? 60 : 162);
     window.scrollTo({
       top: Math.max(0, top),
       behavior: reducedMotion ? "auto" : "smooth",
@@ -504,24 +504,24 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
             khud badalta hai, tap par section par smooth le jati hai. */}
         <div
           id="restaurant-menu-top"
-          className="sticky top-16 z-30 bg-white rounded-2xl border border-slate-200/80 p-3 shadow-[0_6px_20px_rgba(15,23,42,0.08)] space-y-3 scroll-mt-20"
+          className="sticky top-[60px] z-30 mx-1.5 bg-white/90 backdrop-blur-md rounded-[20px] border border-slate-200/70 p-1.5 shadow-[0_4px_16px_rgba(15,23,42,0.07)] space-y-1.5 scroll-mt-[64px]"
         >
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               id="restaurant-search-input"
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={`${restaurantName} me khana dhoondein — zinger, pizza, roll...`}
-              className="w-full min-h-[44px] pl-10 pr-11 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#D70F64] focus:bg-white"
+              placeholder="Khana dhoondein — zinger, pizza, roll..."
+              className="w-full h-9 min-h-[36px] pl-9 pr-9 py-1.5 rounded-full bg-slate-100/80 border border-transparent text-[13px] font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#D70F64]/60 focus:bg-white"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
                 aria-label="Search saaf karein"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-full text-slate-500 hover:text-[#D70F64] hover:bg-pink-50 cursor-pointer active:scale-95 transition-transform"
+                className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-full text-slate-500 hover:text-[#D70F64] hover:bg-pink-50 cursor-pointer active:scale-95 transition-transform"
               >
                 ×
               </button>
@@ -530,7 +530,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
 
           <div
             ref={chipsScrollerRef}
-            className="relative flex gap-2 overflow-x-auto pb-0.5 no-scrollbar"
+            className="relative flex gap-1.5 overflow-x-auto no-scrollbar"
           >
             {categories.map((cat) => {
               const isActive = activeCategory === cat;
@@ -544,18 +544,21 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
                   type="button"
                   onClick={() => scrollToCategory(cat)}
                   aria-pressed={isActive}
-                  className={`relative shrink-0 min-h-[40px] px-4 py-2 rounded-full text-xs font-black cursor-pointer active:scale-95 transition-transform ${
-                    isActive
-                      ? "text-white"
-                      : "bg-slate-100 text-slate-700 hover:bg-pink-50 hover:text-[#D70F64]"
+                  className={`relative shrink-0 min-h-[40px] px-3.5 rounded-full text-[11.5px] font-black cursor-pointer active:scale-95 transition-transform ${
+                    isActive ? "text-white" : "text-slate-700 hover:text-[#D70F64]"
                   }`}
                 >
-                  {isActive && (
+                  {isActive ? (
                     <motion.span
                       layoutId="restaurant-category-pill"
                       aria-hidden="true"
                       transition={reducedMotion ? { duration: 0 } : springSnappy}
-                      className="absolute inset-0 rounded-full bg-[#D70F64] shadow-[0_6px_16px_rgba(215,15,100,0.30)]"
+                      className="absolute inset-x-0 inset-y-[3px] rounded-full bg-[#D70F64] shadow-[0_4px_12px_rgba(215,15,100,0.28)]"
+                    />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-0 inset-y-[3px] rounded-full bg-slate-100"
                     />
                   )}
                   <span className="relative z-10">{cat === "All" ? "Saare" : cat}</span>
@@ -619,7 +622,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               id={categorySectionId(section.category)}
               data-category={section.category}
               aria-label={section.category}
-              className="scroll-mt-[190px]"
+              className="scroll-mt-[164px]"
             >
               <h2 className="text-sm sm:text-base font-black tracking-tight text-slate-900 pt-2 pb-2.5">
                 {section.category}
