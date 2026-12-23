@@ -7,6 +7,13 @@
   "orientation": "portrait",
   "background_color": "#f7f4ee",
   "theme_color": "#E21B70",
+  "prefer_related_applications": false,
+  "related_applications": [
+    {
+      "platform": "play",
+      "id": "com.dadufood.zavii.panel"
+    }
+  ],
   "icons": [
     {
       "src": "/logo.svg",

@@ -52,6 +52,7 @@ import {
   X,
 } from "lucide-react";
 import { auth, cleanObject, db } from "../firebase";
+import ApkDownloadPopup from "./ApkDownloadPopup";
 import type { Dish, Order, SystemSettings, UserProfile } from "../types";
 import {
   formatTime12h,
@@ -1497,6 +1498,7 @@ export default function RestaurantPanel({
 
   return (
     <div className="min-h-screen bg-zinc-100 text-zinc-900 font-sans pb-24 sm:pb-10">
+      <ApkDownloadPopup restaurantName={restaurantName} />
       {/* Upar wala hissa: naam, Khuli/Band halat, timing, Bahir Niklein */}
       <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-zinc-200">
         <div className="max-w-3xl mx-auto px-3 sm:px-4 py-2 flex items-center justify-between gap-2">
