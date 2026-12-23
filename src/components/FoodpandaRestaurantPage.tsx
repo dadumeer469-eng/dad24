@@ -24,8 +24,12 @@ import { getDefaultRestaurantImage } from "../data";
 import { LazyImage } from "./LazyImage";
 import { RollingPrice } from "./CartMotionEffects";
 import { springSmooth, springSnappy, usePrefersReducedMotion } from "../utils/motion";
-import { restaurantHoursText, openingTimeDisplay } from "../config/siteConfig";
-import { matchesFoodSearch } from "../utils/catalogNormalizer";
+import {
+  deliveryFeeShortTextForRestaurant,
+  restaurantHoursText,
+  openingTimeDisplay,
+} from "../config/siteConfig";
+import { findRestaurantStatus, matchesFoodSearch } from "../utils/catalogNormalizer";
 import { useBodyScrollLock } from "../utils/useBodyScrollLock";
 
 interface FoodpandaRestaurantPageProps {
@@ -450,7 +454,10 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               {deliveryTime} · Paisay khana milne par (COD)
             </span>
             <span className="inline-flex items-center rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-2 py-1 whitespace-nowrap tabular-nums">
-              Rs. 500+ par delivery Rs. 70
+              {deliveryFeeShortTextForRestaurant(
+                restaurantName,
+                findRestaurantStatus(deliverySettings?.restaurantStatuses, restaurantName),
+              )}
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-2 py-1 whitespace-nowrap">
               <Clock className="w-3.5 h-3.5 text-pink-300" aria-hidden="true" />

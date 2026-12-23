@@ -7183,6 +7183,7 @@ export default function App() {
       ),
     deliveryTimeText: deliveryTimeTextSetting || "25–35 min",
     foodDeliveryFee,
+    deliveryFeeOverrides: deliverySettings?.restaurantStatuses,
     isRiderRangeExceeded,
   };
 
@@ -7514,6 +7515,7 @@ export default function App() {
                       : DIRECTORY_RESTAURANTS
                     ).filter((r) => !homeHiddenRestaurants.has(restaurantNameKey(r.name)))}
                     dishCounts={directoryDishCounts}
+                    deliveryFeeOverrides={deliverySettings?.restaurantStatuses}
                     onViewMenu={(restaurantName) => handleRestaurantClick(restaurantName)}
                     onGoHome={handleGoToFoodHome}
                     onGoToPartner={() => navigateToInfoPage("partner-with-us")}
@@ -7670,6 +7672,7 @@ export default function App() {
                   }}
                   deliveryTimeText={deliveryTimeTextSetting || "25–35 min"}
                   foodDeliveryFee={foodDeliveryFee}
+                  deliveryFeeOverrides={deliverySettings?.restaurantStatuses}
                   isRiderRangeExceeded={isRiderRangeExceeded}
                 />
 

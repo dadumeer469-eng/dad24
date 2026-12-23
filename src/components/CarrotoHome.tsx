@@ -40,7 +40,14 @@
 // hero </section>, before the thin pink route line. FilterChipsRow replaces
 // the chips div inside #catalog-section in place.
 
-import { openingTimeDisplay, restaurantPriorityRank } from "../config/siteConfig";
+import {
+  DELIVERY_FEE_RULE_SHORT,
+  deliveryFeesForRestaurant,
+  deliveryFeeShortTextForRestaurant,
+  openingTimeDisplay,
+  restaurantPriorityRank,
+} from "../config/siteConfig";
+import type { DeliveryFeeOverride } from "../config/siteConfig";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
@@ -69,7 +76,7 @@ import type { LucideIcon } from "lucide-react";
 import { springSnappy } from "../utils/motion";
 import { LazyImage } from "./LazyImage";
 import { DIRECTORY_RESTAURANTS } from "./DirectoryView";
-import { restaurantNameKey } from "../utils/catalogNormalizer";
+import { findRestaurantStatus, restaurantNameKey } from "../utils/catalogNormalizer";
 import type { Dish, FoodCategory } from "../types";
 
 export type CarrotoQuickFilter =
@@ -163,9 +170,15 @@ function useVendorImageByName(dishes: Dish[]): Map<string, string> {
   }, [dishes]);
 }
 
-function feeText(_foodDeliveryFee?: number, _isRiderRangeExceeded?: boolean): string {
-  // Delivery rule: Rs. 500 se kam order par Rs. 120, Rs. 500+ par Rs. 70 (Puff & Stuff Rs. 200/150).
-  return "Rs. 70–120";
+/** Dish ke apne restaurant ka delivery range (Rs. 500+ wala – Rs. 500 se
+ *  kam wala): Zavii/D Pizza "Rs. 70–120", Puff & Stuff "Rs. 150–200".
+ *  Admin override (restaurantStatuses) set ho to wohi jeet-ta hai. */
+function feeText(
+  restaurantName?: string | null,
+  override?: DeliveryFeeOverride | null,
+): string {
+  const fees = deliveryFeesForRestaurant(restaurantName, override);
+  return `Rs. ${fees.standardFee}–${fees.smallOrderFee}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -204,6 +217,8 @@ export interface CarrotoDishCardProps {
   openingTime?: string;
   deliveryTimeText?: string;
   foodDeliveryFee?: number;
+  /** Admin per-restaurant delivery-fee overrides (restaurantStatuses). */
+  deliveryFeeOverrides?: Record<string, DeliveryFeeOverride>;
   isRiderRangeExceeded?: boolean;
   quantityInCart?: number;
   onAddToCart: (dish: Dish) => void;
@@ -220,6 +235,7 @@ export const CarrotoDishCard = React.memo(function CarrotoDishCard({
   openingTime,
   deliveryTimeText = DEFAULT_DELIVERY_TIME_TEXT,
   foodDeliveryFee = DEFAULT_FOOD_DELIVERY_FEE,
+  deliveryFeeOverrides,
   isRiderRangeExceeded = false,
   quantityInCart = 0,
   onAddToCart,
@@ -376,7 +392,7 @@ export const CarrotoDishCard = React.memo(function CarrotoDishCard({
             |
           </span>
           <Bike className="w-3.5 h-3.5 shrink-0 text-[#15803D] dark:text-[#4ADE80]" aria-hidden="true" />
-          {feeText(foodDeliveryFee, isRiderRangeExceeded)}
+          {feeText(dish.restaurantName, findRestaurantStatus(deliveryFeeOverrides, dish.restaurantName))}
         </p>
         <p className="flex items-baseline gap-1.5 flex-wrap mt-auto pt-0.5">
           <span className="font-extrabold text-base text-[#E21B70] dark:text-[#FF4D94] tabular-nums">
@@ -404,6 +420,7 @@ export interface CarrotoDishRailProps {
   openingTimeByRestaurant?: (restaurantName?: string) => string | undefined;
   deliveryTimeText?: string;
   foodDeliveryFee?: number;
+  deliveryFeeOverrides?: Record<string, DeliveryFeeOverride>;
   isRiderRangeExceeded?: boolean;
 }
 
@@ -423,6 +440,7 @@ function dishRailCards(
         openingTime={props.openingTimeByRestaurant?.(rName)}
         deliveryTimeText={props.deliveryTimeText}
         foodDeliveryFee={props.foodDeliveryFee}
+        deliveryFeeOverrides={props.deliveryFeeOverrides}
         isRiderRangeExceeded={props.isRiderRangeExceeded}
         quantityInCart={props.getQuantityInCart?.(dish.id) ?? 0}
         onAddToCart={props.onAddToCart}
@@ -822,7 +840,7 @@ export function PromoBannerCarousel({
       kind: "delivery-charge",
       dish: heroDish,
       kicker: "Delivery charge",
-      title: "Rs. 500 se kam par delivery Rs. 120, Rs. 500+ par Rs. 70",
+      title: DELIVERY_FEE_RULE_SHORT,
       sub: `Har order par delivery charge lagega, free delivery nahi hai · Cash on Delivery & Easypaisa · ${deliveryTimeText}`,
     });
     return out;
@@ -952,6 +970,10 @@ export interface TrendingNowProps {
   openStatusDetail?: (restaurantName: string) => string | undefined;
   deliveryTimeText?: string;
   foodDeliveryFee?: number;
+  /** Admin per-restaurant delivery-fee overrides (restaurantStatuses) —
+   *  card par har restaurant ka apna charge dikhega (Puff Rs. 150,
+   *  Zavii/D Pizza Rs. 70), sab par ek hi hardcode nahi. */
+  deliveryFeeOverrides?: Record<string, DeliveryFeeOverride>;
   isRiderRangeExceeded?: boolean;
 }
 
@@ -964,6 +986,7 @@ export function TrendingNow({
   openStatusDetail,
   deliveryTimeText = DEFAULT_DELIVERY_TIME_TEXT,
   foodDeliveryFee = DEFAULT_FOOD_DELIVERY_FEE,
+  deliveryFeeOverrides,
   isRiderRangeExceeded = false,
 }: TrendingNowProps) {
   const vendorImages = useVendorImageByName(dishes);
@@ -1048,7 +1071,10 @@ export function TrendingNow({
                 </p>
                 <p className="mt-1.5 inline-flex self-start items-center gap-1.5 rounded-full bg-zinc-100 dark:bg-white/[0.06] px-2.5 py-1 text-[11px] font-extrabold text-zinc-700 dark:text-zinc-200 tabular-nums">
                   <Bike className="w-3.5 h-3.5 shrink-0 text-[#15803D] dark:text-[#4ADE80]" aria-hidden="true" />
-                  Rs. 500+ par delivery sirf Rs. 70
+                  {deliveryFeeShortTextForRestaurant(
+                    restaurant.name,
+                    findRestaurantStatus(deliveryFeeOverrides, restaurant.name),
+                  )}
                 </p>
                 <button
                   type="button"
