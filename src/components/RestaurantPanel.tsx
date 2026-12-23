@@ -10,6 +10,7 @@ import {
   orderBy,
   query,
   runTransaction,
+  serverTimestamp,
   updateDoc,
   where,
 } from "firebase/firestore";
@@ -20,6 +21,13 @@ import {
 } from "firebase/auth";
 import {
   AlertTriangle,
+  Bell,
+  BellOff,
+  Bike,
+  CalendarDays,
+  ChefHat,
+  MapPin,
+  PackageCheck,
   CheckCircle2,
   ClipboardList,
   Clock,
@@ -63,7 +71,10 @@ import {
  * Sirf ye kaam, is se zyada kuch nahi:
  *  1. Dukaan Khuli/Band (settings/delivery_config ke restaurantStatuses
  *     me apne naam ka isTemporarilyUnavailable).
- *  2. Apne orders dekhna (order WhatsApp par hi jata hai, ye sirf record hai).
+ *  2. Apne orders: naya order aaye to ring wali ghanti, Order Accept,
+ *     Banana Shuru, Rider Ko De Diya, Delivery Ho Gayi — status yahin
+ *     se badalta hai (order WhatsApp par bhi aata rahega). Aaj/kal/
+ *     hafta/mahina/total orders aur income bhi yahin dikhti hai.
  *  3. Apne items: price (size wale ki size price bhi), Chalu/Band, naya
  *     item ADD, naam/description/category/tasveer badalna, aur apna item
  *     DELETE (confirm ke saath). Save admin wale tareeke se hota hai:
@@ -166,6 +177,60 @@ function formatOrderTime(ms: number): string {
   } catch {
     return new Date(ms).toLocaleString();
   }
+}
+
+/** Order ki haalat — badge, rang aur agla button aik hi jagah se. */
+function orderStatusInfo(status?: string): {
+  key: string;
+  label: string;
+  cls: string;
+  nextStatus?: string;
+  nextLabel?: string;
+} {
+  const st = String(status || "pending").toLowerCase();
+  if (st === "delivered" || st === "completed")
+    return {
+      key: "delivered",
+      label: "Delivery Ho Gayi",
+      cls: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    };
+  if (st === "cancelled" || st === "canceled")
+    return {
+      key: "cancelled",
+      label: "Cancel Ho Gaya",
+      cls: "bg-zinc-100 text-zinc-500 border-zinc-200",
+    };
+  if (["out_for_delivery", "on_the_way", "picked_up", "dispatched"].includes(st))
+    return {
+      key: "out",
+      label: "Rider Nikal Gaya",
+      cls: "bg-blue-50 text-blue-700 border-blue-200",
+      nextStatus: "delivered",
+      nextLabel: "Delivery Ho Gayi",
+    };
+  if (st === "preparing")
+    return {
+      key: "preparing",
+      label: "Ban Raha Hai",
+      cls: "bg-amber-50 text-amber-800 border-amber-200",
+      nextStatus: "out_for_delivery",
+      nextLabel: "Order Tayyar — Rider Ko De Diya",
+    };
+  if (st === "accepted")
+    return {
+      key: "accepted",
+      label: "Accept Ho Gaya",
+      cls: "bg-amber-50 text-amber-800 border-amber-200",
+      nextStatus: "preparing",
+      nextLabel: "Banana Shuru Karein",
+    };
+  return {
+    key: "new",
+    label: "Naya Order",
+    cls: "bg-pink-50 text-[#D70F64] border-pink-200",
+    nextStatus: "accepted",
+    nextLabel: "Order Accept Karein",
+  };
 }
 
 function isPermissionError(err: any): boolean {
@@ -566,7 +631,7 @@ export default function RestaurantPanel({
       query(
         collection(db, "orders"),
         where("restaurantName", "==", restaurantName),
-        limit(200),
+        limit(1000),
       ),
       (snap) => {
         snap.forEach((d) => byId.set(d.id, { ...d.data(), id: d.id } as Order));
@@ -615,10 +680,197 @@ export default function RestaurantPanel({
   const todayOrders = orders.filter((o) => pktDateKey(orderMs(o)) === todayKey);
   const oldOrders = orders.filter((o) => pktDateKey(orderMs(o)) !== todayKey);
   const shownOrders = orderTab === "today" ? todayOrders : oldOrders;
-  const todayTotal = todayOrders.reduce(
-    (sum, o) => sum + (Number(o.grandTotal ?? o.totalPrice) || 0),
-    0,
-  );
+
+  // ---- Order aur income ki tafseel: aaj, kal, hafta, mahina, total ----
+  // Cancel orders ginti/income me nahi aate. Income = kul sale
+  // (delivery samait), jaisi pehle "Aaj ki Sale" me dikhti thi.
+  const orderStats = (() => {
+    const now = Date.now();
+    const yesterdayKey = pktDateKey(now - 24 * 60 * 60 * 1000);
+    const monthKey = todayKey.slice(0, 7);
+    const weekStart = now - 7 * 24 * 60 * 60 * 1000;
+    const buckets = {
+      today: { count: 0, income: 0 },
+      yesterday: { count: 0, income: 0 },
+      week: { count: 0, income: 0 },
+      month: { count: 0, income: 0 },
+      total: { count: 0, income: 0 },
+    };
+    for (const o of orders) {
+      if (orderStatusInfo(o.status).key === "cancelled") continue;
+      const ms = orderMs(o);
+      const key = ms ? pktDateKey(ms) : "";
+      const amount = Number(o.grandTotal ?? o.totalPrice) || 0;
+      const add = (b: { count: number; income: number }) => {
+        b.count += 1;
+        b.income += amount;
+      };
+      add(buckets.total);
+      if (key === todayKey) add(buckets.today);
+      if (key === yesterdayKey) add(buckets.yesterday);
+      if (ms && ms >= weekStart) add(buckets.week);
+      if (key.startsWith(monthKey)) add(buckets.month);
+    }
+    return buckets;
+  })();
+
+  // ---- Order status badalna: Accept -> Ban Raha -> Rider -> Delivery ----
+  const [busyOrderId, setBusyOrderId] = useState("");
+  const changeOrderStatus = async (order: Order, nextStatus: string) => {
+    if (busyOrderId) return;
+    setBusyOrderId(order.id);
+    const stampField =
+      nextStatus === "accepted"
+        ? "acceptedAt"
+        : nextStatus === "preparing"
+          ? "preparingAt"
+          : nextStatus === "out_for_delivery"
+            ? "outForDeliveryAt"
+            : "deliveredAt";
+    try {
+      await updateDoc(doc(db, "orders", order.id), {
+        status: nextStatus,
+        [stampField]: serverTimestamp(),
+        ...(nextStatus === "delivered"
+          ? { deliveryCompletedAt: serverTimestamp() }
+          : {}),
+        updatedAt: serverTimestamp(),
+      });
+      setOrders((prev) =>
+        prev.map((o) => (o.id === order.id ? { ...o, status: nextStatus } : o)),
+      );
+      setRingingIds((prev) => prev.filter((id) => id !== order.id));
+      showNotice(
+        true,
+        nextStatus === "accepted"
+          ? "Order accept ho gaya. Ab banana shuru karein."
+          : nextStatus === "preparing"
+            ? "Order ban raha hai — customer ko bhi yehi dikhega."
+            : nextStatus === "out_for_delivery"
+              ? "Rider nikal gaya — order tayyar kar ke de diya gaya."
+              : "Delivery ho gayi. Order mukammal!",
+      );
+    } catch (err: any) {
+      console.warn("[restaurant] order status:", err?.code || err);
+      showNotice(
+        false,
+        isPermissionError(err)
+          ? "Status save nahi hua. Malik ko batayein — database ki ijazat (Firestore rules) update karni hogi."
+          : "Status save nahi hua. Internet check karke dobara try karein.",
+      );
+    } finally {
+      setBusyOrderId("");
+    }
+  };
+
+  // ---- Naye order par ring wali ghanti (music nahi) ----
+  // Pehli list baseline hai: purane orders par ghanti nahi bajti.
+  // Sirf naya (accept na hua) order bajata hai; accept/delivery ho
+  // jaye to ghanti khud band. Browser awaz tabhi deta hai jab page
+  // par aik dafa click/tap ho chuka ho — banner phir bhi dikhta hai.
+  const [ringOn, setRingOn] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("restaurant_ring_on") !== "off";
+    } catch {
+      return true;
+    }
+  });
+  const [ringingIds, setRingingIds] = useState<string[]>([]);
+  const seenOrderIdsRef = useRef<Set<string> | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const ringTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (ordersLoading) return;
+    if (seenOrderIdsRef.current === null) {
+      seenOrderIdsRef.current = new Set(orders.map((o) => o.id));
+      return;
+    }
+    const fresh = orders.filter(
+      (o) =>
+        !seenOrderIdsRef.current!.has(o.id) &&
+        orderStatusInfo(o.status).key === "new" &&
+        Date.now() - orderMs(o) < 30 * 60 * 1000,
+    );
+    orders.forEach((o) => seenOrderIdsRef.current!.add(o.id));
+    if (fresh.length > 0) {
+      setRingingIds((prev) => [...new Set([...prev, ...fresh.map((o) => o.id)])]);
+    }
+    // Jo order accept/delivery ho gaya, us ki ghanti band.
+    setRingingIds((prev) =>
+      prev.filter((id) => {
+        const o = orders.find((x) => x.id === id);
+        return o && orderStatusInfo(o.status).key === "new";
+      }),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, ordersLoading]);
+
+  const playRingBurst = () => {
+    try {
+      const Ctx =
+        window.AudioContext || (window as any).webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtxRef.current) audioCtxRef.current = new Ctx();
+      const ctx = audioCtxRef.current;
+      if (ctx.state === "suspended") void ctx.resume();
+      const t0 = ctx.currentTime;
+      const dur = 1.6;
+      // Asli telephone ghanti: do sur (1050 + 1400 Hz) 20 dafa/sec
+      // kat-kat kar bajte hain — music bilkul nahi.
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0, t0);
+      const osc1 = ctx.createOscillator();
+      osc1.type = "sine";
+      osc1.frequency.value = 1050;
+      const osc2 = ctx.createOscillator();
+      osc2.type = "sine";
+      osc2.frequency.value = 1400;
+      const am = ctx.createOscillator();
+      am.type = "square";
+      am.frequency.value = 20;
+      const amGain = ctx.createGain();
+      amGain.gain.value = 0.5;
+      am.connect(amGain);
+      amGain.connect(gain.gain);
+      gain.gain.setValueAtTime(0.28, t0);
+      gain.gain.setValueAtTime(0.28, t0 + dur - 0.08);
+      gain.gain.linearRampToValueAtTime(0, t0 + dur);
+      osc1.connect(gain);
+      osc2.connect(gain);
+      gain.connect(ctx.destination);
+      osc1.start(t0);
+      osc2.start(t0);
+      am.start(t0);
+      osc1.stop(t0 + dur);
+      osc2.stop(t0 + dur);
+      am.stop(t0 + dur);
+      if (navigator.vibrate) navigator.vibrate([400, 200, 400]);
+    } catch {
+      /* awaz na baje to banner phir bhi hai */
+    }
+  };
+
+  useEffect(() => {
+    const shouldRing = ringOn && ringingIds.length > 0;
+    if (shouldRing && ringTimerRef.current === null) {
+      playRingBurst();
+      ringTimerRef.current = window.setInterval(playRingBurst, 2400);
+    }
+    if (!shouldRing && ringTimerRef.current !== null) {
+      window.clearInterval(ringTimerRef.current);
+      ringTimerRef.current = null;
+    }
+    return () => {
+      if (ringTimerRef.current !== null) {
+        window.clearInterval(ringTimerRef.current);
+        ringTimerRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ringOn, ringingIds.length]);
+
+  const ringingOrders = orders.filter((o) => ringingIds.includes(o.id));
 
   // ---- Apne items ----
   const propDishes = useMemo(
@@ -1306,6 +1558,48 @@ export default function RestaurantPanel({
             <span>{notice.text}</span>
           </div>
         )}
+        {ringingOrders.length > 0 && (
+          <div className="fixed left-3 right-3 bottom-20 sm:left-auto sm:right-4 sm:bottom-4 sm:w-[380px] z-[140] rounded-2xl bg-gradient-to-br from-[#D70F64] to-[#8f0a45] text-white shadow-2xl p-4 border border-pink-300/40">
+            <p className="text-lg font-extrabold flex items-center gap-2">
+              <Bell className="w-6 h-6 animate-bounce" />
+              Naya Order Aaya Hai!
+            </p>
+            <p className="mt-1 text-[13px] font-medium text-pink-100 leading-snug">
+              {ringingOrders[0].userName || "Customer"} · Rs.{" "}
+              {(
+                Number(ringingOrders[0].grandTotal ?? ringingOrders[0].totalPrice) || 0
+              ).toLocaleString("en-PK")}
+              {ringingOrders.length > 1
+                ? ` · aur ${ringingOrders.length - 1} naya order bhi hai`
+                : ""}
+            </p>
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                disabled={busyOrderId === ringingOrders[0].id}
+                onClick={() => changeOrderStatus(ringingOrders[0], "accepted")}
+                className="flex-1 min-h-[46px] rounded-xl bg-white text-[#D70F64] text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition disabled:opacity-60"
+              >
+                {busyOrderId === ringingOrders[0].id ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-5 h-5" />
+                )}
+                Order Accept Karein
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRingingIds([]);
+                  goTab("orders");
+                }}
+                className="min-h-[46px] px-4 rounded-xl bg-white/15 border border-white/40 text-sm font-bold cursor-pointer active:scale-[0.98] transition"
+              >
+                Order Dekho
+              </button>
+            </div>
+          </div>
+        )}
         {settingsError && (
           <div className="rounded-xl px-3.5 py-2.5 text-[13px] font-semibold bg-amber-50 text-amber-900 border border-amber-200">
             {settingsError}
@@ -1313,22 +1607,49 @@ export default function RestaurantPanel({
         )}
 
         {/* Aaj ka khulasa + Dukaan Khuli/Band switch */}
-        <section className="bg-white rounded-2xl border border-zinc-200 shadow-[0_1px_3px_rgba(0,0,0,0.05)] overflow-hidden">
-          <div className="grid grid-cols-2 divide-x divide-zinc-100">
-            <div className="px-3.5 py-2.5 sm:px-4">
-              <p className="text-[11px] font-semibold text-zinc-500">Aaj ke Orders</p>
-              <p className="text-xl leading-6 font-bold tracking-tight">
-                {ordersLoading ? "…" : todayOrders.length}
-              </p>
-            </div>
-            <div className="px-3.5 py-2.5 sm:px-4">
-              <p className="text-[11px] font-semibold text-zinc-500">
-                Aaj ki Sale <span className="font-medium text-zinc-400">(delivery samait)</span>
-              </p>
-              <p className="text-xl leading-6 font-bold tracking-tight">
-                Rs. {todayTotal.toLocaleString("en-PK")}
-              </p>
-            </div>
+        <section
+          className="bg-white rounded-2xl border border-zinc-200 shadow-[0_1px_3px_rgba(0,0,0,0.05)] overflow-hidden"
+          data-panel-stats={`today:${orderStats.today.count}:${orderStats.today.income}|yesterday:${orderStats.yesterday.count}:${orderStats.yesterday.income}|week:${orderStats.week.count}:${orderStats.week.income}|month:${orderStats.month.count}:${orderStats.month.income}|total:${orderStats.total.count}:${orderStats.total.income}`}
+        >
+          <div className="px-3.5 pt-3 sm:px-4 flex items-center justify-between gap-2">
+            <p className="text-[13px] font-bold text-zinc-900 flex items-center gap-1.5">
+              <CalendarDays className="w-4 h-4 text-[#D70F64]" />
+              Orders aur Income
+            </p>
+            <p className="text-[11px] font-medium text-zinc-400">
+              Sale delivery samait · cancel shamil nahi
+            </p>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 px-3.5 py-3 sm:px-4">
+            {(
+              [
+                ["Aaj ke Orders", orderStats.today, true],
+                ["Kal ke Orders", orderStats.yesterday, false],
+                ["Is Hafta (7 din)", orderStats.week, false],
+                ["Is Mahina", orderStats.month, false],
+                ["Total (sab)", orderStats.total, false],
+              ] as const
+            ).map(([label, stat, highlight]) => (
+              <div
+                key={label}
+                className={`rounded-xl border px-3 py-2.5 ${
+                  highlight
+                    ? "border-pink-200 bg-pink-50/70"
+                    : "border-zinc-100 bg-zinc-50/70"
+                }`}
+              >
+                <p className="text-[11px] font-semibold text-zinc-500 leading-tight">
+                  {label}
+                </p>
+                <p className="text-xl leading-6 font-bold tracking-tight text-zinc-900">
+                  {ordersLoading ? "…" : stat.count}
+                  <span className="text-[11px] font-semibold text-zinc-400"> orders</span>
+                </p>
+                <p className="text-[13px] font-bold text-emerald-700 leading-tight">
+                  Rs. {stat.income.toLocaleString("en-PK")}
+                </p>
+              </div>
+            ))}
           </div>
           <div className="border-t border-zinc-100 px-3.5 py-2.5 sm:px-4">
             <div className="flex items-center justify-between gap-4">
@@ -1457,17 +1778,47 @@ export default function RestaurantPanel({
               <UtensilsCrossed className="w-[18px] h-[18px] text-zinc-400" />
               Mere Orders
             </h2>
-            <button
-              type="button"
-              onClick={() => setRefreshTick((t) => t + 1)}
-              className="min-h-[40px] px-3 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer active:scale-[0.97] transition"
-            >
-              <RefreshCw className="w-4 h-4" />
-              Refresh
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                aria-pressed={ringOn}
+                onClick={() => {
+                  const next = !ringOn;
+                  setRingOn(next);
+                  try {
+                    localStorage.setItem(
+                      "restaurant_ring_on",
+                      next ? "on" : "off",
+                    );
+                  } catch {
+                    /* ignore */
+                  }
+                  if (next) playRingBurst();
+                }}
+                className={`min-h-[40px] px-3 rounded-lg text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer active:scale-[0.97] transition ${
+                  ringOn
+                    ? "bg-pink-50 text-[#D70F64] border border-pink-200"
+                    : "bg-zinc-100 text-zinc-500"
+                }`}
+              >
+                {ringOn ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
+                Ghanti {ringOn ? "ON" : "OFF"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setRefreshTick((t) => t + 1)}
+                className="min-h-[40px] px-3 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer active:scale-[0.97] transition"
+              >
+                <RefreshCw className="w-4 h-4" />
+                Refresh
+              </button>
+            </div>
           </div>
           <p className="text-xs text-zinc-500 font-medium mt-0.5 leading-snug">
-            Order WhatsApp par hi aata rahega — ye sirf record hai.
+            Naya order aaye to ghanti bajegi. Order Accept karein, phir
+            Banana Shuru, Rider Ko De Diya aur Delivery Ho Gayi dabate
+            jayein — customer ko bhi yehi haalat dikhegi. Order WhatsApp
+            par bhi aata rahega.
           </p>
 
           <div className="mt-3 grid grid-cols-2 gap-1 bg-zinc-100 rounded-xl p-1">
@@ -1528,10 +1879,42 @@ export default function RestaurantPanel({
                 const itemsToShow = myItems.length > 0 ? myItems : order.items || [];
                 const total = Number(order.grandTotal ?? order.totalPrice) || 0;
                 const phone = order.userPhone || order.phone || "";
+                const info = orderStatusInfo(order.status);
+                const address =
+                  order.userAddress ||
+                  order.address ||
+                  order.deliveryAddress ||
+                  "";
+                const mapsLink =
+                  (order as any).location?.googleMapsLink ||
+                  ((order as any).userCoords?.latitude
+                    ? `https://maps.google.com/?q=${(order as any).userCoords.latitude},${(order as any).userCoords.longitude}`
+                    : "");
+                const itemsText = itemsToShow
+                  .map(
+                    (it: any) =>
+                      `${it.quantity || 1} x ${it.name}${it.selectedSize ? ` (${it.selectedSize})` : ""}`,
+                  )
+                  .join(", ");
                 return (
                   <li
                     key={order.id}
-                    className="rounded-xl border border-zinc-200 bg-white p-3"
+                    data-order-card="1"
+                    data-order-id={order.id}
+                    data-order-status={String(order.status || "pending")}
+                    data-order-name={order.userName || (order as any).name || "Customer"}
+                    data-order-phone={phone}
+                    data-order-address={address}
+                    data-order-total={total}
+                    data-order-items={itemsText}
+                    data-order-location={mapsLink}
+                    className={`rounded-xl border bg-white p-3 ${
+                      info.key === "new"
+                        ? "border-pink-300 ring-2 ring-pink-100"
+                        : info.key === "delivered"
+                          ? "border-emerald-200"
+                          : "border-zinc-200"
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -1554,6 +1937,17 @@ export default function RestaurantPanel({
                         <p className="text-[11px] font-medium text-zinc-400 mt-0.5">
                           {formatOrderTime(orderMs(order))}
                         </p>
+                        <span
+                          className={`mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold ${info.cls}`}
+                        >
+                          {info.key === "new" && <Bell className="w-3 h-3" />}
+                          {info.key === "preparing" && <ChefHat className="w-3 h-3" />}
+                          {info.key === "out" && <Bike className="w-3 h-3" />}
+                          {info.key === "delivered" && (
+                            <PackageCheck className="w-3 h-3" />
+                          )}
+                          {info.label}
+                        </span>
                       </div>
                     </div>
                     <ul className="mt-2 space-y-0.5 border-t border-zinc-100 pt-2">
@@ -1579,11 +1973,61 @@ export default function RestaurantPanel({
                         </li>
                       ))}
                     </ul>
-                    {(order.userAddress || order.address) && (
-                      <p className="mt-1.5 text-[11px] font-medium text-zinc-400 leading-snug">
-                        Pata: {order.userAddress || order.address}
+                    {address && (
+                      <p className="mt-2 text-[12px] font-medium text-zinc-500 leading-snug flex items-start gap-1">
+                        <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-zinc-400" />
+                        <span>
+                          Pata: {address}
+                          {mapsLink && (
+                            <>
+                              {" · "}
+                              <a
+                                href={mapsLink}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-bold text-[#D70F64]"
+                              >
+                                Location kholo
+                              </a>
+                            </>
+                          )}
+                        </span>
                       </p>
                     )}
+                    {info.nextStatus && info.nextLabel ? (
+                      <button
+                        type="button"
+                        disabled={busyOrderId === order.id}
+                        onClick={() =>
+                          changeOrderStatus(order, info.nextStatus!)
+                        }
+                        className={`mt-3 w-full min-h-[48px] rounded-xl text-[15px] font-extrabold text-white flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition disabled:opacity-60 ${
+                          info.key === "new"
+                            ? "bg-[#D70F64] hover:bg-[#B80C54]"
+                            : info.key === "out"
+                              ? "bg-emerald-600 hover:bg-emerald-700"
+                              : "bg-zinc-900 hover:bg-zinc-700"
+                        }`}
+                      >
+                        {busyOrderId === order.id ? (
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                        ) : info.key === "new" ? (
+                          <CheckCircle2 className="w-5 h-5" />
+                        ) : info.key === "accepted" ? (
+                          <ChefHat className="w-5 h-5" />
+                        ) : info.key === "preparing" ? (
+                          <Bike className="w-5 h-5" />
+                        ) : (
+                          <PackageCheck className="w-5 h-5" />
+                        )}
+                        {info.nextLabel}
+                      </button>
+                    ) : info.key === "delivered" ? (
+                      <p className="mt-3 rounded-xl bg-emerald-50 border border-emerald-100 px-3 py-2.5 text-[13px] font-bold text-emerald-700 flex items-center gap-1.5">
+                        <PackageCheck className="w-4 h-4" />
+                        Delivery ho gayi — order mukammal hai.
+                      </p>
+                    ) : null}
                   </li>
                 );
               })}

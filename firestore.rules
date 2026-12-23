@@ -294,9 +294,27 @@ service cloud.firestore {
         resource.data.userId == 'guest' ||
         ('userId' in resource.data && isPhoneId(resource.data.userId));
 
-      // Restaurant orders badal nahi sakta (sirf dekhna hai) — is liye
-      // neeche wale purane customer/rider raste restaurant ID par band hain.
+      // Restaurant SIRF apne order ka status aage barha sakta hai:
+      // Naya -> accepted -> preparing -> out_for_delivery -> delivered.
+      // Sirf status + waqt wale field badal sakte hain, paisa/items/
+      // customer kuch nahi. Dusre restaurant ka order kabhi nahi.
+      // Baaki purane customer/rider raste restaurant ID par band hain.
       allow update: if isAdmin() ||
+        (isOwnRestaurantOrder() &&
+         request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['status', 'acceptedAt', 'preparingAt',
+                     'outForDeliveryAt', 'deliveredAt',
+                     'deliveryCompletedAt', 'updatedAt']) &&
+         ((resource.data.get('status', 'pending') in
+             ['pending', 'payment_pending', 'confirmed'] &&
+           request.resource.data.status == 'accepted') ||
+          (resource.data.get('status', '') == 'accepted' &&
+           request.resource.data.status == 'preparing') ||
+          (resource.data.get('status', '') == 'preparing' &&
+           request.resource.data.status == 'out_for_delivery') ||
+          (resource.data.get('status', '') in
+             ['out_for_delivery', 'on_the_way', 'picked_up', 'dispatched'] &&
+           request.resource.data.status == 'delivered'))) ||
         (!isRestaurant() &&
         (((resource.data.get('status', '') == 'confirmed' ||
            resource.data.get('status', '') == 'pending') &&
