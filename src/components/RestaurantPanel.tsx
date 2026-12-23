@@ -21,6 +21,7 @@ import {
 } from "firebase/auth";
 import {
   AlertTriangle,
+  BarChart3,
   Bell,
   BellOff,
   Bike,
@@ -1059,6 +1060,9 @@ export default function RestaurantPanel({
   const [activeTab, setActiveTab] = useState<
     "orders" | "items" | "add" | "settings"
   >("orders");
+  // Orders aur Income upar jagah nahi legi — neeche "Order Detail"
+  // button dabane par khulegi, dobara dabane par band ho jayegi.
+  const [showOrderDetail, setShowOrderDetail] = useState(false);
   const goTab = (tab: "orders" | "items" | "add" | "settings") => {
     if (tab === "add" && !addOpen) {
       setAddForm(emptyItemForm());
@@ -1606,52 +1610,16 @@ export default function RestaurantPanel({
           </div>
         )}
 
-        {/* Aaj ka khulasa + Dukaan Khuli/Band switch */}
-        <section
-          className="bg-white rounded-2xl border border-zinc-200 shadow-[0_1px_3px_rgba(0,0,0,0.05)] overflow-hidden"
-          data-panel-stats={`today:${orderStats.today.count}:${orderStats.today.income}|yesterday:${orderStats.yesterday.count}:${orderStats.yesterday.income}|week:${orderStats.week.count}:${orderStats.week.income}|month:${orderStats.month.count}:${orderStats.month.income}|total:${orderStats.total.count}:${orderStats.total.income}`}
-        >
-          <div className="px-3.5 pt-3 sm:px-4 flex items-center justify-between gap-2">
-            <p className="text-[13px] font-bold text-zinc-900 flex items-center gap-1.5">
-              <CalendarDays className="w-4 h-4 text-[#D70F64]" />
-              Orders aur Income
-            </p>
-            <p className="text-[11px] font-medium text-zinc-400">
-              Sale delivery samait · cancel shamil nahi
-            </p>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 px-3.5 py-3 sm:px-4">
-            {(
-              [
-                ["Aaj ke Orders", orderStats.today, true],
-                ["Kal ke Orders", orderStats.yesterday, false],
-                ["Is Hafta (7 din)", orderStats.week, false],
-                ["Is Mahina", orderStats.month, false],
-                ["Total (sab)", orderStats.total, false],
-              ] as const
-            ).map(([label, stat, highlight]) => (
-              <div
-                key={label}
-                className={`rounded-xl border px-3 py-2.5 ${
-                  highlight
-                    ? "border-pink-200 bg-pink-50/70"
-                    : "border-zinc-100 bg-zinc-50/70"
-                }`}
-              >
-                <p className="text-[11px] font-semibold text-zinc-500 leading-tight">
-                  {label}
-                </p>
-                <p className="text-xl leading-6 font-bold tracking-tight text-zinc-900">
-                  {ordersLoading ? "…" : stat.count}
-                  <span className="text-[11px] font-semibold text-zinc-400"> orders</span>
-                </p>
-                <p className="text-[13px] font-bold text-emerald-700 leading-tight">
-                  Rs. {stat.income.toLocaleString("en-PK")}
-                </p>
-              </div>
-            ))}
-          </div>
-          <div className="border-t border-zinc-100 px-3.5 py-2.5 sm:px-4">
+        {/* Dukaan Khuli/Band switch — Orders aur Income yahan nahi,
+            neeche "Order Detail" button se khulti hai */}
+        <section className="bg-white rounded-2xl border border-zinc-200 shadow-[0_1px_3px_rgba(0,0,0,0.05)] overflow-hidden">
+          {/* APK income yahan se parhti hai — chhupa hai, jagah nahi leta */}
+          <span
+            aria-hidden="true"
+            className="hidden"
+            data-panel-stats={`today:${orderStats.today.count}:${orderStats.today.income}|yesterday:${orderStats.yesterday.count}:${orderStats.yesterday.income}|week:${orderStats.week.count}:${orderStats.week.income}|month:${orderStats.month.count}:${orderStats.month.income}|total:${orderStats.total.count}:${orderStats.total.income}`}
+          />
+          <div className="px-3.5 py-2.5 sm:px-4">
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0">
                 <p className="text-sm font-bold flex items-center gap-1.5">
@@ -1739,7 +1707,7 @@ export default function RestaurantPanel({
         {/* Bare screen par tabs upar; mobile par neeche chipki patti hai */}
         <nav
           aria-label="Panel ke hisse"
-          className="hidden sm:grid grid-cols-4 gap-1 bg-white border border-zinc-200 rounded-2xl p-1.5 shadow-[0_1px_3px_rgba(0,0,0,0.05)] sticky top-[53px] z-10"
+          className="hidden sm:grid grid-cols-5 gap-1 bg-white border border-zinc-200 rounded-2xl p-1.5 shadow-[0_1px_3px_rgba(0,0,0,0.05)] sticky top-[53px] z-10"
         >
           {panelTabs.map(({ id, label, Icon, badge }) => (
             <button
@@ -1768,6 +1736,19 @@ export default function RestaurantPanel({
               )}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setShowOrderDetail((v) => !v)}
+            aria-expanded={showOrderDetail}
+            className={`min-h-[42px] rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition ${
+              showOrderDetail
+                ? "bg-[#D70F64] text-white"
+                : "text-zinc-600 hover:bg-zinc-50"
+            }`}
+          >
+            <BarChart3 className="w-[18px] h-[18px]" />
+            Order Detail
+          </button>
         </nav>
 
         {/* 2. Orders */}
@@ -2802,12 +2783,70 @@ export default function RestaurantPanel({
         )}
       </main>
 
+      {/* Order Detail — neeche wale button se khulti hai, dobara
+          dabane (ya X se) band ho jati hai. Upar jagah nahi leti. */}
+      {showOrderDetail && (
+        <section
+          aria-label="Orders aur Income detail"
+          className="fixed left-3 right-3 bottom-[78px] sm:left-auto sm:right-4 sm:bottom-4 sm:w-[540px] z-40 max-h-[72vh] overflow-y-auto rounded-2xl bg-white border border-zinc-200 shadow-2xl"
+        >
+          <div className="px-3.5 pt-3 sm:px-4 flex items-center justify-between gap-2">
+            <p className="text-[13px] font-bold text-zinc-900 flex items-center gap-1.5">
+              <CalendarDays className="w-4 h-4 text-[#D70F64]" />
+              Orders aur Income
+            </p>
+            <p className="hidden sm:block text-[11px] font-medium text-zinc-400">
+              Sale delivery samait · cancel shamil nahi
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowOrderDetail(false)}
+              aria-label="Order Detail band karein"
+              className="shrink-0 w-8 h-8 rounded-lg bg-zinc-100 hover:bg-zinc-200 flex items-center justify-center cursor-pointer active:scale-[0.97] transition"
+            >
+              <X className="w-4 h-4 text-zinc-600" />
+            </button>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 px-3.5 py-3 sm:px-4">
+            {(
+              [
+                ["Aaj ke Orders", orderStats.today, true],
+                ["Kal ke Orders", orderStats.yesterday, false],
+                ["Is Hafta (7 din)", orderStats.week, false],
+                ["Is Mahina", orderStats.month, false],
+                ["Total (sab)", orderStats.total, false],
+              ] as const
+            ).map(([label, stat, highlight]) => (
+              <div
+                key={label}
+                className={`rounded-xl border px-3 py-2.5 ${
+                  highlight
+                    ? "border-pink-200 bg-pink-50/70"
+                    : "border-zinc-100 bg-zinc-50/70"
+                }`}
+              >
+                <p className="text-[11px] font-semibold text-zinc-500 leading-tight">
+                  {label}
+                </p>
+                <p className="text-xl leading-6 font-bold tracking-tight text-zinc-900">
+                  {ordersLoading ? "…" : stat.count}
+                  <span className="text-[11px] font-semibold text-zinc-400"> orders</span>
+                </p>
+                <p className="text-[13px] font-bold text-emerald-700 leading-tight">
+                  Rs. {stat.income.toLocaleString("en-PK")}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Mobile par neeche chipki tab patti — angutha asaan */}
       <nav
         aria-label="Panel ke hisse"
         className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-zinc-200 pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="grid grid-cols-4 px-1.5 py-1.5">
+        <div className="grid grid-cols-5 px-1.5 py-1.5">
           {panelTabs.map(({ id, label, Icon, badge }) => (
             <button
               key={id}
@@ -2831,6 +2870,21 @@ export default function RestaurantPanel({
               <span className="text-[11px] font-bold leading-none">{label}</span>
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setShowOrderDetail((v) => !v)}
+            aria-expanded={showOrderDetail}
+            className={`relative min-h-[54px] rounded-xl flex flex-col items-center justify-center gap-0.5 cursor-pointer active:scale-[0.97] transition ${
+              showOrderDetail
+                ? "bg-[#D70F64]/10 text-[#D70F64]"
+                : "text-zinc-500"
+            }`}
+          >
+            <BarChart3 className="w-5 h-5" />
+            <span className="text-[10px] font-bold leading-none whitespace-nowrap">
+              Order Detail
+            </span>
+          </button>
         </div>
       </nav>
     </div>
