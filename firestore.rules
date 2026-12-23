@@ -88,8 +88,11 @@ service cloud.firestore {
       return data.get('role', '') == 'restaurant' &&
         data.get('status', '') != 'blocked' &&
         data.get('restaurantName', '') != '' &&
-        'restaurantName' in resource.data &&
-        resource.data.restaurantName == data.get('restaurantName', '');
+        (('restaurantName' in resource.data &&
+          resource.data.restaurantName == data.get('restaurantName', '')) ||
+         ('restaurantNames' in resource.data &&
+          resource.data.restaurantNames is list &&
+          data.get('restaurantName', '') in resource.data.restaurantNames));
     }
 
     // Helper: prevent non-admin privilege escalation or self-unblocking
@@ -295,7 +298,10 @@ service cloud.firestore {
         ('userId' in resource.data && isPhoneId(resource.data.userId));
 
       // Restaurant SIRF apne order ka status aage barha sakta hai:
-      // Naya -> accepted -> preparing -> out_for_delivery -> delivered.
+      // Naya (pending/placed/confirmed) -> accepted -> preparing ->
+      // out_for_delivery -> delivered. Checkout COD order ka status
+      // 'placed' rakhta hai — ye list me na ho to Accept par
+      // permission-denied aata hai (2026-12-23 wala masla).
       // Sirf status + waqt wale field badal sakte hain, paisa/items/
       // customer kuch nahi. Dusre restaurant ka order kabhi nahi.
       // Baaki purane customer/rider raste restaurant ID par band hain.
@@ -306,7 +312,7 @@ service cloud.firestore {
                      'outForDeliveryAt', 'deliveredAt',
                      'deliveryCompletedAt', 'updatedAt']) &&
          ((resource.data.get('status', 'pending') in
-             ['pending', 'payment_pending', 'confirmed'] &&
+             ['pending', 'placed', 'payment_pending', 'confirmed'] &&
            request.resource.data.status == 'accepted') ||
           (resource.data.get('status', '') == 'accepted' &&
            request.resource.data.status == 'preparing') ||
