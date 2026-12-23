@@ -478,6 +478,55 @@ function isDishClosedNow(dish: {
   return !isWithinHours(hours.open, hours.close);
 }
 
+
+// Side-scroll wali deals row: right kinare par fade + arrow button, taake
+// logo ko saaf pata chale ke side scroll karne se aur items aayenge.
+function scrollDealRow(id: string) {
+  const el = document.getElementById(id);
+  if (el) el.scrollBy({ left: Math.round(el.clientWidth * 0.85), behavior: "smooth" });
+}
+
+function SideScrollHint({ targetId }: { targetId: string }) {
+  return (
+    <button
+      type="button"
+      onClick={() => scrollDealRow(targetId)}
+      aria-label="Side scroll karke aur items dekho"
+      className="mt-0.5 flex shrink-0 items-center gap-0.5 rounded-full bg-[#FFF0F6] dark:bg-[#2A101B] px-2.5 py-1 text-[11px] font-bold text-[#D70F64] active:scale-95 transition-transform"
+    >
+      Aur dekho
+      <ChevronRight className="h-3.5 w-3.5 animate-pulse" aria-hidden="true" />
+      <ChevronRight className="-ml-2.5 h-3.5 w-3.5 animate-pulse" aria-hidden="true" />
+    </button>
+  );
+}
+
+function DealScrollRow({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <div className="relative -mx-3.5 sm:-mx-4">
+      <div
+        id={id}
+        className="flex gap-3 sm:gap-5 overflow-x-auto px-3.5 sm:px-4 pb-2 snap-x scroll-px-3.5 sm:scroll-px-4 overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {children}
+      </div>
+      {/* Right kinara halka fade — is ke peeche aur cards hain, yehi scroll ka ishara hai */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute right-0 top-0 bottom-2 w-9 bg-gradient-to-l from-[#f7f4ee] dark:from-[#0B0B0F] to-transparent"
+      />
+      <button
+        type="button"
+        onClick={() => scrollDealRow(id)}
+        aria-label="Aur items ke liye side scroll karo"
+        className="absolute right-1.5 top-[38%] flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-[#D70F64] text-white shadow-lg shadow-[#D70F64]/40 active:scale-90 transition-transform"
+      >
+        <ChevronRight className="h-5 w-5" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 export default function App() {
   React.useEffect(() => { sessionStorage.removeItem("dadu_chunk_reload"); }, []);
   useMemoryMonitor("App");
@@ -8549,36 +8598,46 @@ export default function App() {
                   )}
                   {homeBestDeals.length > 0 && (
                     <section className="max-w-7xl mx-auto px-3.5 sm:px-4 mt-6" aria-label="Aaj ki Best Deals">
-                      <h2 className="text-base sm:text-lg font-semibold tracking-tight text-[#111118] dark:text-[#F5F5F8] mb-1">
-                        Aaj ki Best Deals
-                      </h2>
-                      <p className="text-[11px] sm:text-xs font-medium text-[#6E6E80] dark:text-[#A1A1B2] mb-3">
-                        Dono restaurants ke saste aur mashhoor khane — Rs. 200 se Rs. 450 tak
-                      </p>
-                      <div className="flex gap-3 sm:gap-5 overflow-x-auto pb-2 snap-x">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <h2 className="text-base sm:text-lg font-semibold tracking-tight text-[#111118] dark:text-[#F5F5F8] mb-1">
+                            Aaj ki Best Deals
+                          </h2>
+                          <p className="text-[11px] sm:text-xs font-medium text-[#6E6E80] dark:text-[#A1A1B2] mb-3">
+                            Dono restaurants ke saste aur mashhoor khane — Rs. 200 se Rs. 450 tak
+                          </p>
+                        </div>
+                        <SideScrollHint targetId="best-deals-row" />
+                      </div>
+                      <DealScrollRow id="best-deals-row">
                         {homeBestDeals.map((dish, idx) => (
-                          <div key={`best-deal-wrap-${dish.id}`} className="w-[46%] sm:w-[31%] lg:w-[23%] shrink-0 snap-start">
+                          <div key={`best-deal-wrap-${dish.id}`} className="w-[42%] sm:w-[30%] lg:w-[22.5%] shrink-0 snap-start">
                             {renderHomeDishCard(dish, idx, "best-deal")}
                           </div>
                         ))}
-                      </div>
+                      </DealScrollRow>
                     </section>
                   )}
                   {homeBudgetPicks.length > 0 && (
                     <section className="max-w-7xl mx-auto px-3.5 sm:px-4 mt-6" aria-label="Rs 300 me Pet Bhar">
-                      <h2 className="text-base sm:text-lg font-semibold tracking-tight text-[#111118] dark:text-[#F5F5F8] mb-1">
-                        Rs. 300 me Pet Bhar
-                      </h2>
-                      <p className="text-[11px] sm:text-xs font-medium text-[#6E6E80] dark:text-[#A1A1B2] mb-3">
-                        Rs. 300 ya us se kam ke khane. Yaad rakho: kam se kam Rs. 400 ka order hoga, aur Rs. 500 ya zyada ke order par delivery Zavii par sirf Rs. 50, D Pizza par Rs. 70, Puff & Stuff par Rs. 150
-                      </p>
-                      <div className="flex gap-3 sm:gap-5 overflow-x-auto pb-2 snap-x">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <h2 className="text-base sm:text-lg font-semibold tracking-tight text-[#111118] dark:text-[#F5F5F8] mb-1">
+                            Rs. 300 me Pet Bhar
+                          </h2>
+                          <p className="text-[11px] sm:text-xs font-medium text-[#6E6E80] dark:text-[#A1A1B2] mb-3">
+                            Rs. 300 ya us se kam ke khane. Yaad rakho: kam se kam Rs. 400 ka order hoga, aur Rs. 500 ya zyada ke order par delivery Zavii par sirf Rs. 50, D Pizza par Rs. 70, Puff & Stuff par Rs. 150
+                          </p>
+                        </div>
+                        <SideScrollHint targetId="budget-picks-row" />
+                      </div>
+                      <DealScrollRow id="budget-picks-row">
                         {homeBudgetPicks.map((dish, idx) => (
-                          <div key={`budget-wrap-${dish.id}`} className="w-[46%] sm:w-[31%] lg:w-[23%] shrink-0 snap-start">
+                          <div key={`budget-wrap-${dish.id}`} className="w-[42%] sm:w-[30%] lg:w-[22.5%] shrink-0 snap-start">
                             {renderHomeDishCard(dish, idx, "budget-pick")}
                           </div>
                         ))}
-                      </div>
+                      </DealScrollRow>
                     </section>
                   )}
                   <section className="max-w-7xl mx-auto px-3.5 sm:px-4 mt-6">
