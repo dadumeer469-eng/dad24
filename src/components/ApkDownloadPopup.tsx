@@ -10,7 +10,8 @@ import { Download, Smartphone, X } from "lucide-react";
 //  - restaurant pehle hi APK download kar chuka ho, "mere paas pehle
 //    se hai" keh chuka ho, ya popup band kar chuka ho
 //    (localStorage me yaad rehta hai, dobara tang nahi karta).
-const APK_URL = "/downloads/Zavii-Cafe-Panel.apk";
+// ?v=9: nayi APK par purani cached file na mile.
+const APK_URL = "/downloads/Zavii-Cafe-Panel.apk?v=9";
 const STORAGE_KEY = "zavii-apk-popup-done";
 
 export default function ApkDownloadPopup({

@@ -88,7 +88,10 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: ['**/AdminPanel-*.js','**/RiderPanel-*.js','**/leaflet-*.js','**/leaflet-*.css','**/AdminVoucherManager-*.js','**/UserVoucherInspectorModal-*.js'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          navigateFallbackDenylist: [/^\/api\//, /^\/__\//],
+          // /downloads/ (restaurant APK) navigation fallback se bahar:
+          // warna service worker APK ki jagah index.html de deta tha
+          // aur phone par "Page Not Found" aa jata tha.
+          navigateFallbackDenylist: [/^\/api\//, /^\/__\//, /^\/downloads\//, /\.apk$/],
           runtimeCaching: [
             {
               // Dish/restaurant images: pehli dafa ke baad cache se, slow net par dobara download nahi

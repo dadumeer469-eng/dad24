@@ -62,6 +62,12 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // APK download seedha network se jaye — service worker beech me
+  // aaye to APK ki jagah page khul jata hai (Page Not Found).
+  if (url.pathname.startsWith("/downloads/") || url.pathname.endsWith(".apk")) {
+    return;
+  }
+
   // Strategy A: Cache-First with Network Fallback & Auto-Save for Images & Assets
   if (isStaticAsset(req.url)) {
     event.respondWith(
