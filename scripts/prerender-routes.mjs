@@ -116,7 +116,7 @@ export const FAQS = [
   },
   {
     question: "How much is the delivery fee on Dadu Food?",
-    answer: "Delivery charge on every order: Rs 120 if the order is below Rs 500, and Rs 70 if the order is Rs 500 or more. There is no free delivery. The charge is shown clearly at checkout before you confirm your order.",
+    answer: "Delivery charge on every order depends on the restaurant: The Zavii's Cafe charges Rs 100 for orders below Rs 500 and Rs 50 for Rs 500 or more, D Pizza Food charges Rs 120 below Rs 500 and Rs 70 at Rs 500 or more, and Puff & Stuff Cafe charges Rs 200 below Rs 500 and Rs 150 at Rs 500 or more. There is no free delivery. The charge is shown clearly at checkout before you confirm your order.",
   },
   {
     question: "How can I pay for my Dadu Food order?",
@@ -144,7 +144,7 @@ export const FAQS = [
   },
   {
     question: "Is there a minimum order on Dadu Food?",
-    answer: "Dadu Food delivery minimum order is Rs 400 for every restaurant (The Zavii's Cafe, Puff & Stuff Cafe and D Pizza Food), so your food total must be at least Rs 400 before checkout. Delivery charge on every order: Rs 120 if the order is below Rs 500, and Rs 70 if the order is Rs 500 or more. There is no free delivery. The total, including the delivery charge, is shown before checkout.",
+    answer: "Dadu Food delivery minimum order is Rs 400 for every restaurant (The Zavii's Cafe, Puff & Stuff Cafe and D Pizza Food), so your food total must be at least Rs 400 before checkout. Delivery charge on every order depends on the restaurant: The Zavii's Cafe charges Rs 100 for orders below Rs 500 and Rs 50 for Rs 500 or more, D Pizza Food charges Rs 120 below Rs 500 and Rs 70 at Rs 500 or more, and Puff & Stuff Cafe charges Rs 200 below Rs 500 and Rs 150 at Rs 500 or more. There is no free delivery. The total, including the delivery charge, is shown before checkout.",
   },
   {
     question: "How can I track my Dadu Food order?",
@@ -176,11 +176,11 @@ export const FAQS = [
   },
   {
     question: "Is delivery free on Dadu Food?",
-    answer: "There is no free delivery on Dadu Food. Delivery charge on every order: Rs 120 if the order is below Rs 500, and Rs 70 if the order is Rs 500 or more. There is no free delivery. This applies to food, grocery and medicine orders, including your first order.",
+    answer: "There is no free delivery on Dadu Food. Delivery charge on every order depends on the restaurant: The Zavii's Cafe charges Rs 100 for orders below Rs 500 and Rs 50 for Rs 500 or more, D Pizza Food charges Rs 120 below Rs 500 and Rs 70 at Rs 500 or more, and Puff & Stuff Cafe charges Rs 200 below Rs 500 and Rs 150 at Rs 500 or more. Grocery and medicine orders are Rs 120 below Rs 500 and Rs 70 at Rs 500 or more. This applies to food, grocery and medicine orders, including your first order.",
   },
   {
     question: "Is the delivery fee higher on small orders?",
-    answer: "Yes. Delivery charge on every order: Rs 120 if the order is below Rs 500, and Rs 70 if the order is Rs 500 or more. There is no free delivery.",
+    answer: "Yes. Delivery charge on every order depends on the restaurant: The Zavii's Cafe charges Rs 100 for orders below Rs 500 and Rs 50 for Rs 500 or more, D Pizza Food charges Rs 120 below Rs 500 and Rs 70 at Rs 500 or more, and Puff & Stuff Cafe charges Rs 200 below Rs 500 and Rs 150 at Rs 500 or more. There is no free delivery.",
   },
   {
     question: "How do I pay with Easypaisa on Dadu Food?",
@@ -230,7 +230,7 @@ export const FAQS = [
   },
   {
     question: "Dadu Food delivery charge kitna hai?",
-    answer: "Dadu Food delivery charge har restaurant ka apna hai aur har order par lagta hai, free delivery nahi hai. The Zavii's Cafe aur D Pizza Food par Rs. 500 se kam order par delivery Rs. 120, Rs. 500 ya zyada par Rs. 70. Puff & Stuff Cafe par Rs. 500 se kam order par delivery Rs. 200, Rs. 500 ya zyada par Rs. 150. Dadu Food delivery charge checkout par total ke saath saaf dikhta hai.",
+    answer: "Dadu Food delivery charge har restaurant ka apna hai aur har order par lagta hai, free delivery nahi hai. The Zavii's Cafe par Rs. 500 se kam order par delivery Rs. 100, Rs. 500 ya zyada par Rs. 50. D Pizza Food par Rs. 500 se kam order par delivery Rs. 120, Rs. 500 ya zyada par Rs. 70. Puff & Stuff Cafe par Rs. 500 se kam order par delivery Rs. 200, Rs. 500 ya zyada par Rs. 150. Dadu Food delivery charge checkout par total ke saath saaf dikhta hai.",
   },
   {
     question: "Dadu Food delivery minimum order kitna hai?",
@@ -470,7 +470,7 @@ export const ROUTES = [
       sections: [
         {
           h2: "About Dadu Food",
-          p: "Dadu Food is Dadu city's own food, grocery and medicine delivery service. Order food online in Dadu from local restaurants and get it delivered hot to your home in 25 to 35 minutes. Delivery charge on every order: Rs 120 if the order is below Rs 500, and Rs 70 if the order is Rs 500 or more. There is no free delivery. Payment by Cash on Delivery (COD) or Easypaisa only. Food delivery hours: 4:00 PM to 12:00 AM, seven days a week. Address: Station Road, Dadu, Sindh 76200.",
+          p: "Dadu Food is Dadu city's own food, grocery and medicine delivery service. Order food online in Dadu from local restaurants and get it delivered hot to your home in 25 to 35 minutes. Delivery charge on every order depends on the restaurant: The Zavii's Cafe charges Rs 100 for orders below Rs 500 and Rs 50 for Rs 500 or more, D Pizza Food charges Rs 120 below Rs 500 and Rs 70 at Rs 500 or more, and Puff & Stuff Cafe charges Rs 200 below Rs 500 and Rs 150 at Rs 500 or more. There is no free delivery. Payment by Cash on Delivery (COD) or Easypaisa only. Food delivery hours: 4:00 PM to 12:00 AM, seven days a week. Address: Station Road, Dadu, Sindh 76200.",
         },
         {
           h2: "Our story",
@@ -558,7 +558,7 @@ export const ROUTES = [
       sections: [
         {
           h2: "Ordering, pricing & delivery fees",
-          p: "Customers must provide an active Pakistani mobile number (verified via SMS OTP) and a reachable address in Dadu City. All menu prices are listed in Pakistani Rupees (PKR). Delivery charge on every order: Rs. 120 if the order is below Rs. 500, and Rs. 70 if the order is Rs. 500 or more. There is no free delivery. Final totals are shown clearly before placing your order.",
+          p: "Customers must provide an active Pakistani mobile number (verified via SMS OTP) and a reachable address in Dadu City. All menu prices are listed in Pakistani Rupees (PKR). Delivery charge on every order depends on the restaurant: The Zavii's Cafe Rs. 100 if the order is below Rs. 500 and Rs. 50 if the order is Rs. 500 or more, D Pizza Food Rs. 120 below Rs. 500 and Rs. 70 at Rs. 500 or more, and Puff & Stuff Cafe Rs. 200 below Rs. 500 and Rs. 150 at Rs. 500 or more. There is no free delivery. Final totals are shown clearly before placing your order.",
         },
         {
           h2: "Cancellations, payments & hours",

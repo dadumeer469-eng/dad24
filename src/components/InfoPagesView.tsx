@@ -160,7 +160,7 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
                 </p>
                 <p>
                   Menu prices are set in collaboration with local partner restaurants and shops.
-                  Delivery charge (depends on the restaurant — The Zavii's Cafe and D Pizza Food: Rs 120 for orders below Rs 500, Rs 70 for orders of Rs 500 or more; Puff &amp; Stuff Cafe: Rs 200 below Rs 500, Rs 150 at Rs 500 or more; no free delivery) and any active voucher discounts are shown clearly before
+                  Delivery charge (depends on the restaurant — The Zavii's Cafe: Rs 100 for orders below Rs 500, Rs 50 for orders of Rs 500 or more; D Pizza Food: Rs 120 below Rs 500, Rs 70 at Rs 500 or more; Puff &amp; Stuff Cafe: Rs 200 below Rs 500, Rs 150 at Rs 500 or more; no free delivery) and any active voucher discounts are shown clearly before
                   order confirmation.
                 </p>
                 <p>

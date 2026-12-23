@@ -24,9 +24,10 @@ import { useBodyScrollLock } from "../utils/useBodyScrollLock";
 
 /**
  * Cart ki delivery wali line, progress bar ke saath.
- * Har restaurant ka apna charge (siteConfig): Zavii/D Pizza
- * Rs. 500 se kam Rs. 120, Rs. 500+ Rs. 70; Puff & Stuff
- * Rs. 500 se kam Rs. 200, Rs. 500+ Rs. 150. Khali cart par kuch nahi.
+ * Har restaurant ka apna charge (siteConfig): Zavii Rs. 500 se
+ * kam Rs. 100, Rs. 500+ Rs. 50; D Pizza Rs. 500 se kam Rs. 120,
+ * Rs. 500+ Rs. 70; Puff & Stuff Rs. 500 se kam Rs. 200, Rs. 500+
+ * Rs. 150. Khali cart par kuch nahi.
  * Bar transform (scaleX) se bharta hai, layout nahi hilta — kamzor phone
  * par bhi naram chalta hai.
  */
@@ -491,7 +492,7 @@ export default function CartDrawer({
   const hasService = cartItems.some((item) => item.type === "service");
 
   // Delivery charge rule: koi order free nahi, charge cart wale
-  // restaurant ke hisaab se (Zavii/D Pizza Rs. 120/70, Puff Rs. 200/150,
+  // restaurant ke hisaab se (Zavii Rs. 100/50, D Pizza Rs. 120/70, Puff Rs. 200/150,
   // admin override systemSettings.restaurantStatuses se). First order,
   // bara order, raat, priority, range — kisi par bhi charge
   // free/double/extra nahi hota. Site tax aur night surcharge bhi band

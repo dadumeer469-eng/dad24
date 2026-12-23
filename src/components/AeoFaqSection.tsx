@@ -38,7 +38,7 @@ export const AEO_FAQS: { question: string; answer: string }[] = [
   {
     question: "Dadu Food delivery charge kitna hai?",
     answer:
-      "Dadu Food delivery charge har restaurant ka apna hai aur har order par lagta hai, free delivery nahi hai. The Zavii's Cafe aur D Pizza Food par Rs. 500 se kam order par delivery Rs. 120, Rs. 500 ya zyada par Rs. 70. Puff & Stuff Cafe par Rs. 500 se kam order par delivery Rs. 200, Rs. 500 ya zyada par Rs. 150. Dadu Food delivery charge checkout par total ke saath saaf dikhta hai.",
+      "Dadu Food delivery charge har restaurant ka apna hai aur har order par lagta hai, free delivery nahi hai. The Zavii's Cafe par Rs. 500 se kam order par delivery Rs. 100, Rs. 500 ya zyada par Rs. 50. D Pizza Food par Rs. 500 se kam order par delivery Rs. 120, Rs. 500 ya zyada par Rs. 70. Puff & Stuff Cafe par Rs. 500 se kam order par delivery Rs. 200, Rs. 500 ya zyada par Rs. 150. Dadu Food delivery charge checkout par total ke saath saaf dikhta hai.",
   },
   {
     question: "Dadu Food delivery minimum order kitna hai?",

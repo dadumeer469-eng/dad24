@@ -260,8 +260,9 @@ export function buildWhatsAppText(
     0,
   );
   // Delivery charge rule (har restaurant ka apna, siteConfig):
-  // Zavii/D Pizza Rs. 500 se kam Rs. 120, Rs. 500+ Rs. 70;
-  // Puff & Stuff Rs. 500 se kam Rs. 200, Rs. 500+ Rs. 150. Koi free nahi.
+  // Zavii Rs. 500 se kam Rs. 100, Rs. 500+ Rs. 50; D Pizza Rs. 500
+  // se kam Rs. 120, Rs. 500+ Rs. 70; Puff & Stuff Rs. 500 se kam
+  // Rs. 200, Rs. 500+ Rs. 150. Koi free nahi.
   // Charge hamesha poore order ke subtotal par banta hai.
   // Multi-restaurant order me charge sirf pehle restaurant ke message me
   // jata hai taake customer se do dafa na liya jaye; baqi messages me

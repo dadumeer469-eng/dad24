@@ -2589,7 +2589,7 @@ export default function AdminPanel({
       );
       setGBaseDeliveryFee(groceryFee);
       setGMedicineDeliveryFee(medicineFee);
-      alert("Ye purani settings hain — delivery charge Rs. 120/70 rule se lagta hai, in se nahi badlega.");
+      alert("Ye purani settings hain — delivery charge har restaurant ke rule se lagta hai (Zavii Rs. 100/50, D Pizza Rs. 120/70, Puff Rs. 200/150), in se nahi badlega.");
     } catch (err) {
       console.error(err);
       alert("Permission denied or Firestore configuration missing while saving delivery charges.");
@@ -2667,8 +2667,8 @@ export default function AdminPanel({
           minOrder: restMinOrder ? String(restMinOrder) : (currentRestaurantConfig.minOrder || null),
           deliveryCharge: restDeliveryCharge || currentRestaurantConfig.deliveryCharge || "",
           // Har restaurant ka apna delivery charge — khali chhoro to
-          // siteConfig default lagta hai (Zavii/D Pizza Rs. 120/70,
-          // Puff & Stuff Rs. 200/150).
+          // siteConfig default lagta hai (Zavii Rs. 100/50,
+          // D Pizza Rs. 120/70, Puff & Stuff Rs. 200/150).
           deliveryFeeSmallOrder: restDeliveryFeeSmall ? Number(restDeliveryFeeSmall) : null,
           deliveryFeeStandard: restDeliveryFeeStandard ? Number(restDeliveryFeeStandard) : null,
           deliveryTime: restDeliveryTime || currentRestaurantConfig.deliveryTime || "",
@@ -4614,7 +4614,7 @@ export default function AdminPanel({
                   Delivery Fees, Site Tax &amp; Night Surcharge
                 </h4>
                 <p className="text-[10.5px] text-white/70 font-medium leading-relaxed">
-                  Delivery charge rule (22 Dec 2026): kam se kam Rs. 400 ka order hoga, har order par charge lagega — Rs. 500 se kam order par Rs. 120, Rs. 500 ya zyada par Rs. 70. Free delivery, first-order free, double fee, site tax, night surcharge aur priority extra sab BAND hain; neeche wale purane inputs ab charge par asar nahi karte.
+                  Delivery charge rule: kam se kam Rs. 400 ka order hoga, har order par charge lagega, har restaurant ka apna — The Zavii's Cafe Rs. 500 se kam Rs. 100, Rs. 500 ya zyada Rs. 50; D Pizza Food Rs. 120 / Rs. 70; Puff &amp; Stuff Cafe Rs. 200 / Rs. 150. Free delivery, first-order free, double fee, site tax, night surcharge aur priority extra sab BAND hain; neeche wale purane inputs ab charge par asar nahi karte.
                 </p>
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div>
@@ -6068,7 +6068,7 @@ export default function AdminPanel({
                             min="0"
                             value={restDeliveryFeeSmall}
                             onChange={(e) => setRestDeliveryFeeSmall(e.target.value)}
-                            placeholder="Zavii/D Pizza 120 · Puff 200"
+                            placeholder="Zavii 100 · D Pizza 120 · Puff 200"
                             className="w-full p-3 glass-input border border-white/10 rounded-xl text-xs text-white outline-none text-white focus:border-[#E21B70]/60 transition"
                           />
                         </div>
@@ -6081,7 +6081,7 @@ export default function AdminPanel({
                             min="0"
                             value={restDeliveryFeeStandard}
                             onChange={(e) => setRestDeliveryFeeStandard(e.target.value)}
-                            placeholder="Zavii/D Pizza 70 · Puff 150"
+                            placeholder="Zavii 50 · D Pizza 70 · Puff 150"
                             className="w-full p-3 glass-input border border-white/10 rounded-xl text-xs text-white outline-none text-white focus:border-[#E21B70]/60 transition"
                           />
                         </div>
@@ -8555,7 +8555,7 @@ export default function AdminPanel({
                           min="0"
                           value={restDeliveryFeeSmall}
                           onChange={(e) => setRestDeliveryFeeSmall(e.target.value)}
-                          placeholder="Zavii/D Pizza 120 · Puff 200"
+                          placeholder="Zavii 100 · D Pizza 120 · Puff 200"
                           className="w-full p-3 glass-input border border-white/10 border border-white/10 rounded-xl text-xs text-white focus:border-[#E21B70]/60 outline-none"
                         />
                       </div>
@@ -8568,7 +8568,7 @@ export default function AdminPanel({
                           min="0"
                           value={restDeliveryFeeStandard}
                           onChange={(e) => setRestDeliveryFeeStandard(e.target.value)}
-                          placeholder="Zavii/D Pizza 70 · Puff 150"
+                          placeholder="Zavii 50 · D Pizza 70 · Puff 150"
                           className="w-full p-3 glass-input border border-white/10 border border-white/10 rounded-xl text-xs text-white focus:border-[#E21B70]/60 outline-none"
                         />
                       </div>
@@ -9373,7 +9373,7 @@ export default function AdminPanel({
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4.5 pt-1 text-xs">
                   <div className="space-y-1">
                     <label className="text-[10px] font-black uppercase tracking-wider text-white/70">
-                      Base Shipping Fee (BAND hai — charge Rs. 120/70 rule se lagta hai)
+                      Base Shipping Fee (BAND hai — grocery charge Rs. 120/70 rule se lagta hai)
                     </label>
                     <div className="relative">
                       <span className="absolute left-3.5 top-3.5 text-white/70 font-bold">

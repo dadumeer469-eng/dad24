@@ -130,7 +130,7 @@ export function buildLocalProfileText(): string {
   const p = getUserProfile();
   if (!p) return "";
   if (p.isNew) {
-    return "NEW CUSTOMER (from on-device data) — this is their first time ordering. No previous orders. Delivery charge applies on every order including the first: Rs 120 below Rs 500, Rs 70 at Rs 500 or more. No free delivery. Welcome them warmly as a new customer.";
+    return "NEW CUSTOMER (from on-device data) — this is their first time ordering. No previous orders. Delivery charge applies on every order including the first and depends on the restaurant: The Zavii's Cafe charges Rs 100 for orders below Rs 500 and Rs 50 for Rs 500 or more, D Pizza Food charges Rs 120 below Rs 500 and Rs 70 at Rs 500 or more, and Puff & Stuff Cafe charges Rs 200 below Rs 500 and Rs 150 at Rs 500 or more. Minimum order Rs 400. No free delivery. Welcome them warmly as a new customer.";
   }
   return (
     `RETURNING CUSTOMER (from on-device data) — ${p.totalOrders} previous orders, ` +

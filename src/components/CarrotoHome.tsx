@@ -171,7 +171,7 @@ function useVendorImageByName(dishes: Dish[]): Map<string, string> {
 }
 
 /** Dish ke apne restaurant ka delivery range (Rs. 500+ wala – Rs. 500 se
- *  kam wala): Zavii/D Pizza "Rs. 70–120", Puff & Stuff "Rs. 150–200".
+ *  kam wala): Zavii "Rs. 50–100", D Pizza "Rs. 70–120", Puff & Stuff "Rs. 150–200".
  *  Admin override (restaurantStatuses) set ho to wohi jeet-ta hai. */
 function feeText(
   restaurantName?: string | null,
@@ -971,8 +971,8 @@ export interface TrendingNowProps {
   deliveryTimeText?: string;
   foodDeliveryFee?: number;
   /** Admin per-restaurant delivery-fee overrides (restaurantStatuses) —
-   *  card par har restaurant ka apna charge dikhega (Puff Rs. 150,
-   *  Zavii/D Pizza Rs. 70), sab par ek hi hardcode nahi. */
+   *  card par har restaurant ka apna charge dikhega (Zavii Rs. 50,
+   *  D Pizza Rs. 70, Puff Rs. 150), sab par ek hi hardcode nahi. */
   deliveryFeeOverrides?: Record<string, DeliveryFeeOverride>;
   isRiderRangeExceeded?: boolean;
 }

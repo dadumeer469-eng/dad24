@@ -626,7 +626,8 @@ export default function App() {
 
   // --- Delivery charge rule (23 Dec 2026) ---
   // Koi order free nahi, minimum order Rs. 400. Charge restaurant ke
-  // hisaab se: Zavii/D Pizza Rs. 500 se kam Rs. 120, Rs. 500+ Rs. 70;
+  // hisaab se: Zavii Rs. 500 se kam Rs. 100, Rs. 500+ Rs. 50;
+  // D Pizza Rs. 500 se kam Rs. 120, Rs. 500+ Rs. 70;
   // Puff & Stuff Rs. 500 se kam Rs. 200, Rs. 500+ Rs. 150.
   // Food/grocery/medicine sab par yehi rule; purane admin fee, free,
   // double, site tax aur night surcharge values ignore hote hain taake
@@ -5076,7 +5077,7 @@ export default function App() {
   // shopkeeper who remembers the customer. Built from the site's own orders.
   const voiceUserProfile = useMemo(() => {
     if (!orders || orders.length === 0) {
-      return "NEW CUSTOMER — this is their first time ordering. No previous orders. Delivery charge applies on every order including the first: Rs 120 if the order is below Rs 500, Rs 70 if Rs 500 or more. There is no free delivery. Welcome them warmly as a new customer.";
+      return "NEW CUSTOMER — this is their first time ordering. No previous orders. Delivery charge applies on every order including the first and depends on the restaurant: The Zavii's Cafe charges Rs 100 for orders below Rs 500 and Rs 50 for Rs 500 or more, D Pizza Food charges Rs 120 below Rs 500 and Rs 70 at Rs 500 or more, and Puff & Stuff Cafe charges Rs 200 below Rs 500 and Rs 150 at Rs 500 or more. Minimum order Rs 400. There is no free delivery. Welcome them warmly as a new customer.";
     }
     const totalOrders = orders.length;
     const totalSpent = orders.reduce((s, o) => s + (o.grandTotal || o.totalPrice || 0), 0);
@@ -8569,7 +8570,7 @@ export default function App() {
                         Rs. 300 me Pet Bhar
                       </h2>
                       <p className="text-[11px] sm:text-xs font-medium text-[#6E6E80] dark:text-[#A1A1B2] mb-3">
-                        Rs. 300 ya us se kam ke khane. Yaad rakho: kam se kam Rs. 400 ka order hoga, aur Rs. 500 ya zyada ke order par delivery Zavii/D Pizza par sirf Rs. 70, Puff & Stuff par Rs. 150
+                        Rs. 300 ya us se kam ke khane. Yaad rakho: kam se kam Rs. 400 ka order hoga, aur Rs. 500 ya zyada ke order par delivery Zavii par sirf Rs. 50, D Pizza par Rs. 70, Puff & Stuff par Rs. 150
                       </p>
                       <div className="flex gap-3 sm:gap-5 overflow-x-auto pb-2 snap-x">
                         {homeBudgetPicks.map((dish, idx) => (
@@ -8672,14 +8673,14 @@ export default function App() {
                     </h2>
                     <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                       Dadu Food is Dadu city&apos;s own food delivery in Dadu Sindh. Order zinger burgers,
-                      pizza, lava pizza, broast, BBQ and rolls from D Pizza Food, and get it delivered hot to your door in {deliveryTimeTextSetting || "25–35 minutes"}. When you place an online food order Dadu residents can trust, the delivery charge depends on the restaurant — The Zavii's Cafe and D Pizza Food charge Rs 120 for orders below Rs 500 and Rs 70 for Rs 500 or more, while Puff & Stuff Cafe charges Rs 200 below Rs 500 and Rs 150 for Rs 500 or more, with a minimum order of Rs 400, and you choose Cash on Delivery
+                      pizza, lava pizza, broast, BBQ and rolls from D Pizza Food, and get it delivered hot to your door in {deliveryTimeTextSetting || "25–35 minutes"}. When you place an online food order Dadu residents can trust, the delivery charge depends on the restaurant — The Zavii's Cafe charges Rs 100 for orders below Rs 500 and Rs 50 for Rs 500 or more, D Pizza Food charges Rs 120 below Rs 500 and Rs 70 at Rs 500 or more, and Puff & Stuff Cafe charges Rs 200 below Rs 500 and Rs 150 at Rs 500 or more, with a minimum order of Rs 400, and you choose Cash on Delivery
                       or Easypaisa — no hidden charges.
                     </p>
                     <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                       It is not just food. Our grocery delivery Dadu service brings everyday grocery items in
                       13 categories — atta, rice, cooking oil, tea, milk, spices and more — to your home from the
                       morning, and our medicine delivery Dadu service delivers essential medicines to your home.
-                      Every order carries a delivery charge and the minimum order is Rs 400 — no free delivery. The Zavii's Cafe and D Pizza Food: Rs 120 below Rs 500, Rs 70 at Rs 500 or more. Puff & Stuff Cafe: Rs 200 below Rs 500, Rs 150 at Rs 500 or more. We deliver across Dadu city, including Shahani Paro, Moro Road,
+                      Every order carries a delivery charge and the minimum order is Rs 400 — no free delivery. The Zavii's Cafe: Rs 100 below Rs 500, Rs 50 at Rs 500 or more. D Pizza Food: Rs 120 below Rs 500, Rs 70 at Rs 500 or more. Puff & Stuff Cafe: Rs 200 below Rs 500, Rs 150 at Rs 500 or more. We deliver across Dadu city, including Shahani Paro, Moro Road,
                       Station Road and College Road, and you can track every order live until it arrives. Food is
                       served from 4:00 PM to 12:00 AM every day.{" "}
                       <a
@@ -9070,9 +9071,10 @@ export default function App() {
               </h4>
               <p>
                 Dadu Food restaurant delivery brings The Zavii&apos;s Cafe, Puff &amp;
-                Stuff Cafe and D Pizza Food to your door. Delivery charge: Zavii and
-                D Pizza Rs. 120 below Rs. 500, Rs. 70 at Rs. 500 or more; Puff &amp;
-                Stuff Rs. 200 below Rs. 500, Rs. 150 at Rs. 500 or more.
+                Stuff Cafe and D Pizza Food to your door. Delivery charge: Zavii
+                Rs. 100 below Rs. 500, Rs. 50 at Rs. 500 or more; D Pizza Rs. 120
+                below Rs. 500, Rs. 70 at Rs. 500 or more; Puff &amp; Stuff Rs. 200
+                below Rs. 500, Rs. 150 at Rs. 500 or more.
               </p>
             </div>
             <div className="space-y-1.5">
