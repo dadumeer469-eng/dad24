@@ -30,7 +30,7 @@ import {
   saveUserProfile,
 } from "../utils/localUserData";
 import { findProductInText, type ProductFrame } from "../utils/munchiProductFrames";
-import { apiUrl } from "../utils/apiBase";
+import { apiUrl } from "../utils/apiBase"; import { playVoice } from "../utils/voiceGuide";
 import type { VoiceOrder, VoiceOrderResult } from "./VoiceOrderModal";
 
 export interface ChatAgentModalProps {
@@ -139,7 +139,7 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
     deliveryLocation,
   } = props;
   const dialogRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(dialogRef, isOpen, onClose);
+  useFocusTrap(dialogRef, isOpen, onClose); const [vvBox, setVvBox] = useState<{ height: number; top: number } | null>(null); useEffect(() => { if (!isOpen || typeof window === "undefined" || !window.visualViewport) return; const vv = window.visualViewport; const sync = () => setVvBox({ height: vv.height, top: vv.offsetTop }); sync(); vv.addEventListener("resize", sync); vv.addEventListener("scroll", sync); return () => { vv.removeEventListener("resize", sync); vv.removeEventListener("scroll", sync); }; }, [isOpen]); // WhatsApp jaisa: header upar fix, chat patti keyboard ke upar
 
   const [language, setLanguageState] = useState<ChatLanguage>(() => readSavedLanguage());
   const languageRef = useRef(language);
@@ -774,7 +774,7 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
   const submitPhone = useCallback(() => {
     const digits = phoneInput.replace(/\D/g, "").slice(0, 11);
     if (digits.length !== 11 || !digits.startsWith("03")) {
-      setPhoneError("Poora 11-digit number likhein (03 se shuru).");
+      playVoice("/dadu-voice-galat-number-sahi-dalo.mp3"); setPhoneError("Poora 11-digit number likhein (03 se shuru).");
       return;
     }
     setEnteredPhone(digits);
@@ -801,7 +801,7 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
   return (
     <>
     {isOpen && <div
-      className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
+      className="fixed left-0 right-0 top-0 z-[70] flex items-end justify-center bg-black/50 sm:items-center sm:p-4" style={vvBox ? { height: vvBox.height, transform: `translateY(${vvBox.top}px)` } : { height: "100dvh" }}
       role="dialog"
       aria-modal="true"
       aria-label="Munchi se chat karein"
@@ -809,10 +809,10 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="flex h-[100dvh] w-full flex-col overflow-hidden bg-white shadow-2xl sm:h-[85vh] sm:max-w-[480px] sm:rounded-3xl"
+        className="flex h-full max-h-full w-full flex-col overflow-hidden bg-white shadow-2xl sm:h-[85vh] sm:max-w-[480px] sm:rounded-3xl"
       >
         {/* Header */}
-        <div className="flex items-center gap-2 bg-[#075E54] px-3 py-2.5 text-white">
+        <div className="sticky top-0 z-10 flex shrink-0 items-center gap-2 bg-[#075E54] px-3 py-2.5 text-white shadow">
           <span className="relative shrink-0">
             <img
               src="/images/munchi.jpg"
@@ -871,7 +871,7 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
         {/* Messages */}
         <div
           ref={scrollRef}
-          className="flex-1 overflow-y-auto px-3 py-3"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3"
           style={{
             backgroundColor: "#ECE5DD",
             backgroundImage: "radial-gradient(rgba(7, 94, 84, 0.045) 1px, transparent 1px)",
@@ -979,7 +979,7 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
         </div>
 
         {/* Recording controls and composer */}
-        <div className="border-t border-zinc-200 bg-[#F0F2F5] px-3 py-2">
+        <div className="sticky bottom-0 z-10 shrink-0 border-t border-zinc-200 bg-[#F0F2F5] px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           {isRecording && (
             <div className="mb-2 flex items-center gap-2 rounded-2xl bg-white px-3 py-2 shadow-sm">
               <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-500" aria-label="Recording" />
