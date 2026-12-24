@@ -32,7 +32,7 @@ jobs:
           with zipfile.ZipFile("foodpanda-new-pics.zip") as z:
               for n in z.namelist():
                   base = os.path.basename(n)
-                  if base.lower().endswith(".jpg"):
+                  if base.lower().endswith(".jpg") and base != "sample-sheet.jpg":
                       assert base not in found, base
                       found[base] = n
               assert set(found) == expected, (sorted(expected - set(found)), sorted(set(found) - expected))
@@ -72,5 +72,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git status --short
-          git commit -m "Foodpanda: 54 nayi pics + banner, purani reused pics hata di"
+          git commit -m "Foodpanda: 54 nayi pics + stylish banner, purani Foodpanda pics hata di"
           git push
