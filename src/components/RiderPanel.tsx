@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { useBackStackLayer } from "../hooks/useBackStack";
 import { motion, AnimatePresence } from "motion/react";
 import OrderReceiptModal from "./OrderReceiptModal";
 import {
@@ -266,6 +267,16 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
 
   const [focusedActiveOrderId, setFocusedActiveOrderId] = useState<string | null>(null);
   const [showLiveChat, setShowLiveChat] = useState(false);
+  useBackStackLayer(activeTab !== "dashboard", "rider-panel-tab", () => setActiveTab("dashboard"));
+  useBackStackLayer(mobileQueueView !== "incoming", "rider-queue-view", () => setMobileQueueView("incoming"));
+  useBackStackLayer(!!selectedHistoryDate, "rider-history-date", () => setSelectedHistoryDate(null));
+  useBackStackLayer(isRiderReceiptModalOpen, "rider-receipt", () => setIsRiderReceiptModalOpen(false));
+  useBackStackLayer(!!cancelModalOrderId, "rider-cancel-order", () => setCancelModalOrderId(null));
+  useBackStackLayer(!!confirmDeliverOrder, "rider-deliver-confirm", () => setConfirmDeliverOrder(null));
+  useBackStackLayer(showAllItems, "rider-order-items", () => setShowAllItems(false));
+  useBackStackLayer(showMapPreview, "rider-map-preview", () => setShowMapPreview(false));
+  useBackStackLayer(showQuickTools, "rider-quick-tools", () => setShowQuickTools(false));
+  useBackStackLayer(showLiveChat, "rider-live-chat", () => setShowLiveChat(false));
   const [riderUnreadCount, setRiderUnreadCount] = useState(0);
   const [incomingCall, setIncomingCall] = useState<CallDoc | null>(null);
 

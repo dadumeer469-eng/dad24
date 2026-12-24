@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { springSmooth, springSnappy, usePrefersReducedMotion } from "../utils/motion";
 import { useFocusTrap } from "../hooks/useFocusTrap";
+import { useBackStackLayer } from "../hooks/useBackStack";
 import {
   X,
   User,
@@ -58,6 +59,7 @@ export const CustomerSettingsModal: React.FC<CustomerSettingsModalProps> = ({
   onLanguageChange,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>("profile");
+  useBackStackLayer(activeTab !== "profile", "settings-tab", () => setActiveTab("profile"));
   const [name, setName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
   const [saving, setSaving] = useState(false);

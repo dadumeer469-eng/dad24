@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { MapPin, Navigation, Map, Check, X, PenLine, Loader2 } from "lucide-react";
+import { useBackStackLayer } from "../hooks/useBackStack";
 
 interface LocationPermissionModalProps {
   onAllow: () => Promise<boolean> | boolean | void;
@@ -32,6 +33,7 @@ const LocationPermissionModal: React.FC<LocationPermissionModalProps> = ({
   requireForOrder = false,
 }) => {
   const [showManual, setShowManual] = useState(true);
+  useBackStackLayer(!showManual, "location-gps-step", () => setShowManual(true));
   const [area, setArea] = useState(DADU_AREAS[0]);
   const [street, setStreet] = useState("");
   const [error, setError] = useState<string | null>(null);

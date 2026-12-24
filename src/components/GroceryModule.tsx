@@ -5,6 +5,7 @@ import { GroceryCategory, GroceryProduct, GroceryOrderItem } from "../types";
 import { Check, Package, Plus, Minus, ChevronDown, ChevronRight, Lock } from "lucide-react";
 import { GROCERY_LOCKED, GROCERY_LOCK_TEXT } from "../config/siteConfig";
 import useLazyBatchLoad from "../hooks/useLazyBatchLoad";
+import { useBackStackLayer } from "../hooks/useBackStack";
 import GroceryProductDetailModal from "./GroceryProductDetailModal";
 import { GROCERY_CATEGORY_VISUALS } from "../data/ownerGroceryCatalog";
 
@@ -167,6 +168,8 @@ export default function GroceryModule({
   const [selectedProduct, setSelectedProduct] = useState<GroceryProduct | null>(null);
   // Carroto grid: collapsed shows 6 tiles, "View All Categories" expands.
   const [showAllCategories, setShowAllCategories] = useState(false);
+  useBackStackLayer(showAllCategories, "grocery-all-categories", () => setShowAllCategories(false));
+  useBackStackLayer(!!selectedProduct, "grocery-product-detail", () => setSelectedProduct(null));
   // Reduced motion: micro-interactions become instant state changes.
   const reduceMotion = useReducedMotion();
 

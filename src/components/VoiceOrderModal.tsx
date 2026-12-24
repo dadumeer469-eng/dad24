@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Phone, PhoneOff, X } from "lucide-react";
 import { useFocusTrap } from "../hooks/useFocusTrap";
+import { useBackStackLayer } from "../hooks/useBackStack";
 import type { LocalMenuItem, LocalOrder } from "../utils/voiceAgentLocal";
 import {
   buildActiveOrderText,
@@ -150,6 +151,11 @@ export default function VoiceOrderModal({
   const [phoneInput, setPhoneInput] = useState("");
   const [phoneError, setPhoneError] = useState("");
   const [shakeKey, setShakeKey] = useState(0);
+  useBackStackLayer(showPhonePopup, "voice-phone-entry", () => {
+    setShowPhonePopup(false);
+    setPhonePopupClosing(false);
+  });
+  useBackStackLayer(!!placedOrder, "voice-order-confirmation", () => setPlacedOrder(null));
   const pendingOrderRef = useRef<VoiceOrder | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   // Location popup guard: the agent's location line fires the browser

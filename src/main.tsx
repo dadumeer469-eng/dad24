@@ -22,7 +22,6 @@ try {
     // Naya deploy aate hi page khud fresh ho jaye — purana cached version
     // (purane checkout sections waghera) user ko na dikhe.
     onNeedRefresh() { if (/^\/(admin|restaurant|rider)(\/|$)/.test(window.location.pathname)) return; try { const last = Number(sessionStorage.getItem('dadu-sw-refresh') || 0); if (Date.now() - last < 60000) return; sessionStorage.setItem('dadu-sw-refresh', String(Date.now())); } catch {} void updateSW(true); // ek bar auto refresh, loop guard 60s
-    }
     },
     onRegisteredSW(_swUrl, registration) {
       if (!registration) return;

@@ -5,6 +5,7 @@ import { UserProfile, AppNotification, Order } from "../types";
 import { Search, ShoppingCart, User, LogOut, Bell, ShieldAlert, BadgeCheck, History, Heart, RotateCcw, Sun, Moon, X, Settings, MapPin, ChevronDown, Mic, Lock, Coins, UtensilsCrossed, Pill } from "lucide-react";
 import { formatOrderId } from "../utils/catalogNormalizer";
 import { useFocusTrap } from "../hooks/useFocusTrap";
+import { useBackStackLayer } from "../hooks/useBackStack";
 import { PWAInstallButton } from "./PWAInstallButton";
 
 interface FoodpandaHeaderProps {
@@ -93,6 +94,9 @@ export default function FoodpandaHeader({
   // 27 Nov 2026). The modal only mounts when a notification is selected.
   const notificationDialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(notificationDialogRef, !!selectedNotification, () => setSelectedNotification(null));
+  useBackStackLayer(showUserMenu, "header-user-menu", () => setShowUserMenu(false));
+  useBackStackLayer(showNotifications, "header-notifications", () => setShowNotifications(false));
+  useBackStackLayer(!!selectedNotification, "notification-detail", () => setSelectedNotification(null));
   // Fun: when an item lands in the cart, the badge pops and a "+1" floats up.
   const displayedCartCount = activeModule === "grocery" ? groceryCartCount : cartCount;
 

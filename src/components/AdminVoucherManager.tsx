@@ -38,6 +38,7 @@ import { db, cleanObject } from "../firebase";
 import { recordCatalogChange } from "../utils/catalogDelta";
 import { Voucher, UserProfile, isVoucherExpired } from "../types";
 import { useFocusTrap } from "../hooks/useFocusTrap";
+import { useBackStackLayer } from "../hooks/useBackStack";
 
 interface AdminVoucherManagerProps {
   vouchers: Voucher[];
@@ -92,6 +93,10 @@ export default function AdminVoucherManager({
   // User Vouchers Inspector Modal
   const [inspectingUser, setInspectingUser] = useState<UserProfile | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  useBackStackLayer(isModalOpen, "voucher-create-edit", () => setIsModalOpen(false));
+  useBackStackLayer(!!sendModalVoucher, "voucher-send", () => setSendModalVoucher(null));
+  useBackStackLayer(!!inspectingUser, "voucher-inspector", () => setInspectingUser(null));
+  useBackStackLayer(!!pendingDeleteId, "voucher-delete-confirm", () => setPendingDeleteId(null));
 
   // Open Create Modal
   const handleOpenCreate = () => {

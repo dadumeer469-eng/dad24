@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Download, Share, PlusSquare, X } from "lucide-react";
 import { usePWAInstall } from "../hooks/usePWAInstall";
+import { useBackStackLayer } from "../hooks/useBackStack";
 
 interface PWAInstallButtonProps {
   variant?: "header" | "pill";
@@ -11,6 +12,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
+  useBackStackLayer(showIOSGuide, "pwa-install-guide", () => setShowIOSGuide(false));
 
   // Suppress button when already installed / running in standalone mode
   if (isInstalled) {

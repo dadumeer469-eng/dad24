@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { useBackStackLayer } from "../hooks/useBackStack";
 import OrderReceiptModal, { formatWhatsAppPhone } from "./OrderReceiptModal";
 import MapLocationPickerModal from "./MapLocationPickerModal";
 import AdminVoucherManager from "./AdminVoucherManager";
@@ -1696,6 +1697,23 @@ export default function AdminPanel({
 
   // Clear sales history modal state
   const [showClearSalesModal, setShowClearSalesModal] = useState<boolean>(false);
+  useBackStackLayer(activeSubTab !== "analytics", "admin-subtab", () => setActiveSubTab("analytics"));
+  useBackStackLayer(!!editingCategoryId, "admin-edit-food-category", () => setEditingCategoryId(null));
+  useBackStackLayer(!!editingGProductId, "admin-edit-grocery-product", () => setEditingGProductId(null));
+  useBackStackLayer(!!editingPriceDishId, "admin-edit-price", () => setEditingPriceDishId(null));
+  useBackStackLayer(!!editingOpeningTime, "admin-edit-opening-time", () => setEditingOpeningTime(""));
+  useBackStackLayer(!!selectedRiderStatsId, "admin-rider-stats", () => setSelectedRiderStatsId(null));
+  useBackStackLayer(!!selectedRestLedgerName, "admin-restaurant-ledger", () => setSelectedRestLedgerName(null));
+  useBackStackLayer(showSettledHistory, "admin-settled-history", () => setShowSettledHistory(false));
+  useBackStackLayer(showRestSettledHistory, "admin-rest-settled-history", () => setShowRestSettledHistory(false));
+  useBackStackLayer(!!inspectingVoucherUser, "admin-voucher-inspector", () => setInspectingVoucherUser(null));
+  useBackStackLayer(isReceiptModalOpen, "admin-receipt", () => setIsReceiptModalOpen(false));
+  useBackStackLayer(isRestaurantMapPickerOpen, "admin-restaurant-map", () => setIsRestaurantMapPickerOpen(false));
+  useBackStackLayer(isBaseMapPickerOpen, "admin-base-map", () => setIsBaseMapPickerOpen(false));
+  useBackStackLayer(isUserMapPickerOpen, "admin-user-map", () => setIsUserMapPickerOpen(false));
+  useBackStackLayer(showUserManualCoords, "admin-user-coordinates", () => setShowUserManualCoords(false));
+  useBackStackLayer(showRestManualCoords, "admin-restaurant-coordinates", () => setShowRestManualCoords(false));
+  useBackStackLayer(showClearSalesModal, "admin-clear-sales", () => setShowClearSalesModal(false));
   const [clearSalesRange, setClearSalesRange] = useState<"all" | "1day" | "7days" | "30days" | "custom">("all");
   const [clearSalesStatus, setClearSalesStatus] = useState<"all" | "delivered" | "cancelled">("delivered");
   const [clearSalesCustomStart, setClearSalesCustomStart] = useState<string>("");

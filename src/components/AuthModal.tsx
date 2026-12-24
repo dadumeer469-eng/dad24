@@ -25,6 +25,7 @@ import { auth } from "../firebase";
 import daduLogo from "../assets/images/dadu_food_logo_new_1782333467889.jpg";
 import { useBodyScrollLock } from "../utils/useBodyScrollLock";
 import { useFocusTrap } from "../hooks/useFocusTrap";
+import { useBackStackLayer } from "../hooks/useBackStack";
 import {
   PIN_LENGTH,
   PinAuthError,
@@ -96,6 +97,9 @@ export default function AuthModal({
   const [googleLoading, setGoogleLoading] = useState(false);
   const [showAltGoogleOption, setShowAltGoogleOption] = useState(false);
   const [gisReady, setGisReady] = useState(false);
+  useBackStackLayer(step !== "phone", "auth-flow-step", () => { setStep("phone"); setIsLegacyMigration(false); });
+  useBackStackLayer(isStaffMode && !initialStaffMode, "auth-staff-mode", () => setIsStaffMode(false));
+  useBackStackLayer(showAltGoogleOption, "auth-google-options", () => setShowAltGoogleOption(false));
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const gisButtonRef = useRef<HTMLDivElement | null>(null);

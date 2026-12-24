@@ -22,6 +22,7 @@ import OrderChat from "./OrderChat";
 import InAppCallButton from "./InAppCallButton";
 import GoogleMapsProvider from "./GoogleMapsProvider";
 import { useFocusTrap } from "../hooks/useFocusTrap";
+import { useBackStackLayer } from "../hooks/useBackStack";
 
 interface Coords {
   latitude: number;
@@ -329,6 +330,7 @@ export default function FoodDeliveryTracker({
   const [recenterSignal, setRecenterSignal] = useState<number>(0);
   const [showChat, setShowChat] = useState<boolean>(false);
   const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
+  useBackStackLayer(showHelpModal, "delivery-tracker-help", () => setShowHelpModal(false));
   const [isSheetCollapsed, setIsSheetCollapsed] = useState<boolean>(false);
 
   // Focus trap + ESC to close the help modal (a11y fix 27 Nov 2026).

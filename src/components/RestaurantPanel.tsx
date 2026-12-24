@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useBackStackLayer } from "../hooks/useBackStack";
 import {
   collection,
   deleteField,
@@ -1416,6 +1417,13 @@ export default function RestaurantPanel({
   const [whatsappTouched, setWhatsappTouched] = useState(false);
   const [whatsappBusy, setWhatsappBusy] = useState(false);
   const [confirmWhatsapp, setConfirmWhatsapp] = useState(false);
+  useBackStackLayer(activeTab !== "orders", "restaurant-panel-tab", () => setActiveTab("orders"));
+  useBackStackLayer(addOpen, "restaurant-add-item", () => { setAddOpen(false); setActiveTab("items"); });
+  useBackStackLayer(showOrderDetail, "restaurant-order-detail", () => setShowOrderDetail(false));
+  useBackStackLayer(!!editingId, "restaurant-edit-item", () => setEditingId(null));
+  useBackStackLayer(!!confirmDeleteId, "restaurant-delete-confirm", () => setConfirmDeleteId(null));
+  useBackStackLayer(confirmCloseShop, "restaurant-close-shop-confirm", () => setConfirmCloseShop(false));
+  useBackStackLayer(confirmWhatsapp, "restaurant-whatsapp-confirm", () => setConfirmWhatsapp(false));
   useEffect(() => {
     if (!whatsappTouched) {
       const digits = String(savedWhatsappRaw).replace(/\D/g, "");
