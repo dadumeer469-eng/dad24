@@ -14,8 +14,41 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git apply --check dadu-order-button-fix.patch
-          git apply dadu-order-button-fix.patch
+          python3 - <<'PY'
+          import pathlib, sys
+          patch = pathlib.Path('dadu-order-button-fix.patch').read_text().splitlines()
+          target = None
+          hunks = []
+          cur = None
+          for line in patch:
+              if line.startswith('+++ b/'):
+                  target = line[6:].strip()
+              elif line.startswith('@@'):
+                  cur = []
+                  hunks.append(cur)
+              elif cur is not None and line[:1] in ' +-':
+                  cur.append(line)
+          text = pathlib.Path(target).read_text()
+          for i, h in enumerate(hunks, 1):
+              old = '\n'.join(l[1:] for l in h if l[0] in ' -')
+              new = '\n'.join(l[1:] for l in h if l[0] in ' +')
+              minus = '\n'.join(l[1:] for l in h if l[0] == '-')
+              plus = '\n'.join(l[1:] for l in h if l[0] == '+')
+              if old and old in text:
+                  text = text.replace(old, new, 1)
+                  print(i, 'context ok')
+              elif minus and minus in text:
+                  text = text.replace(minus, plus, 1)
+                  print(i, 'minus ok')
+              else:
+                  print('FAIL hunk', i, repr(minus))
+                  sys.exit(1)
+          pathlib.Path(target).write_text(text)
+          print('applied', len(hunks), 'hunks to', target)
+          PY
+          grep -n "Order complete karo" src/components/CartDrawer.tsx
+          grep -n "const paymentMethodValue" src/components/CartDrawer.tsx
+          git diff --stat
           rm dadu-order-button-fix.patch .github/workflows/apply-patch.yml
           git add -A
           git commit -m "Fix Order complete karo button"
