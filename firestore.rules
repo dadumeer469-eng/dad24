@@ -492,7 +492,56 @@ service cloud.firestore {
 
     // Contact form submissions
     match /contact_messages/{msgId} {
-      allow create: if isValidId(msgId);
+      allow create: if isValidId(msgId) &&
+        (
+          (
+            request.resource.data.keys().hasOnly(['name', 'phone', 'message', 'topic', 'createdAt']) &&
+            request.resource.data.name is string &&
+            request.resource.data.name.size() > 0 &&
+            request.resource.data.name.size() <= 120 &&
+            request.resource.data.phone is string &&
+            request.resource.data.phone.size() > 0 &&
+            request.resource.data.phone.size() <= 40 &&
+            request.resource.data.message is string &&
+            request.resource.data.message.size() > 0 &&
+            request.resource.data.message.size() <= 5000 &&
+            request.resource.data.createdAt == request.time
+          ) ||
+          (
+            request.resource.data.keys().hasOnly([
+              'type', 'source', 'customerName', 'customerPhone', 'orderId',
+              'orderDetails', 'restaurantName', 'restaurantPhone', 'description',
+              'photoDataUrl', 'status', 'createdAt'
+            ]) &&
+            request.resource.data.type == 'munchi_complaint' &&
+            request.resource.data.source in ['munchi', 'order_followup'] &&
+            request.resource.data.customerName is string &&
+            request.resource.data.customerName.size() > 0 &&
+            request.resource.data.customerName.size() <= 120 &&
+            request.resource.data.customerPhone is string &&
+            request.resource.data.customerPhone.size() > 0 &&
+            request.resource.data.customerPhone.size() <= 40 &&
+            request.resource.data.orderId is string &&
+            request.resource.data.orderId.size() <= 128 &&
+            request.resource.data.orderDetails is string &&
+            request.resource.data.orderDetails.size() <= 5000 &&
+            (request.resource.data.orderId.size() > 0 ||
+             request.resource.data.orderDetails.size() > 0) &&
+            request.resource.data.restaurantName is string &&
+            request.resource.data.restaurantName.size() > 0 &&
+            request.resource.data.restaurantName.size() <= 200 &&
+            request.resource.data.restaurantPhone is string &&
+            request.resource.data.restaurantPhone.size() <= 200 &&
+            request.resource.data.description is string &&
+            request.resource.data.description.size() > 0 &&
+            request.resource.data.description.size() <= 3000 &&
+            (!('photoDataUrl' in request.resource.data) ||
+             (request.resource.data.photoDataUrl is string &&
+              request.resource.data.photoDataUrl.size() <= 102400)) &&
+            request.resource.data.status == 'pending' &&
+            request.resource.data.createdAt == request.time
+          )
+        );
       allow read, update, delete: if isAdmin();
     }
 

@@ -4,33 +4,28 @@ import {
   Search,
   ShieldCheck,
   Clock,
-  Heart,
-  Plus,
-  Minus,
   ShoppingBag,
   AlertTriangle,
   MapPin,
 } from "lucide-react";
 import {
-  AnimatePresence,
   motion,
-  useDragControls,
   useMotionValueEvent,
   useScroll,
   useTransform,
 } from "motion/react";
+import RestaurantItemCard from "./RestaurantItemCard";
 import { Dish, Order, OrderItem, SystemSettings } from "../types";
 import { getDefaultRestaurantImage } from "../data";
 import { LazyImage } from "./LazyImage";
 import { RollingPrice } from "./CartMotionEffects";
-import { springSmooth, springSnappy, usePrefersReducedMotion } from "../utils/motion";
+import { springSnappy, usePrefersReducedMotion } from "../utils/motion";
 import {
   deliveryFeeShortTextForRestaurant,
   restaurantHoursText,
   openingTimeDisplay,
 } from "../config/siteConfig";
 import { findRestaurantStatus, matchesFoodSearch } from "../utils/catalogNormalizer";
-import { useBodyScrollLock } from "../utils/useBodyScrollLock";
 
 interface FoodpandaRestaurantPageProps {
   restaurantName: string;
@@ -44,7 +39,6 @@ interface FoodpandaRestaurantPageProps {
   onOpenShop: (shopName: string) => void;
   onAddToCart: (dish: Dish, quantity?: number, options?: { size?: string }) => boolean | void;
   onSelectDetail?: (dish: Dish) => void;
-  onUpdateQuantity?: (dishId: string, qty: number) => void;
   /** Catalog abhi sync ho raha hai — khali menu ki jagah skeleton dikhao. */
   isLoading?: boolean;
   cartItems: OrderItem[];
@@ -70,7 +64,6 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   onBack,
   onAddToCart,
   onSelectDetail,
-  onUpdateQuantity,
   isLoading = false,
   cartItems,
   cartCountTotal,
@@ -83,14 +76,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
 }) => {
   const reducedMotion = usePrefersReducedMotion();
   const [searchQuery, setSearchQuery] = useState("");
-  // Size option sheet: karahi/handi/pizza jaise items par Add dabane se
-  // pehle Half (½ kg) / Full (1 kg) type options price ke saath show hon,
-  // customer jo chune wahi price cart me jaye (owner instruction 21 Dec).
-  const [sizeDish, setSizeDish] = useState<Dish | null>(null);
-  useBodyScrollLock(!!sizeDish);
-  const [selectedSize, setSelectedSize] = useState<string>("");
   const [activeCategory, setActiveCategory] = useState<string>(initialCategory || "All");
-  const sizeSheetDrag = useDragControls();
   const chipsScrollerRef = useRef<HTMLDivElement | null>(null);
   const chipRefs = useRef(new Map<string, HTMLButtonElement>());
   // Tap se scroll karte waqt scrollspy beech wali categories par chip na
@@ -257,153 +243,22 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
     </span>
   );
 
-  const renderDishCard = (dish: Dish, idx: number) => {
-    const isFav = favoriteDishIds.includes(dish.id);
-    const qty = getDishQtyInCart(dish.id);
-    const unavailable = dish.isAvailable === false || isRestaurantClosed;
-    const displayPrice =
-      dish.discountPrice && dish.discountPrice < dish.price
-        ? dish.discountPrice
-        : dish.price;
-    const hasSizes = !!(dish.sizes && dish.sizes.length > 1);
-    const needsDetail = !!((dish.flavors && dish.flavors.length > 0) || (dish.addOns && dish.addOns.length > 0));
-
-    return (
-      <div
-        key={`${dish.id}-${idx}`}
-        className="bg-white rounded-2xl border border-slate-200/80 p-3 flex gap-3 shadow-sm hover:border-pink-200 transition-all"
-      >
-        <div className="flex-1 min-w-0 flex flex-col justify-between">
-          <div>
-            <div className="flex items-start justify-between gap-2">
-              <h3 className="text-sm font-black text-slate-900 leading-snug line-clamp-2">
-                {dish.name}
-              </h3>
-              <button
-                type="button"
-                onClick={() => toggleFavorite(dish.id)}
-                aria-label="Toggle favorite"
-                className="shrink-0 -m-2 p-3 text-slate-400 hover:text-[#D70F64] cursor-pointer"
-              >
-                <Heart
-                  className={`w-4 h-4 ${isFav ? "fill-[#D70F64] text-[#D70F64]" : ""}`}
-                />
-              </button>
-            </div>
-            {dish.description && (
-              <p className="text-[11px] text-slate-500 line-clamp-2 mt-1">
-                {dish.description}
-              </p>
-            )}
-          </div>
-
-          <div className="mt-3 flex items-center justify-between gap-2">
-            <div className="flex items-baseline gap-1.5">
-              {hasSizes ? (
-                <span className="text-[11.5px] font-black text-[#D70F64] leading-tight tabular-nums">
-                  {dish.sizes!
-                    .map((sz) => `${sz.name} Rs. ${sz.price}`)
-                    .join("  ·  ")}
-                </span>
-              ) : (
-                <>
-                  <span className="text-base font-black text-[#D70F64] tabular-nums">
-                    Rs. {displayPrice}
-                  </span>
-                  {dish.discountPrice && dish.discountPrice < dish.price && (
-                    <span className="text-[11px] font-bold text-slate-400 line-through">
-                      Rs. {dish.price}
-                    </span>
-                  )}
-                </>
-              )}
-            </div>
-
-            {qty > 0 && onUpdateQuantity && !unavailable ? (
-              /* Stepper wahi jagah spring se khulta hai jahan Add tha. */
-              <motion.div
-                initial={reducedMotion ? false : { scale: 0.82, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={springSnappy}
-                className="flex items-center bg-[#D70F64] rounded-full shadow-sm p-0.5 shrink-0"
-              >
-                <motion.button
-                  type="button"
-                  whileTap={reducedMotion ? undefined : { scale: 0.88 }}
-                  onClick={() => onUpdateQuantity(dish.id, qty - 1)}
-                  aria-label={`Decrease quantity of ${dish.name}`}
-                  className="w-9 h-9 rounded-full flex items-center justify-center text-white cursor-pointer"
-                >
-                  <Minus className="w-4 h-4" strokeWidth={2.5} />
-                </motion.button>
-                <motion.span
-                  key={qty}
-                  initial={reducedMotion ? false : { scale: 1.35 }}
-                  animate={{ scale: 1 }}
-                  transition={springSnappy}
-                  className="text-sm font-black text-white min-w-[22px] text-center tabular-nums"
-                >
-                  {qty}
-                </motion.span>
-                <motion.button
-                  type="button"
-                  whileTap={reducedMotion ? undefined : { scale: 0.88 }}
-                  onClick={() => {
-                    if (hasSizes) {
-                      setSizeDish(dish);
-                      setSelectedSize(dish.sizes![0].name);
-                    } else {
-                      onUpdateQuantity(dish.id, qty + 1);
-                    }
-                  }}
-                  aria-label={`Increase quantity of ${dish.name}`}
-                  className="w-9 h-9 rounded-full flex items-center justify-center text-white cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" strokeWidth={2.5} />
-                </motion.button>
-              </motion.div>
-            ) : (
-              <motion.button
-                type="button"
-                whileTap={reducedMotion || unavailable ? undefined : { scale: 0.92 }}
-                disabled={unavailable}
-                onClick={() => {
-                  if (needsDetail && onSelectDetail) {
-                    onSelectDetail(dish);
-                  } else if (hasSizes) {
-                    setSizeDish(dish);
-                    setSelectedSize(dish.sizes![0].name);
-                  } else {
-                    onAddToCart(dish, 1);
-                  }
-                }}
-                className={`inline-flex items-center justify-center gap-1 min-h-[40px] px-4 py-2 rounded-full text-xs font-black transition-[color,background-color] duration-180 shrink-0 ${
-                  unavailable
-                    ? "bg-slate-100 text-slate-400 cursor-not-allowed"
-                    : "bg-[#D70F64] hover:bg-[#b80c55] text-white shadow-sm cursor-pointer"
-                }`}
-              >
-                <Plus className="w-4 h-4" />
-                {isRestaurantClosed ? "Band hai" : "Add"}
-              </motion.button>
-            )}
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => onSelectDetail?.(dish)}
-          aria-label={`${dish.name} ki tafseel dekhein`}
-          className="w-24 h-24 rounded-xl overflow-hidden shrink-0 border border-slate-100 cursor-pointer p-0"
-        >
-          <LazyImage src={dish.imageUrl} alt={dish.name} className="w-full h-full" />
-        </button>
-      </div>
-    );
-  };
+  const renderDishCard = (dish: Dish) => (
+    <RestaurantItemCard
+      key={dish.id}
+      dish={dish}
+      isRestaurantClosed={isRestaurantClosed}
+      openingTime={openingTimeDisplay(restaurantName)}
+      isFavorite={favoriteDishIds.includes(dish.id)}
+      quantityInCart={getDishQtyInCart(dish.id)}
+      onToggleFavorite={toggleFavorite}
+      onSelectDetail={(selectedDish) => onSelectDetail?.(selectedDish)}
+      onAddToCart={onAddToCart}
+    />
+  );
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-40 lg:pb-24">
+    <div className="min-h-screen bg-[#0d0d12] pb-40 text-white lg:pb-24">
       {/* Restaurant Hero Banner — scroll par tasveer dheere sikudti/parallax
           hoti hai, back+naam+Band badge upar hat jate hain aur neeche wali
           search+category patti sab se upar chipak jati hai. */}
@@ -495,7 +350,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
             aa jata hai taake wapas jane ka rasta na khoye. */}
         <div
           id="restaurant-menu-top"
-          className="sticky top-2 z-30 mx-1.5 bg-white/95 rounded-[20px] border border-slate-200/70 p-1.5 shadow-[0_4px_16px_rgba(15,23,42,0.07)] space-y-1.5 scroll-mt-2"
+          className="sticky top-2 z-30 mx-1.5 space-y-1.5 rounded-[20px] border border-[#7a0030]/70 bg-[#17171f]/95 p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md scroll-mt-2"
         >
           <div className="flex items-center">
             <div
@@ -516,7 +371,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
                 tabIndex={showBackInBar ? 0 : -1}
                 aria-label={`Back — ${restaurantName}`}
                 title={restaurantName}
-                className="relative inline-flex items-center justify-center w-9 h-9 min-h-[36px] rounded-full bg-slate-100 hover:bg-slate-200 text-slate-900 active:scale-95 cursor-pointer"
+                className="relative inline-flex min-h-[40px] w-10 items-center justify-center rounded-full bg-[#0d0d12] text-white hover:bg-[#7a0030] active:scale-95 cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
                 {/* Khula/band ka chhota nishan — poora badge nahi, jagah
@@ -530,21 +385,21 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               </button>
             </div>
             <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/45" />
             <input
               id="restaurant-search-input"
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Khana dhoondein — zinger, pizza, roll..."
-              className="w-full h-9 min-h-[36px] pl-9 pr-9 py-1.5 rounded-full bg-slate-100/80 border border-transparent text-base sm:text-[13px] font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#D70F64]/60 focus:bg-white"
+              className="h-10 min-h-[40px] w-full rounded-full border border-white/10 bg-[#0d0d12] py-1.5 pl-9 pr-9 text-base font-semibold text-white placeholder:text-white/40 focus:border-[#ff0f6b] focus:outline-none sm:text-[13px]"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
                 aria-label="Search saaf karein"
-                className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-full text-slate-500 hover:text-[#D70F64] hover:bg-pink-50 cursor-pointer active:scale-95 transition-transform"
+                className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-white/55 hover:bg-[#7a0030]/50 hover:text-[#ff0f6b] cursor-pointer active:scale-95 transition-transform"
               >
                 ×
               </button>
@@ -569,7 +424,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
                   onClick={() => scrollToCategory(cat)}
                   aria-pressed={isActive}
                   className={`relative shrink-0 min-h-[40px] px-3.5 rounded-full text-[11.5px] font-black cursor-pointer active:scale-95 transition-transform ${
-                    isActive ? "text-white" : "text-slate-700 hover:text-[#D70F64]"
+                    isActive ? "text-white" : "text-white/70 hover:text-[#ff0f6b]"
                   }`}
                 >
                   {isActive ? (
@@ -577,12 +432,12 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
                       layoutId="restaurant-category-pill"
                       aria-hidden="true"
                       transition={reducedMotion ? { duration: 0 } : springSnappy}
-                      className="absolute inset-x-0 inset-y-[3px] rounded-full bg-[#D70F64] shadow-[0_4px_12px_rgba(215,15,100,0.28)]"
+                      className="absolute inset-x-0 inset-y-[3px] rounded-full bg-[#ff0f6b] shadow-[0_4px_14px_rgba(122,0,48,0.55)]"
                     />
                   ) : (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-0 inset-y-[3px] rounded-full bg-slate-100"
+                      className="absolute inset-x-0 inset-y-[3px] rounded-full bg-[#0d0d12]"
                     />
                   )}
                   <span className="relative z-10">{cat === "All" ? "Saare" : cat}</span>
@@ -595,7 +450,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
         {/* Menu: category sections / skeleton / khali haalat */}
         {visibleCount === 0 && isLoading ? (
           <div
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"
+            className="grid grid-cols-1 gap-3.5 lg:grid-cols-2"
             aria-label="Menu load ho raha hai"
             role="status"
           >
@@ -603,7 +458,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               <div
                 key={i}
                 aria-hidden="true"
-                className="bg-white rounded-2xl border border-slate-200/80 p-3 flex gap-3 shadow-sm"
+                className="flex gap-3 rounded-2xl border border-[#7a0030]/70 bg-[#17171f] p-3 shadow-sm"
               >
                 <div className="flex-1 space-y-2.5 py-1">
                   <div className="skeleton-box h-4 w-3/4 rounded-full" />
@@ -615,16 +470,16 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
             ))}
           </div>
         ) : visibleCount === 0 ? (
-          <div className="py-12 px-6 text-center bg-white rounded-3xl border border-slate-200/70">
-            <span className="mx-auto mb-3 flex w-14 h-14 items-center justify-center rounded-full bg-zinc-100 border border-zinc-200">
-              <Search className="w-6 h-6 text-[#D70F64]" aria-hidden="true" />
+          <div className="rounded-3xl border border-[#7a0030]/70 bg-[#17171f] px-6 py-12 text-center">
+            <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full border border-[#7a0030] bg-[#0d0d12]">
+              <Search className="h-6 w-6 text-[#ff0f6b]" aria-hidden="true" />
             </span>
-            <p className="text-base font-black text-slate-900">
+            <p className="text-base font-black text-white">
               {searchQuery
                 ? `"${searchQuery}" yahan nahi mila`
                 : "Is category me abhi koi item nahi"}
             </p>
-            <p className="text-xs font-medium text-slate-500 mt-1.5 leading-relaxed">
+            <p className="mt-1.5 text-xs font-medium leading-relaxed text-white/60">
               Zinger, pizza, roll ya broast likh kar dekhein, ya saara menu
               khol lein.
             </p>
@@ -634,7 +489,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
                 setSearchQuery("");
                 scrollToCategory("All");
               }}
-              className="mt-4 min-h-[44px] px-6 rounded-full bg-[#D70F64] hover:bg-[#b80c55] text-white text-xs font-black cursor-pointer active:scale-95 transition-transform"
+              className="mt-4 min-h-[44px] rounded-full bg-[#ff0f6b] px-6 text-xs font-black text-white transition-transform hover:bg-[#e6005f] active:scale-95"
             >
               Saara menu dekhein
             </button>
@@ -648,102 +503,19 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               aria-label={section.category}
               className="scroll-mt-[112px]"
             >
-              <h2 className="text-sm sm:text-base font-black tracking-tight text-slate-900 pt-2 pb-2.5">
+              <h2 className="pt-2 pb-2.5 text-sm font-black tracking-tight text-white sm:text-base">
                 {section.category}
-                <span className="ml-2 text-[11px] font-bold text-slate-400 tabular-nums">
+                <span className="ml-2 text-[11px] font-bold tabular-nums text-white/45">
                   {section.dishes.length} items
                 </span>
               </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                {section.dishes.map((dish, idx) => renderDishCard(dish, idx))}
+              <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+                {section.dishes.map((dish) => renderDishCard(dish))}
               </div>
             </section>
           ))
         )}
       </div>
-
-      {/* Size option sheet (Half ½ kg / Full 1 kg wagera, price ke saath) —
-          neeche se spring ke saath aati hai, kheench kar ya bahir tap karke
-          band hoti hai. */}
-      <AnimatePresence>
-        {sizeDish && sizeDish.sizes && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55"
-            onClick={() => setSizeDish(null)}
-          >
-            <motion.div
-              role="dialog"
-              aria-modal="true"
-              aria-label={`${sizeDish.name} size chunein`}
-              initial={reducedMotion ? false : { y: "100%" }}
-              animate={{ y: 0 }}
-              exit={reducedMotion ? { opacity: 0 } : { y: "100%" }}
-              transition={springSmooth}
-              drag={reducedMotion ? false : "y"}
-              dragControls={sizeSheetDrag}
-              dragListener={false}
-              dragConstraints={{ top: 0, bottom: 0 }}
-              dragElastic={{ top: 0, bottom: 0.45 }}
-              onDragEnd={(_, info) => {
-                if (info.offset.y > 90 || info.velocity.y > 480) {
-                  setSizeDish(null);
-                }
-              }}
-              className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-white rounded-t-3xl sm:rounded-3xl px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl will-change-transform"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div
-                onPointerDown={(e) => sizeSheetDrag.start(e)}
-                className="sm:hidden -mx-5 px-5 pt-2 pb-3 flex items-center justify-center touch-none cursor-grab active:cursor-grabbing"
-                aria-hidden="true"
-              >
-                <span className="w-11 h-1.5 rounded-full bg-slate-300" />
-              </div>
-              <h3 className="text-base font-black text-slate-900 leading-tight break-words">{sizeDish.name}</h3>
-              <p className="text-xs text-slate-500 mt-0.5">Size chunein — har size ka price saath likha hai</p>
-              <div className="mt-3 space-y-2">
-                {sizeDish.sizes.map((sz) => (
-                  <button
-                    key={sz.name}
-                    type="button"
-                    onClick={() => setSelectedSize(sz.name)}
-                    aria-pressed={selectedSize === sz.name}
-                    className={`w-full min-h-[54px] flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl border-2 text-sm font-black transition-[border-color,background-color] duration-180 cursor-pointer active:scale-[0.99] ${
-                      selectedSize === sz.name
-                        ? "border-[#D70F64] bg-pink-50 text-slate-900"
-                        : "border-slate-200 text-slate-700"
-                    }`}
-                  >
-                    <span className="text-left leading-tight break-words">{sz.name}</span>
-                    <span className="tabular-nums whitespace-nowrap text-[15px]">Rs. {sz.price}</span>
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  const added = onAddToCart(sizeDish, 1, { size: selectedSize });
-                  if (added !== false) setSizeDish(null);
-                }}
-                className="mt-3 w-full min-h-[52px] py-3.5 rounded-2xl bg-[#D70F64] hover:bg-[#b80c55] text-white font-black text-sm active:scale-[0.98] transition-transform cursor-pointer"
-              >
-                Cart me dalo — Rs. {sizeDish.sizes.find((sz) => sz.name === selectedSize)?.price}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSizeDish(null)}
-                className="mt-2 w-full py-2.5 rounded-2xl text-slate-500 font-bold text-sm cursor-pointer"
-              >
-                Band karo
-              </button>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* Floating Cart Bar — urti tasveer ka nishana yahi hai
           (data-cart-target), utarne par uchhalta hai, total ghumta hai. */}
@@ -755,7 +527,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
           <button
             type="button"
             onClick={onViewCart}
-            className="w-full min-h-[52px] py-3.5 px-5 rounded-2xl bg-[#D70F64]/95 backdrop-blur-md border border-white/25 hover:bg-[#b80c55] text-white shadow-xl shadow-pink-600/30 flex items-center justify-between font-black text-sm active:scale-[0.98] transition-[background-color,transform] duration-180 cursor-pointer"
+            className="flex min-h-[52px] w-full items-center justify-between rounded-2xl border border-white/20 bg-[#ff0f6b]/95 px-5 py-3.5 text-sm font-black text-white shadow-xl shadow-[#7a0030]/50 backdrop-blur-md transition-[background-color,transform] duration-180 hover:bg-[#e6005f] active:scale-[0.98] cursor-pointer"
           >
             <span className="inline-flex items-center gap-2 min-w-0">
               <span

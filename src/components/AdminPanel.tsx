@@ -5,6 +5,7 @@ import MapLocationPickerModal from "./MapLocationPickerModal";
 import AdminVoucherManager from "./AdminVoucherManager";
 import UserVoucherInspectorModal from "./UserVoucherInspectorModal";
 import AdminOtpHub from "./AdminOtpHub";
+import AdminComplaintsPanel from "./AdminComplaintsPanel";
 import {
   UserProfile,
   Dish,
@@ -556,6 +557,7 @@ export default function AdminPanel({
     | "restaurant_ids"
     | "items"
     | "orders"
+    | "complaints"
     | "riders"
     | "grocery"
     | "users"
@@ -688,10 +690,6 @@ export default function AdminPanel({
   const [appVersionMsgInput, setAppVersionMsgInput] = useState(
     "Naya version aa gaya — naye features aur behtareen speed!",
   );
-  // Homepage / voice controls — App.tsx reads these exact field names.
-  const [voiceOrderEnabledInput, setVoiceOrderEnabledInput] = useState(
-    deliverySettings?.voiceOrderEnabled !== false,
-  );
   const [chatAgentEnabledInput, setChatAgentEnabledInput] = useState(
     deliverySettings?.chatAgentEnabled !== false,
   );
@@ -701,11 +699,6 @@ export default function AdminPanel({
   const [orderingEnabledInput, setOrderingEnabledInput] = useState(
     deliverySettings?.orderingEnabled !== false,
   );
-  // Munchi voice pace — pre-speech pause in ms, admin-configurable from
-  // inside the app (settings/voice_config → pauseMs). Default 150ms (fast
-  // reply, user 28 Nov 11:02: "answer sunke jaldi jawab de na"). Loaded from Firestore below.
-  const [voicePauseMsInput, setVoicePauseMsInput] = useState<number>(150);
-  const [voicePauseSaved, setVoicePauseSaved] = useState(false);
   const [deliveryTimeTextInput, setDeliveryTimeTextInput] = useState(
     deliverySettings?.deliveryTimeText || "25–35 min",
   );
@@ -867,7 +860,6 @@ export default function AdminPanel({
       setSiteTaxInput(deliverySettings.siteTax ?? 12);
       setNightSurchargeAmountInput(deliverySettings.nightSurchargeAmount ?? 30);
       setNightSurchargeStartHourInput(deliverySettings.nightSurchargeStartHour ?? 21);
-      setVoiceOrderEnabledInput(deliverySettings.voiceOrderEnabled !== false);
       setChatAgentEnabledInput(deliverySettings.chatAgentEnabled !== false);
       setOrderingEnabledInput(deliverySettings.orderingEnabled !== false);
       setDeliveryTimeTextInput(deliverySettings.deliveryTimeText || "25–35 min");
@@ -960,26 +952,6 @@ export default function AdminPanel({
       }
     }
   }, [deliverySettings, selectedScheduleRestaurant]);
-
-  // Munchi voice pace — load the saved pause from settings/voice_config
-  // (admin-configurable, no code change needed). Default 300ms.
-  useEffect(() => {
-    let cancelled = false;
-    getDoc(doc(db, "settings", "voice_config"))
-      .then((snap) => {
-        if (cancelled || !snap.exists()) return;
-        const ms = Number(snap.data()?.pauseMs);
-        if (Number.isFinite(ms) && ms >= 0 && ms <= 5000) {
-          setVoicePauseMsInput(Math.round(ms));
-        }
-      })
-      .catch(() => {
-        /* Firestore unavailable — keep the 300ms default */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   // One-time load of Deal, SEO, and UI settings on mount (only edited by this admin —
   // avoids keeping 3 permanent Firestore WebSocket listeners open).
@@ -2807,40 +2779,20 @@ export default function AdminPanel({
     }
   };
 
-  // Voice order toggle + delivery areas + delivery-time text (Settings tab).
-  // App.tsx reads delivery_config.voiceOrderEnabled / deliveryAreas /
-  // deliveryTimeText with fallbacks, so these field names must not change.
+  // Complaint-chat visibility + delivery areas and delivery-time text.
   const handleSaveHomepageSettings = async () => {
     try {
       const areas = deliveryAreasInput.split("\n").map((a) => a.trim()).filter(Boolean);
       await saveDeliveryConfigFields({
-        voiceOrderEnabled: voiceOrderEnabledInput,
         chatAgentEnabled: chatAgentEnabledInput,
         orderingEnabled: orderingEnabledInput,
         deliveryAreas: areas,
         deliveryTimeText: deliveryTimeTextInput.trim() || "25–35 min",
       });
-      alert("Homepage & voice settings saved!");
+      alert("Homepage settings saved!");
     } catch (err) {
       console.error(err);
       alert("Permission denied or Firestore configuration missing while saving homepage settings.");
-    }
-  };
-
-  // Munchi voice pace — save the pre-speech pause to settings/voice_config.
-  // App.tsx reads it (cache-first) and passes it to VoiceOrderModal, so the
-  // pace changes without any code change or rebuild. Press "Refresh All
-  // Users" after saving to push it to every open phone at once.
-  const handleSaveVoicePace = async () => {
-    try {
-      const ms = Math.min(5000, Math.max(0, Math.round(Number(voicePauseMsInput) || 300)));
-      setVoicePauseMsInput(ms);
-      await setDoc(doc(db, "settings", "voice_config"), { pauseMs: ms }, { merge: true });
-      setVoicePauseSaved(true);
-      window.setTimeout(() => setVoicePauseSaved(false), 2500);
-    } catch (err) {
-      console.error(err);
-      alert("Permission denied or Firestore configuration missing while saving voice pace.");
     }
   };
 
@@ -4263,6 +4215,7 @@ export default function AdminPanel({
       items: [
         { id: "analytics", label: "Overview", shortLabel: "Overview", icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
         { id: "orders", label: "Live Orders", shortLabel: "Orders", icon: <ShoppingCart className="w-4 h-4 shrink-0" />, badge: totalActiveCount },
+        { id: "complaints", label: "Complaints", shortLabel: "Complaints", icon: <ClipboardList className="w-4 h-4 shrink-0" /> },
         { id: "riders", label: "Riders", shortLabel: "Riders", icon: <Truck className="w-4 h-4 shrink-0" />, badge: adminTodaySummary.onlineRidersCount },
       ],
     },
@@ -4613,6 +4566,7 @@ export default function AdminPanel({
 
         {/* Dashboard Panels Area */}
         <div className="col-span-1 lg:col-span-9 space-y-8">
+          {activeSubTab === "complaints" && <AdminComplaintsPanel />}
           {/* TAB 1: Real-time Analytics Dashboard */}
           {activeSubTab === "settings" && (
             <div className="space-y-8 animate-fade-in text-white col-span-1 lg:col-span-9">
@@ -4766,25 +4720,21 @@ export default function AdminPanel({
                 <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#E21B70]/10 to-transparent" />
                 <h4 className="font-black text-sm text-white flex items-center gap-2 pb-2.5 border-b border-white/10 uppercase tracking-wide">
                   <Smartphone className="w-4 h-4 text-[#E21B70]" />
-                  Voice Order &amp; Homepage
+                  Munchi Chat &amp; Homepage
                 </h4>
                 <p className="text-[10.5px] text-white/70 font-medium leading-relaxed">
-                  Voice order button (Munchi), the "We Deliver Across Dadu City" areas and the delivery-time text shown on the homepage. Saved in settings/delivery_config; the user panel reads them with fallbacks (voice on, the 10 areas, "25–35 min").
+                  Munchi complaint-chat visibility, delivery areas and delivery-time text shown on the homepage. Saved in settings/delivery_config.
                 </p>
                 <label className="flex items-center gap-2 glass-dark border border-white/10 rounded-xl px-3 py-2.5 cursor-pointer text-xs font-bold text-white/80">
-                  <input type="checkbox" checked={voiceOrderEnabledInput} onChange={(e) => setVoiceOrderEnabledInput(e.target.checked)} className="accent-[#E21B70] w-4 h-4" />
-                  Voice order button dikhao (Munchi)
-                </label>
-                <label className="flex items-center gap-2 glass-dark border border-white/10 rounded-xl px-3 py-2.5 cursor-pointer text-xs font-bold text-white/80">
                   <input type="checkbox" checked={chatAgentEnabledInput} onChange={(e) => setChatAgentEnabledInput(e.target.checked)} className="accent-[#E21B70] w-4 h-4" />
-                  Munchi chat agent dikhao (Chat karein)
+                  Munchi complaint chat dikhao
                 </label>
                 <label className="flex items-center gap-2 glass-dark border border-white/10 rounded-xl px-3 py-2.5 cursor-pointer text-xs font-bold text-white/80">
                   <input type="checkbox" checked={orderingEnabledInput} onChange={(e) => setOrderingEnabledInput(e.target.checked)} className="accent-[#E21B70] w-4 h-4" />
                   Ordering ON rakho (customer order kar sakein)
                 </label>
                 <p className="text-[10.5px] text-white/60 font-semibold leading-relaxed">
-                  Ordering band karne par customer poora menu aur site dekh sakte hain, lekin order nahi kar sakte — cart ka Place Order button aur Munchi (voice/chat) se order dono band ho jayenge. Dubara ON karne par ordering turant wapas shuru ho jayegi. Save karne ke baad “Refresh All Users” dabayen taake har khule hue phone par foran lagoo ho.
+                  Ordering band karne par customer poora menu aur site dekh sakte hain, lekin cart se order nahi kar sakte. Munchi sirf complaints darj karta hai. Dubara ON karne par cart ordering wapas shuru ho jayegi. Save ke baad “Refresh All Users” dabayen.
                 </p>
                 <div>
                   <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Delivery Time Text (BAND hai — site 25-35 min dikhati hai)</span>
@@ -4796,40 +4746,6 @@ export default function AdminPanel({
                 </div>
                 <button type="button" onClick={handleSaveHomepageSettings} className="bg-[#E21B70] text-white font-black px-5 py-3 rounded-xl hover:scale-[1.02] active:scale-95 transition cursor-pointer text-xs uppercase w-full">
                   Save Homepage Settings
-                </button>
-              </div>
-              {/* Munchi Voice Pace — pre-speech pause, set from inside the app */}
-              <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative space-y-4">
-                <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#E21B70]/10 to-transparent" />
-                <h4 className="font-black text-sm text-white flex items-center gap-2 pb-2.5 border-b border-white/10 uppercase tracking-wide">
-                  <Smartphone className="w-4 h-4 text-[#E21B70]" />
-                  Munchi Voice Pace
-                </h4>
-                <p className="text-[10.5px] text-white/70 font-medium leading-relaxed">
-                  Munchi ke jawab se pehle ka pause (milliseconds). Kam pause = tez jawab, zyada pause = aaram se jawab. Saved in settings/voice_config; user panel reads it — koi code change ya rebuild nahi chahiye. Save ke baad "Refresh All Users" dabayen to har phone par turant lag jaye.
-                </p>
-                <div className="flex gap-2">
-                  {[
-                    { label: "Tez · 150ms", ms: 150 },
-                    { label: "Balanced · 700ms", ms: 700 },
-                    { label: "Slow · 1200ms", ms: 1200 },
-                  ].map((p) => (
-                    <button
-                      key={p.ms}
-                      type="button"
-                      onClick={() => setVoicePauseMsInput(p.ms)}
-                      className={`flex-1 px-2 py-2.5 rounded-xl text-[11px] font-black cursor-pointer transition border ${voicePauseMsInput === p.ms ? "bg-white text-[#E21B70] border-white" : "glass-dark border-white/10 text-white/80 hover:border-[#E21B70]"}`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-                <div>
-                  <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Pause (ms) — 0 se 5000</span>
-                  <input type="number" min={0} max={5000} step={50} value={voicePauseMsInput} onChange={(e) => setVoicePauseMsInput(Number(e.target.value))} className="w-full p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] transition text-xs" />
-                </div>
-                <button type="button" onClick={handleSaveVoicePace} className="bg-[#E21B70] text-white font-black px-5 py-3 rounded-xl hover:scale-[1.02] active:scale-95 transition cursor-pointer text-xs uppercase w-full">
-                  {voicePauseSaved ? "Saved ✓" : "Save Voice Pace"}
                 </button>
               </div>
 <div className="glass-dark border border-white/10 p-4 sm:p-6 rounded-2xl shadow-sm relative space-y-6">
