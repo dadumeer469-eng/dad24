@@ -11,7 +11,7 @@ const VOICE_FILES = [
   '/dadu-voice-03-naam.mp3',
   '/dadu-voice-04-address.mp3',
   '/dadu-voice-05-number.mp3',
-  '/dadu-voice-06-galat-number.mp3',
+  '/dadu-voice-galat-number-sahi-dalo.mp3',
   '/dadu-voice-07-order-whatsapp.mp3',
   '/dadu-voice-08-munshi.mp3',
   '/dadu-voice-09-order-baad.mp3',
