@@ -22,11 +22,11 @@ try {
     // Naya deploy aate hi page khud fresh ho jaye — purana cached version
     // (purane checkout sections waghera) user ko na dikhe.
     onNeedRefresh() {
-      updateSW(true).catch(() => window.location.reload());
+      if (/^\/(admin|restaurant|rider)(\/|$)/.test(window.location.pathname)) return; updateSW(true).catch(() => { if (!/^\/(admin|restaurant|rider)(\/|$)/.test(window.location.pathname)) window.location.reload(); });
     },
     onRegisteredSW(_swUrl, registration) {
       if (!registration) return;
-      const checkUpdate = () => {
+      const checkUpdate = () => { if (/^\/(admin|restaurant|rider)(\/|$)/.test(window.location.pathname)) return;
         registration.update().catch(() => {});
       };
       checkUpdate();

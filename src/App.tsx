@@ -539,7 +539,7 @@ export default function App() {
   const [appUpdate, setAppUpdate] = useState<AppVersionInfo | null>(null);
 
   const [showSplash, setShowSplash] = useState(() => {
-    return typeof window !== "undefined" && !sessionStorage.getItem("dadu_splash_seen");
+    return typeof window !== "undefined" && !/^\/(admin|restaurant|rider)(\/|$)/.test(window.location.pathname) && !sessionStorage.getItem("dadu_splash_seen");
   });
 
   // Check once on mount whether a newer APK version was published.
@@ -8971,7 +8971,7 @@ export default function App() {
                 </a>
               </li>
               <li>
-                <a href="/admin" onClick={(e) => { e.preventDefault(); if (currentUser?.role === "admin" || currentUser?.role === "staff") { setIsAdminConsoleOpen(true); } else { setIsAdminConsoleOpen(true); openStaffLogin(); } }} className="flex min-h-[44px] items-center justify-between gap-2 py-2 hover:text-[#D70F64] dark:hover:text-[#FF4D94] active:scale-[0.98] transition-[color,transform] cursor-pointer">
+                <a href="/admin" onClick={(e) => { e.preventDefault(); window.history.pushState({}, "", "/admin"); setShowSplash(false); if (currentUser?.role === "admin" || currentUser?.role === "staff") { setIsAdminConsoleOpen(true); } else { setIsAdminConsoleOpen(true); openStaffLogin(); } }} className="flex min-h-[44px] items-center justify-between gap-2 py-2 hover:text-[#D70F64] dark:hover:text-[#FF4D94] active:scale-[0.98] transition-[color,transform] cursor-pointer">
                   Admin Login
                   <ChevronRight className="w-4 h-4 shrink-0 opacity-50" />
                 </a>
