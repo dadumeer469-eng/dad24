@@ -7388,7 +7388,7 @@ export default function App() {
         </div>
       )}
 
-      {!(isAdminConsoleOpen && isUserAdmin) ? (
+      {isAdminConsoleOpen && !isUserAdmin ? (<main className="flex-1 flex flex-col items-center justify-center p-6 text-center gap-4"><h1 className="text-3xl font-black">Dadu Food Admin</h1><p className="text-sm font-bold text-zinc-500">Orders, dishes, restaurants, riders, offers aur settings - saara panel. Staff login karein.</p><button onClick={openStaffLogin} className="bg-[#D70F64] text-white font-black px-8 py-4 rounded-2xl">Staff Login - Admin Panel Kholein</button><a href="/" className="text-sm font-bold underline">Wapas Home</a></main>) : !(isAdminConsoleOpen && isUserAdmin) ? (
         activeInfoPage ? (
           <main id="main-content" tabIndex={-1} className="flex-1 relative z-10">
             <Suspense fallback={<DaduLogoLoader />}>
