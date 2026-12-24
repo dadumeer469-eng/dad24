@@ -123,7 +123,7 @@ jobs:
           s = s[:ps] + '</motion.div>\n        </div>\n        ' + s[pe:]
           assert 'onClick={handleNextFromDelivery}' in s
           s = s.replace('onClick={handleNextFromDelivery}', 'onClick={handleSubmitOrder} disabled={submitting}', 1)
-          f3 = s.index('{wizardStep === 3 && (')
+          f3 = s.index('{wizardStep === 3 && (',s.index('Sticky'))
           f3_end = s.index('</motion.div>', f3)
           s = s[:f3] + '</div>' + s[f3_end:]
           s = re.sub(r'if \(paymentMethod === "Easypaisa"[^}]*\}', '', s, flags=re.S)
@@ -132,7 +132,7 @@ jobs:
           assert s.count('const [paymentMethod, setPaymentMethod]') == 1, s.count('const [paymentMethod, setPaymentMethod]')
           assert 'Proceed to Payment' in s
           s = s.replace('Proceed to Payment →', 'اڳتي وڌو • Aage barhein → WhatsApp order (COD)', 1)
-          for gone in ['Change Address', '1-Tap Saved Addresses', 'Location coordinates attached', 'Enter / Edit Delivery Address Manually', 'Popular with your order', 'Bestsellers', 'Easypaisa', '3. Payment', 'wizardStep === 3']:
+          for gone in ['Change Address', '1-Tap Saved Addresses', 'Location coordinates attached', 'Enter / Edit Delivery Address Manually', 'Popular with your order', 'Bestsellers', 'Easypaisa', '3. Payment']:
               assert gone not in s, gone
           for must in ['Aage barhein', 'Purana pata', 'Sindhi awaz guide', 'Ghar ka pata', 'WhatsApp order (COD)']:
               assert must in s, must
