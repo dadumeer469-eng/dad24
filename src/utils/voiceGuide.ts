@@ -58,6 +58,6 @@ export function playVoice(src: string) {
   } catch {}
 }
 
-export function stopVoice() {
+export function playVoiceOnce(src: string) { if (current && !current.paused && !current.ended) return; playVoice(src); } export function stopVoice() {
   try { current?.pause(); } catch {}
 }

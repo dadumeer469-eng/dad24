@@ -1,4 +1,4 @@
-import LocationPermissionModal from "./components/LocationPermissionModal";
+import LocationPermissionModal from "./components/LocationPermissionModal"; import { playVoiceOnce } from "./utils/voiceGuide";
 import {
   openInChromeFromInApp,
   slimCartForTransfer,
@@ -3710,7 +3710,7 @@ export default function App() {
     // this (menu card, popular carousel, search, detail modal, deal). The
     // cards disable their button, but this is the central safety net.
     if (isDishClosedNow(dish)) {
-        try { const v = new Audio('/dadu-voice-02-band-restaurant.mp3'); void v.play().catch(() => {}); } catch {}
+        playVoiceOnce('/dadu-voice-02-band-restaurant.mp3');
       setToastNotification({
         title: "Restaurant Band Hai",
         message: `${dish.restaurantName || "Ye restaurant"} abhi band hai — ${openingTimeDisplay(dish.restaurantName, dish.openingTime)} par khulega. Aap menu dekh sakte hain, order khulne par karein.`,
@@ -3780,7 +3780,7 @@ export default function App() {
       !currentRestaurants.includes(itemRestaurant) &&
       currentRestaurants.length >= 1
     ) {
-      try { const v = new Audio('/dadu-voice-dusra-restaurant.mp3'); void v.play().catch(() => {}); } catch {}
+      playVoiceOnce('/dadu-voice-dusra-restaurant.mp3');
         // Ek waqt me sirf ek restaurant: dusre restaurant ka item add karne
       // par purana cart clear karke naya shuru karne ki confirmation.
       setMixedCartConfirm({
@@ -4390,7 +4390,7 @@ export default function App() {
 
       // Trigger success animation modal overlay
       setSuccessAnimationOrder(orderDoc as any);
-      setIsSuccessAnimationOpen(true);
+      if (window.location.hash === '#cart') window.history.replaceState(null, '', window.location.pathname + window.location.search); setIsSuccessAnimationOpen(true);
     } catch (err) {
       console.error(err);
       setToastNotification({
@@ -4731,7 +4731,7 @@ export default function App() {
     setCartItems([]);
     setIsCartOpen(false);
     setSuccessAnimationOrder(orderModel);
-    setIsSuccessAnimationOpen(true);
+    if (window.location.hash === '#cart') window.history.replaceState(null, '', window.location.pathname + window.location.search); setIsSuccessAnimationOpen(true);
 
     // Order record Firestore me peeche save hota hai — WhatsApp
     // khulne se pehle shuru kar dete hain taake page badalne par
@@ -6128,7 +6128,7 @@ export default function App() {
         return (
           <CartDrawer
             isOpen={isCartOpen}
-            onClose={() => setIsCartOpen(false)}
+            onClose={() => { setIsCartOpen(false); if (window.location.hash === '#cart') window.history.replaceState(null, '', window.location.pathname + window.location.search); }}
             cartItems={cartItems}
             onUpdateQuantity={handleUpdateCartQuantity}
             onRemoveItem={handleRemoveCartItem}

@@ -11,9 +11,9 @@ import daduLogo from './assets/images/dadu_food_logo_new_1782333467889.jpg';
 // wala kaam (catalog/settings cache) waisa hi qaim hai.
 const App = lazy(() => import('./App.tsx'));
 import AppToastBridge, { installAlertToastBridge } from './components/AppToastBridge.tsx';
-import './index.css';
+import './index.css';import { preloadVoices } from './utils/voiceGuide';
 
-installAlertToastBridge();
+installAlertToastBridge(); preloadVoices();
 
 // Register PWA service worker with auto-update checks
 try {

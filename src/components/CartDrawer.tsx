@@ -20,6 +20,7 @@ import { deliveryFeeForSubtotal, deliveryFeesForRestaurant, deliveryFeeRuleTextF
 import { trackInitiateCheckout } from "../utils/metaPixel";
 import { isInAppBrowser } from "../utils/orderLocation";
 import { useBodyScrollLock } from "../utils/useBodyScrollLock";
+import { preloadVoices, playVoice, stopVoice } from "../utils/voiceGuide";
 
 /**
  * Cart ki delivery wali line, progress bar ke saath.
@@ -677,14 +678,14 @@ export default function CartDrawer({
   const [paymentMethod, setPaymentMethod] = useState<"COD">("COD");
   const [deliveryTried, setDeliveryTried] = useState(false);
   const lastVoicePromptRef = useRef("");
-  const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
+  /* voice cached in utils/voiceGuide */
   const oldDeliveryAddress = (savedAddresses[0]?.address || currentUser?.address || loadGuestCheckout().address || "").trim();
   // Recorded Sindhi voice files (user 24 Dec): Delivery step par khud
   // chalti hain, koi button/label nahi. Naam -> address -> number ->
   // ready, jo cheez reh gayi ho usi ki awaz, ek dafa har step par.
   // Files public/ me hain: voice-naam/address/number/ready.mp3
   React.useEffect(() => {
-    if (wizardStep !== 2) { lastVoicePromptRef.current = ""; return; }
+    if (wizardStep !== 2) { stopVoice(); lastVoicePromptRef.current = ""; return; } preloadVoices();
     const cleanPhone = phoneInput.replace(/\D/g, "");
     let key = "ready";
     if (!nameInput.trim()) key = "naam";
@@ -694,12 +695,12 @@ export default function CartDrawer({
     const timer = window.setTimeout(() => {
       lastVoicePromptRef.current = key;
       try {
-        voiceAudioRef.current?.pause();
-        const audio = new Audio(({ naam: '/dadu-voice-03-naam.mp3', address: '/dadu-voice-04-address.mp3', number: '/dadu-voice-05-number.mp3', ready: '/dadu-voice-07-order-whatsapp.mp3' } as Record<string, string>)[key] || `/voice-${key}.mp3`);
-        voiceAudioRef.current = audio;
-        void audio.play().catch(() => {});
+        stopVoice();
+        playVoice(({ naam: '/dadu-voice-03-naam.mp3', address: '/dadu-voice-04-address.mp3', number: '/dadu-voice-05-number.mp3', ready: '/dadu-voice-07-order-whatsapp.mp3' } as Record<string, string>)[key] || `/voice-${key}.mp3`);
+        /* cached */
+        /* playVoice cancels previous */
       } catch {}
-    }, 700);
+    }, 50);
     return () => window.clearTimeout(timer);
   }, [wizardStep, nameInput, addressInput, phoneInput]);
 
@@ -762,7 +763,7 @@ export default function CartDrawer({
   };
 
   // Handles auto checkout detail mapping
-  const handleSubmitOrder = async (e: React.FormEvent) => { setDeliveryTried(true); try { voiceAudioRef.current?.pause(); } catch {}
+  const handleSubmitOrder = async (e: React.FormEvent) => { setDeliveryTried(true); try { stopVoice(); } catch {}
     e.preventDefault();
     setCheckoutError(null);
     if (cartItems.length === 0) return;
