@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckCheck, MapPin, Mic, Pause, Play, Send, Trash2, X } from "lucide-react";
 import { useFocusTrap } from "../hooks/useFocusTrap";
+import { useBackStackLayer } from "../hooks/useBackStack";
 import type { LocalMenuItem, LocalOrder } from "../utils/voiceAgentLocal";
 import {
   buildActiveOrderText,
@@ -151,6 +152,7 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
   const [phoneInput, setPhoneInput] = useState("");
   const [phoneError, setPhoneError] = useState("");
   const [placedOrder, setPlacedOrder] = useState<VoiceOrder | null>(null);
+  useBackStackLayer(!!placedOrder, "munchi-order-confirmation", () => setPlacedOrder(null));
   const [isRecording, setIsRecording] = useState(false);
   const [processingRecording, setProcessingRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);

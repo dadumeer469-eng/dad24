@@ -14,6 +14,7 @@ import {
   RefreshCcw,
 } from "lucide-react";
 import { db } from "../firebase";
+import { useBackStackLayer } from "../hooks/useBackStack";
 import { InfoPageSlug, DADU_FOOD_BUSINESS } from "../utils/seoManager";
 
 interface InfoPagesViewProps {
@@ -42,6 +43,7 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  useBackStackLayer(submitted, "info-contact-submitted", () => setSubmitted(false));
   const [formError, setFormError] = useState<string | null>(null);
 
   const handleSubmitInquiry = async (e: React.FormEvent, topic: string) => {

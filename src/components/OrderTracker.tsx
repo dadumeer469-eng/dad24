@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
+import { useBackStackLayer } from "../hooks/useBackStack";
 import { MapContainer, TileLayer, Marker, Polyline } from "react-leaflet";
 import L from "leaflet";
 import {
@@ -64,6 +65,7 @@ const OrderTracker: React.FC<OrderTrackerProps> = ({
 }) => {
   const [liveOrder, setLiveOrder] = useState<Order>(order);
   const [showChat, setShowChat] = useState(false);
+  useBackStackLayer(showChat, "order-tracker-chat", () => setShowChat(false));
 
   useEffect(() => {
     setLiveOrder(order);

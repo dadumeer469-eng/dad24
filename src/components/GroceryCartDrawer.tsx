@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { motion } from "motion/react";
 import { springSmooth } from "../utils/motion";
 import { useFocusTrap } from "../hooks/useFocusTrap";
+import { useBackStackLayer } from "../hooks/useBackStack";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { MapContainer, TileLayer, Marker, useMap } from "react-leaflet";
@@ -124,7 +125,14 @@ export default function GroceryCartDrawer({
   // 3-step wizard: 1 Basket, 2 Delivery, 3 Payment (Foodpanda-style — one
   // step at a time, so the user never scrolls through every checkout section).
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
+  useBackStackLayer(isVouchersModalOpen, "grocery-cart-vouchers", () => setIsVouchersModalOpen(false));
+  useBackStackLayer(isBenefitsOpen, "grocery-cart-benefits", () => setIsBenefitsOpen(false));
+  useBackStackLayer(wizardStep > 1, "grocery-checkout-step", () => {
+    setWizardStep((step) => (step === 3 ? 2 : 1));
+    return wizardStep === 3;
+  });
   const [isEditingAddress, setIsEditingAddress] = useState(!currentUser?.address);
+  useBackStackLayer(isEditingAddress && !!currentUser?.address, "grocery-checkout-address-edit", () => setIsEditingAddress(false));
   const [addressInput, setAddressInput] = useState(currentUser?.address || "");
   const [isSavingAddress, setIsSavingAddress] = useState(false);
   const [addressSaveSuccess, setAddressSaveSuccess] = useState(false);

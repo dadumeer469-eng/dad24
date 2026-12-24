@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Download, Smartphone, X } from "lucide-react";
+import { useBackStackLayer } from "../hooks/useBackStack";
 
 // Zavii restaurant panel Android browser (Chrome/Firefox) me khule to
 // APK download ka popup. Popup NAHI aayega jab:
@@ -20,6 +21,7 @@ export default function ApkDownloadPopup({
   restaurantName: string;
 }) {
   const [visible, setVisible] = useState(false);
+  useBackStackLayer(visible, "apk-download-popup", () => setVisible(false));
 
   useEffect(() => {
     // Ye APK sirf Zavii ki hai — dusre restaurant ko nahi dikhani.

@@ -93,6 +93,7 @@ import AppUpdateBanner from "./components/AppUpdateBanner";
 import { checkForAppUpdate, type AppVersionInfo } from "./utils/appVersion";
 import { Capacitor } from "@capacitor/core";
 import { App as CapacitorApp } from "@capacitor/app";
+import { goBackThroughLayers, useBackStackLayers } from "./hooks/useBackStack";
 import { saveUserOrders, saveUserProfile } from "./utils/localUserData";
 import FoodpandaHero from "./components/FoodpandaHero";
 import {
@@ -723,8 +724,6 @@ export default function App() {
   const [isExitConfirmationOpen, setIsExitConfirmationOpen] = useState(false);
   const [showGoodbye, setShowGoodbye] = useState(false);
   const isExitingRef = useRef(false);
-  const isProgrammaticBackRef = useRef(false);
-  const lastPushedScreenRef = useRef<string>("home");
   const [heroBgUrl, setHeroBgUrl] = useState<string>("");
   const [partnerShopsBgUrl, setPartnerShopsBgUrl] = useState<string>("");
   const [dealConfig, setDealConfig] = useState<{
@@ -968,6 +967,7 @@ export default function App() {
     typeof window !== "undefined" &&
     window.location.pathname.replace(/^\/+|\/+$/g, "") === "restaurant",
   );
+  const [isRiderPanelOpen, setIsRiderPanelOpen] = useState(true);
   const [activeDetailDish, setActiveDetailDish] = useState<Dish | null>(null);
 
   // Meta Pixel: App gate pass hone ke baad hi render hoti hai, is liye
@@ -1084,6 +1084,22 @@ export default function App() {
     setShowFavoritesOnly(false);
     if (typeof window !== "undefined" && window.location.pathname !== "/") {
       window.history.pushState({ page: "home" }, "", "/");
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleBackToFoodHome = () => {
+    setActiveInfoPage(null);
+    setActiveRoute("home");
+    setActiveModule("food");
+    setSelectedRestaurant("All Restaurants");
+    setInitialRestaurantCategory(undefined);
+    setActiveCategory("All");
+    setQuickFilter("all");
+    setSearchQuery("");
+    setShowFavoritesOnly(false);
+    if (typeof window !== "undefined" && window.location.pathname !== "/") {
+      window.history.replaceState(window.history.state, "", "/");
     }
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -3143,10 +3159,6 @@ export default function App() {
       }
     }
 
-    // Initialize root history state to enable back button intercepting
-    if (!window.history.state || !window.history.state.appRoot) {
-      window.history.pushState({ appRoot: true }, "");
-    }
   }, []);
 
   // 3f. Save favorites to LocalStorage whenever they change
@@ -3434,65 +3446,16 @@ export default function App() {
     await performLogout(false);
   };
 
-  // Helper to determine current screen key for routing history stack
-  const getCurrentScreenKey = (): string => {
-    // Priority 1: Active Modals & Drawers
-    if (showGoodbye) return "goodbye";
-    if (isExitConfirmationOpen) return "exit_confirm";
-    if (activeDetailDish) return `item_detail:${activeDetailDish.id}`;
-    if (isDirectChatOpen) return "chat_modal";
-    if (isTrackingModalOpen) return "tracking_modal";
-    if (isSuccessAnimationOpen) return "success_modal";
-    if (isCartOpen) return "cart_drawer";
-    if (isGroceryCartOpen) return "grocery_cart";
-    if (isHistoryDrawerOpen) return "history_drawer";
-    if (isMobileAccountOpen) return "account_drawer";
-    if (isAuthOpen) return "auth_modal";
-    if (isVerificationModalOpen) return "verification_modal";
-    if (isAdminConsoleOpen) return "admin_console";
-    if (showLocationPrompt) return "location_modal";
-    if (showAnnouncementPopup) return "announcement_modal";
-
-    // Priority 2: Pages & Sub-views
-    if (selectedRestaurant !== "All Restaurants") return `restaurant_page:${selectedRestaurant}`;
-    if (activeCategory !== "All") return `category_page:${activeCategory}`;
-    // Grocery sub-view: a category (or the full catalog) open inside the
-    // grocery tab — its own history step, so back returns to the grouped
-    // grocery list instead of the homepage.
-    if (activeModule === "grocery" && (groceryCategoryId !== "All" || groceryShowAllCatalog)) {
-      return `grocery_category:${groceryCategoryId}`;
-    }
-    if (searchQuery !== "") return `search_page:${searchQuery}`;
-
-    // Priority 3: Sub-tabs / Modules
-    if (activeModule !== "food") return `tab_${activeModule}`;
-
-    // Root / Default Home
-    return "home";
-  };
-
-  // Native Android back button (Capacitor APK) — the hardware back button
-  // used to close the whole app even with a product/cart/modal open, because
-  // the WebView had no history entry to go back to. Route it through the
-  // same history/popstate system as the browser back button: if there is
-  // history, go back (the popstate handler closes the topmost modal/drawer
-  // first); at the very root, show the exit confirmation instead of closing
-  // straight away. The confirmation's "Exit App" button calls
-  // CapacitorApp.exitApp() to actually close the app. (User 28 Nov:
-  // "back button dabao app band ho jati hai" — fixed.)
+  // Use the same portion stack for Android's hardware back as browser back.
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     let listener: { remove: () => Promise<void> } | null = null;
     CapacitorApp.addListener("backButton", () => {
+      if (goBackThroughLayers()) return;
       if (window.history.length > 1) {
         window.history.back();
       } else {
-        // No history to go back to (fresh load) — show the exit
-        // confirmation and push a trap state, so the next back press
-        // closes the confirmation instead of killing the app.
         setIsExitConfirmationOpen(true);
-        window.history.pushState({ page: "exit_confirm" }, "");
-        lastPushedScreenRef.current = "exit_confirm";
       }
     }).then((handle) => {
       listener = handle;
@@ -3517,160 +3480,27 @@ export default function App() {
     };
   }, []);
 
-  // Mobile Back Button Navigation Controller (PWA back button handler with custom Exit Confirmation interceptor)
   useEffect(() => {
-    const currentScreen = getCurrentScreenKey();
-
-    // Push state when navigating to any inner screen/modal/sub-tab
-    if (currentScreen !== "home") {
-      if (currentScreen !== lastPushedScreenRef.current) {
-        window.history.pushState({ page: currentScreen }, "");
-        lastPushedScreenRef.current = currentScreen;
-      }
-    } else {
-      if (lastPushedScreenRef.current !== "home") {
-        lastPushedScreenRef.current = "home";
-      }
-    }
-
-    const handlePopState = (event: PopStateEvent) => {
-      if (isExitingRef.current) {
-        return;
-      }
-
-      // Priority 1: If any active Modal or Cart Drawer is open, CLOSE the modal/drawer first
-      if (showGoodbye) {
-        setShowGoodbye(false);
-        return;
-      }
-      if (isExitConfirmationOpen) {
-        setIsExitConfirmationOpen(false);
-        return;
-      }
-      if (!!activeDetailDish) {
-        setActiveDetailDish(null);
-        return;
-      }
-      if (isDirectChatOpen) {
-        setIsDirectChatOpen(false);
-        return;
-      }
-      if (isTrackingModalOpen) {
-        setIsTrackingModalOpen(false);
-        return;
-      }
-      if (isSuccessAnimationOpen) {
-        setIsSuccessAnimationOpen(false);
-        return;
-      }
-      if (isCartOpen) {
+    const onOrderReturn = () => {
+      try {
+        if (!sessionStorage.getItem("dadu_order_placed")) return;
+        sessionStorage.removeItem("dadu_order_placed");
         setIsCartOpen(false);
-        return;
+        setIsSuccessAnimationOpen(false);
+        if (window.location.hash === "#cart") {
+          window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        }
+      } catch {
+        // A return from WhatsApp must not prevent the order screen from refreshing.
       }
-      if (isGroceryCartOpen) {
-        setIsGroceryCartOpen(false);
-        return;
-      }
-      if (isHistoryDrawerOpen) {
-        setIsHistoryDrawerOpen(false);
-        return;
-      }
-      if (isMobileAccountOpen) {
-        setIsMobileAccountOpen(false);
-        return;
-      }
-      if (isAuthOpen) {
-        setIsAuthOpen(false);
-        return;
-      }
-      if (isVerificationModalOpen) {
-        setIsVerificationModalOpen(false);
-        return;
-      }
-      if (isAdminConsoleOpen) {
-        setIsAdminConsoleOpen(false);
-        return;
-      }
-      if (showLocationPrompt) {
-        setShowLocationPrompt(false);
-        return;
-      }
-      if (showAnnouncementPopup) {
-        setShowAnnouncementPopup(false);
-        return;
-      }
-
-      // Priority 2: If inside an Info Page, Restaurant, Category, or Search query, navigate back to Homepage
-      if (activeInfoPage) {
-        setActiveInfoPage(null);
-        return;
-      }
-      if (selectedRestaurant !== "All Restaurants") {
-        setSelectedRestaurant("All Restaurants");
-        return;
-      }
-      if (activeCategory !== "All") {
-        setActiveCategory("All");
-        return;
-      }
-      // Grocery sub-view: a category (or the full catalog) is open inside
-      // the grocery tab — back returns to the grouped grocery list, not home.
-      if (activeModule === "grocery" && (groceryCategoryId !== "All" || groceryShowAllCatalog)) {
-        setGroceryCategoryId("All");
-        setGroceryShowAllCatalog(false);
-        return;
-      }
-      if (searchQuery !== "") {
-        setSearchQuery("");
-        return;
-      }
-
-      // Directory pages (/restaurants, /hotels): back goes to the homepage.
-      if (activeRoute === "restaurants" || activeRoute === "hotels") {
-        handleGoToFoodHome();
-        return;
-      }
-
-      // Priority 3: If on a sub-tab (e.g. Grocery), return to default Home tab
-      if (activeModule !== "food") {
-        setActiveModule("food");
-        return;
-      }
-
-      // Priority 4: Default Home root -> Trigger exit confirmation dialogue & push state to trap next back click
-      setIsExitConfirmationOpen(true);
-      window.history.pushState({ page: "exit_confirm" }, "");
-      lastPushedScreenRef.current = "exit_confirm";
     };
-
-    window.addEventListener("popstate", handlePopState); const onOrderReturn=()=>{ try{ if(sessionStorage.getItem('dadu_order_placed')){ sessionStorage.removeItem('dadu_order_placed'); setIsCartOpen(false); setIsSuccessAnimationOpen(false); if(window.location.hash==='#cart') window.history.replaceState(null,'',window.location.pathname+window.location.search); } }catch{} }; window.addEventListener("pageshow", onOrderReturn); window.addEventListener("focus", onOrderReturn);
+    window.addEventListener("pageshow", onOrderReturn);
+    window.addEventListener("focus", onOrderReturn);
     return () => {
-      window.removeEventListener("popstate", handlePopState);
+      window.removeEventListener("pageshow", onOrderReturn);
+      window.removeEventListener("focus", onOrderReturn);
     };
-  }, [
-    isAuthOpen,
-    isVerificationModalOpen,
-    isCartOpen,
-    isGroceryCartOpen,
-    activeDetailDish,
-    isTrackingModalOpen,
-    isDirectChatOpen,
-    isSuccessAnimationOpen,
-    isHistoryDrawerOpen,
-    isAdminConsoleOpen,
-    isMobileAccountOpen,
-    showLocationPrompt,
-    showAnnouncementPopup,
-    isExitConfirmationOpen,
-    selectedRestaurant,
-    activeCategory,
-    groceryCategoryId,
-    groceryShowAllCatalog,
-    searchQuery,
-    activeModule,
-    activeRoute,
-    activeInfoPage,
-  ]);
+  }, []);
 
   // --- CART CONTROLLER OPERATIONS ---
   // Cart handlers ke liye latest values refs me: handler identity
@@ -4984,6 +4814,44 @@ export default function App() {
   // ke badle chat agent; the home Munchi card opens this, the floating
   // phone button still opens the voice modal) =====
   const [isChatAgentOpen, setIsChatAgentOpen] = useState(false);
+  useBackStackLayers([
+    { id: "page-info", active: !!activeInfoPage, close: () => { setActiveInfoPage(null); if (window.location.pathname !== "/") window.history.replaceState(window.history.state, "", "/"); } },
+    { id: "page-directory", active: activeRoute === "restaurants" || activeRoute === "hotels", close: handleBackToFoodHome },
+    { id: "page-not-found", active: activeRoute === "not-found", close: handleBackToFoodHome },
+    { id: "page-module", active: activeModule !== "food", close: handleBackToFoodHome },
+    { id: "page-restaurant", active: selectedRestaurant !== "All Restaurants", close: () => { setSelectedRestaurant("All Restaurants"); setInitialRestaurantCategory(undefined); } },
+    { id: "page-category", active: activeCategory !== "All", close: () => setActiveCategory("All") },
+    { id: "quick-filter", active: quickFilter !== "all", close: () => setQuickFilter("all") },
+    { id: "page-grocery-subview", active: activeModule === "grocery" && (groceryCategoryId !== "All" || groceryShowAllCatalog), close: () => { setGroceryCategoryId("All"); setGroceryShowAllCatalog(false); } },
+    { id: "favorites-filter", active: showFavoritesOnly, close: () => setShowFavoritesOnly(false) },
+    { id: "footer-info", active: footerInfoOpen, close: () => setFooterInfoOpen(false) },
+    { id: "restaurant-panel", active: isRestaurantPanelOpen, close: () => { setIsRestaurantPanelOpen(false); if (window.location.pathname === "/restaurant") window.history.replaceState(window.history.state, "", "/"); } },
+    { id: "rider-panel", active: currentUser?.role === "rider" && isRiderPanelOpen, close: () => setIsRiderPanelOpen(false) },
+    { id: "admin-console", active: isAdminConsoleOpen, close: () => { setIsAdminConsoleOpen(false); if (window.location.pathname === "/admin") window.history.replaceState(window.history.state, "", "/"); } },
+    { id: "location-prompt", active: showLocationPrompt, close: () => setShowLocationPrompt(false) },
+    { id: "map-location-picker", active: isUserMapPickerOpen, close: () => setIsUserMapPickerOpen(false) },
+    { id: "announcement-popup", active: showAnnouncementPopup, close: () => setShowAnnouncementPopup(false) },
+    { id: "install-prompt", active: showInstallBubble, close: () => setShowInstallBubble(false) },
+    { id: "deal-popup", active: showDealPopup, close: () => setShowDealPopup(false) },
+    { id: "cart-drawer", active: isCartOpen, close: () => setIsCartOpen(false) },
+    { id: "grocery-cart-drawer", active: isGroceryCartOpen, close: () => setIsGroceryCartOpen(false) },
+    { id: "history-drawer", active: isHistoryDrawerOpen, close: () => setIsHistoryDrawerOpen(false) },
+    { id: "account-drawer", active: isMobileAccountOpen, close: () => setIsMobileAccountOpen(false) },
+    { id: "settings-modal", active: isSettingsModalOpen, close: () => setIsSettingsModalOpen(false) },
+    { id: "sign-out-confirm", active: isSignOutConfirmOpen, close: () => setIsSignOutConfirmOpen(false) },
+    { id: "auth-modal", active: isAuthOpen, close: () => setIsAuthOpen(false) },
+    { id: "verification-modal", active: isVerificationModalOpen, close: () => setIsVerificationModalOpen(false) },
+    { id: "item-detail", active: !!activeDetailDish, close: () => setActiveDetailDish(null) },
+    { id: "tracking-modal", active: isTrackingModalOpen, close: () => setIsTrackingModalOpen(false) },
+    { id: "direct-chat", active: isDirectChatOpen, close: () => setIsDirectChatOpen(false) },
+    { id: "success-animation", active: isSuccessAnimationOpen, close: () => setIsSuccessAnimationOpen(false) },
+    { id: "voice-assistant", active: isVoiceOrderOpen, close: () => setIsVoiceOrderOpen(false) },
+    { id: "munchi-chat", active: isChatAgentOpen, close: () => setIsChatAgentOpen(false) },
+    { id: "incoming-call", active: !!incomingCall && currentUser?.role !== "rider", close: () => setIncomingCall(null) },
+    { id: "mixed-cart-confirm", active: !!mixedCartConfirm, close: () => setMixedCartConfirm(null) },
+    { id: "exit-confirm", active: isExitConfirmationOpen, close: () => setIsExitConfirmationOpen(false) },
+    { id: "goodbye-screen", active: showGoodbye, close: () => setShowGoodbye(false) },
+  ]);
   const [voiceFoodDetails, setVoiceFoodDetails] = useState<Parameters<
     typeof handlePlaceOrderSubmit
   >[0] | null>(null);
@@ -7056,7 +6924,7 @@ export default function App() {
     );
   }
 
-  if (currentUser?.role === "rider") {
+  if (currentUser?.role === "rider" && isRiderPanelOpen) {
     return (
       <Suspense
         fallback={
