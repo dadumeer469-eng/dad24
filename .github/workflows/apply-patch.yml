@@ -120,7 +120,7 @@ jobs:
           s = s.replace('{ n: 3 as const, label: "3. Payment" },\n', '')
           ps = s.index('{/* Step 3')
           pe = s.index('{/* Sticky wizard footer')
-          s = s[:ps] + '</motion.div>\n        </div>\n        ' + s[pe:]
+          s = s[:ps] + '</motion.div>\n        ' + s[pe:]
           assert 'onClick={handleNextFromDelivery}' in s
           s = s.replace('onClick={handleNextFromDelivery}', 'onClick={handleSubmitOrder} disabled={submitting}', 1)
           f3 = s.index('{wizardStep === 3 && (',s.index('Sticky'))
