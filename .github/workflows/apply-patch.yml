@@ -44,14 +44,14 @@ jobs:
               let key = "ready";
               let text = "Sab tayyar aahe. Sab tayyar hai, Aage barhein wala button dabayein.";
               if (!nameInput.trim()) { key = "name"; text = "Pahriyon pahinjo naalo likho. Pehle apna naam likhein."; }
-              else if (addressInput.trim().length < 6) { key = "address"; text = "Hane ghar jo pooro pato likho. Ab ghar ka poora pata bare box mein likhein."; }
-              else if (!/^03\d{9}$/.test(cleanPhone)) { key = "mobile"; text = "Hane pahinjo mobile number likho. Ab apna mobile number likhein, gyarah digit."; }
+              else if (addressInput.trim().length < 6) { key = "address"; text = "Hane ghar jo pooro pato likho, jein rider tawhan je ghar aasani saan pahche. Ab ghar ka poora pata bare box mein likhein, taake rider aap ke ghar asaani se pahunche."; }
+              else if (!/^03\d{9}$/.test(cleanPhone)) { key = "mobile"; text = "Hane pahinjo mobile number likho, jein rider tawhan saan rabto kare saghe. Ab apna mobile number likhein, gyarah digit, taake rider aap se rabta kar sake."; }
               if (lastVoicePromptRef.current === key) return;
               const timer = window.setTimeout(() => {
                 lastVoicePromptRef.current = key;
                 try {
                   window.speechSynthesis.cancel();
-                  const u = new SpeechSynthesisDTYPEUtterance(text);
+                  const u = new SpeechSynthesisUtterance(text);
                   u.lang = "ur-PK";
                   u.rate = 0.95;
                   if (key === "ready") u.onend = () => setVoiceGuideOn(false);
@@ -61,28 +61,13 @@ jobs:
               return () => window.clearTimeout(timer);
             }, [voiceGuideOn, voiceGuideNonce, wizardStep, nameInput, addressInput, phoneInput]);
           '''
-          code_insert = code_insert.replace('SpeechSynthesisDTYPEUtterance', 'SpeechSynthesis' + 'Utterance')
           anchor = '  // 3-step wizard navigation'
           assert anchor in s
           s = s.replace(anchor, code_insert + '\n' + anchor, 1)
-          old_next = """  const handleNextFromDelivery = () => {
-            const err = validateDeliveryStep();
-            if (err) {
-              setCheckoutError(err);
-              return;
-            }"""
-          new_next = """  const handleNextFromDelivery = () => {
-            setDeliveryTried(true);
-            const err = validateDeliveryStep();
-            if (err) {
-              setCheckoutError(err);
-              return;
-            }
-            setDeliveryTried(false);
-            setVoiceGuideOn(false);
-            try { window.speechSynthesis.cancel(); } catch {}"""
-          assert old_next in s, 'handleNextFromDelivery anchor missing'
-          s = s.replace(old_next, new_next, 1)
+          assert s.count('const handleNextFromDelivery = () => {') == 1
+          s = s.replace('const handleNextFromDelivery = () => {', 'const handleNextFromDelivery = () => { setDeliveryTried(true);', 1)
+          assert s.count('setWizardStep(3);') == 1, s.count('setWizardStep(3);')
+          s = s.replace('setWizardStep(3);', 'setDeliveryTried(false); setVoiceGuideOn(false); try { window.speechSynthesis.cancel(); } catch {} setWizardStep(3);', 1)
           s = s.replace('    onRequireLocation?.();\n', '')
           s = s.replace('    onOrderLocationCheck?.();\n', '')
           s = s.replace('Apna naam enter karein (Please enter your name).', 'نالو لکو / Naam likhein — khali hai.')
@@ -130,11 +115,11 @@ jobs:
           s = s.replace('Proceed to Payment →', 'اڳتي وڌو • Aage barhein →', 1)
           for gone in ['Change Address', '1-Tap Saved Addresses', 'Location coordinates attached', 'Enter / Edit Delivery Address Manually', 'Popular with your order', 'Bestsellers']:
               assert gone not in s, gone
-          for must in ['Aage barhein', 'Purana pata', 'Awaz guide', 'Ghar ka pata']:
+          for must in ['Aage barhein', 'Purana pata', 'Awaz guide', 'Ghar ka pata', 'rider aap se rabta']:
               assert must in s, must
           assert s.index('نالو / Naam') < s.index('گھر جو پتو / Ghar ka pata') < s.index('موبائل نمبر / Mobile number')
           p.write_text(s)
-          print('delivery Naam-Address-Number, popular removed')
+          print('delivery Naam-Address-Number voice parts, popular removed')
           PY
           rm opening-munshi-fix.patch .github/workflows/apply-patch.yml
           git status --short
