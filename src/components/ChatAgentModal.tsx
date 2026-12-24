@@ -16,8 +16,8 @@
 // - An order is placed only when location + phone are known; if the phone
 //   is missing, an inline 11-digit input appears (never ask for PIN/OTP).
 // - No AI/Sparkles icon anywhere.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MapPin, Send, X } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CheckCheck, MapPin, Mic, Phone, Send, Square, Trash2, X } from "lucide-react";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import type { LocalMenuItem, LocalOrder } from "../utils/voiceAgentLocal";
 import {
@@ -48,13 +48,51 @@ export interface ChatAgentModalProps {
   deliveryLocation?: { area: string; street: string };
 }
 
+const VoiceOrderModal = lazy(() => import("./VoiceOrderModal"));
+
+interface BrowserSpeechResult {
+  isFinal: boolean;
+  0: { transcript: string };
+}
+
+interface BrowserSpeechEvent {
+  resultIndex: number;
+  results: ArrayLike<BrowserSpeechResult>;
+}
+
+interface BrowserSpeechRecognition {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: BrowserSpeechEvent) => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
 interface ChatAgentMsg {
   id: number;
   role: "user" | "assistant";
   text: string;
+  sentAt?: number;
   frame?: ProductFrame | null;
+  audioUrl?: string;
+  durationSeconds?: number;
   // Inline action shown under this agent message.
   action?: "location" | "phone" | "signin" | null;
+}
+
+type RecordedAudio = { blob: Blob; durationSeconds: number };
+
+function formatTime(seconds: number) {
+  const mins = Math.floor(seconds / 60).toString().padStart(2, "0");
+  const secs = (seconds % 60).toString().padStart(2, "0");
+  return `${mins}:${secs}`;
+}
+
+function messageTime(timestamp: number) {
+  const date = new Date(timestamp);
+  return `${date.getHours().toString().padStart(2, "0")}:${date.getMinutes().toString().padStart(2, "0")}`;
 }
 
 const GREETING_UR =
@@ -86,20 +124,21 @@ const ORDER_FAILED =
 
 let nextMsgId = 1;
 
-export default function ChatAgentModal({
-  isOpen,
-  onClose,
-  menuItems,
-  recentOrders,
-  isSignedIn,
-  onOpenAuth,
-  onOrderReady,
-  onRequestLocation,
-  userName,
-  userPhone,
-  userProfileText,
-  deliveryLocation,
-}: ChatAgentModalProps) {
+export default function ChatAgentModal(props: ChatAgentModalProps) {
+  const {
+    isOpen,
+    onClose,
+    menuItems,
+    recentOrders,
+    isSignedIn,
+    onOpenAuth,
+    onOrderReady,
+    onRequestLocation,
+    userName,
+    userPhone,
+    userProfileText,
+    deliveryLocation,
+  } = props;
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef, isOpen, onClose);
 
@@ -113,10 +152,30 @@ export default function ChatAgentModal({
   const [phoneInput, setPhoneInput] = useState("");
   const [phoneError, setPhoneError] = useState("");
   const [placedOrder, setPlacedOrder] = useState<VoiceOrder | null>(null);
+  const [callOpen, setCallOpen] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [processingRecording, setProcessingRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
   const pendingOrderRef = useRef<VoiceOrder | null>(null);
   const locationPromptFiredRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const speechFinalRef = useRef("");
+  const speechInterimRef = useRef("");
+  const recordingStartedAtRef = useRef(0);
+  const recordingTimerRef = useRef<number | null>(null);
+  const recordingBusyRef = useRef(false);
+  const recordingRequestRef = useRef(0);
+  const objectUrlsRef = useRef(new Set<string>());
+
+  const revokeAudioUrls = useCallback(() => {
+    objectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    objectUrlsRef.current.clear();
+  }, []);
 
   const setLanguage = useCallback((lang: ChatLanguage) => {
     languageRef.current = lang;
@@ -129,9 +188,240 @@ export default function ChatAgentModal({
   }, []);
 
   const pushMessages = useCallback((next: ChatAgentMsg[]) => {
-    messagesRef.current = next.slice(-12);
+    const trimmed = next.slice(-12);
+    const retainedAudioUrls = new Set(trimmed.map((message) => message.audioUrl).filter((url): url is string => Boolean(url)));
+    messagesRef.current.forEach((message) => {
+      if (message.audioUrl && !retainedAudioUrls.has(message.audioUrl)) {
+        URL.revokeObjectURL(message.audioUrl);
+        objectUrlsRef.current.delete(message.audioUrl);
+      }
+    });
+    messagesRef.current = trimmed.map((message) => ({
+      ...message,
+      sentAt: message.sentAt ?? Date.now(),
+    }));
     setMessages(messagesRef.current);
   }, []);
+
+  const stopRecording = useCallback(async (discard = false): Promise<RecordedAudio | null> => {
+    if (recordingBusyRef.current) return null;
+    const recorder = recorderRef.current;
+    if (!recorder) {
+      setIsRecording(false);
+      return null;
+    }
+    recordingBusyRef.current = true;
+    const durationSeconds = Math.min(120, Math.floor((Date.now() - recordingStartedAtRef.current) / 1000));
+    if (recordingTimerRef.current !== null) {
+      window.clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    const recognition = recognitionRef.current;
+    recognitionRef.current = null;
+    if (recognition) {
+      try {
+        recognition.stop();
+      } catch {
+        // Recognition may already have stopped after a browser-level error.
+      }
+    }
+    try {
+      if (recorder.state !== "inactive") {
+        await new Promise<void>((resolve) => {
+          recorder.addEventListener("stop", () => resolve(), { once: true });
+          recorder.stop();
+        });
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 80));
+      const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      recorderRef.current = null;
+      chunksRef.current = [];
+      setIsRecording(false);
+      setRecordingSeconds(0);
+      return discard || blob.size === 0 ? null : { blob, durationSeconds };
+    } finally {
+      recordingBusyRef.current = false;
+    }
+  }, []);
+
+  const transcribeAudio = useCallback(async (blob: Blob) => {
+    const filename = blob.type.includes("mp4") ? "voice.mp4" : "voice.webm";
+    const formData = new FormData();
+    formData.append("audio", blob, filename);
+    const response = await fetch(apiUrl("/api/voice-transcribe"), {
+      method: "POST",
+      body: formData,
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!response.ok) throw new Error(`voice-transcribe failed: ${response.status}`);
+    const data = await response.json();
+    return typeof data?.text === "string" ? data.text.trim() : "";
+  }, []);
+
+  const keepRecordingAsText = useCallback(async (recording: RecordedAudio | null) => {
+    let transcript = `${speechFinalRef.current} ${speechInterimRef.current}`.trim();
+    if (!transcript && recording) {
+      setProcessingRecording(true);
+      try {
+        transcript = await transcribeAudio(recording.blob);
+      } catch {
+        // The text remains editable and the chat will explain the transcription failure.
+      } finally {
+        setProcessingRecording(false);
+      }
+    }
+    speechFinalRef.current = "";
+    speechInterimRef.current = "";
+    setInput(transcript);
+    if (!transcript && recording) {
+      pushMessages([
+        ...messagesRef.current,
+        {
+          id: nextMsgId++,
+          role: "assistant",
+          text: languageRef.current === "sd"
+            ? "Awaz samajh mein na aayi. Meharbani kare dobara record karein ya text likhein."
+            : "Awaz samajh nahi aayi. Dobara record karein ya text likh dein.",
+          frame: null,
+          action: null,
+        },
+      ]);
+    }
+    window.setTimeout(() => inputRef.current?.focus(), 50);
+  }, [pushMessages, transcribeAudio]);
+
+  const startRecording = useCallback(async () => {
+    if (recordingBusyRef.current || isRecording) return;
+    const speechWindow = window as Window & {
+      SpeechRecognition?: new () => BrowserSpeechRecognition;
+      webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+    };
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      pushMessages([
+        ...messagesRef.current,
+        {
+          id: nextMsgId++,
+          role: "assistant",
+          text: languageRef.current === "sd"
+            ? "Maik record na tho thi saghe. Mehrbani kare text likho."
+            : "Aapke browser mein mic recording support nahi hai. Meharbani karke text likhein.",
+          frame: null,
+          action: null,
+        },
+      ]);
+      return;
+    }
+    recordingBusyRef.current = true;
+    const requestId = ++recordingRequestRef.current;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!isOpen || requestId !== recordingRequestRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      const recorder = new MediaRecorder(stream);
+      streamRef.current = stream;
+      recorderRef.current = recorder;
+      chunksRef.current = [];
+      speechFinalRef.current = "";
+      speechInterimRef.current = "";
+      recordingStartedAtRef.current = Date.now();
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunksRef.current.push(event.data);
+      };
+      recorder.start(250);
+
+      const SpeechRecognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+      if (SpeechRecognition) {
+        const configureRecognition = (
+          recognition: BrowserSpeechRecognition,
+          recognitionLanguage: string,
+          allowUrduFallback: boolean,
+        ) => {
+          recognition.lang = recognitionLanguage;
+          recognition.continuous = true;
+          recognition.interimResults = true;
+          recognition.onresult = (event) => {
+            let interim = "";
+            for (let index = event.resultIndex; index < event.results.length; index += 1) {
+              const result = event.results[index];
+              if (result.isFinal) speechFinalRef.current += `${result[0].transcript} `;
+              else interim += result[0].transcript;
+            }
+            speechInterimRef.current = interim;
+            setInput(`${speechFinalRef.current} ${interim}`.trim());
+          };
+          recognition.onerror = (event) => {
+            if (allowUrduFallback && event.error === "language-not-supported") {
+              const fallback = new SpeechRecognition();
+              configureRecognition(fallback, "ur-PK", false);
+              try {
+                fallback.start();
+              } catch {
+                recognitionRef.current = null;
+              }
+            } else if (recognitionRef.current === recognition) {
+              recognitionRef.current = null;
+            }
+          };
+          recognitionRef.current = recognition;
+        };
+        const recognition = new SpeechRecognition();
+        const recognitionLanguage = languageRef.current === "sd" ? "sd-PK" : "ur-PK";
+        configureRecognition(recognition, recognitionLanguage, languageRef.current === "sd");
+        try {
+          recognition.start();
+        } catch {
+          if (languageRef.current === "sd") {
+            const fallback = new SpeechRecognition();
+            configureRecognition(fallback, "ur-PK", false);
+            try {
+              fallback.start();
+            } catch {
+              recognitionRef.current = null;
+            }
+          } else {
+            recognitionRef.current = null;
+          }
+        }
+      }
+
+      setIsRecording(true);
+      setRecordingSeconds(0);
+      recordingTimerRef.current = window.setInterval(() => {
+        const elapsed = Math.floor((Date.now() - recordingStartedAtRef.current) / 1000);
+        setRecordingSeconds(Math.min(120, elapsed));
+        if (elapsed >= 120) {
+          void stopRecording(false).then(keepRecordingAsText);
+        }
+      }, 250);
+    } catch (error) {
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      recorderRef.current = null;
+      const denied = error instanceof DOMException && error.name === "NotAllowedError";
+      pushMessages([
+        ...messagesRef.current,
+        {
+          id: nextMsgId++,
+          role: "assistant",
+          text: denied
+            ? languageRef.current === "sd"
+              ? "Mic jo ijazat dyo ta awaz record thie. Browser setting mein microphone allow kayo."
+              : "Mic ki ijazat dein taake awaaz record ho sake. Browser settings mein microphone allow karein."
+            : languageRef.current === "sd"
+              ? "Mic shuru na thiyo. Mehrbani kare microphone permission check kayo."
+              : "Mic shuru nahi ho saka. Meharbani karke microphone permission check karein.",
+          frame: null,
+          action: null,
+        },
+      ]);
+    } finally {
+      recordingBusyRef.current = false;
+    }
+  }, [isOpen, isRecording, keepRecordingAsText, pushMessages, stopRecording]);
 
   // Same menu/orders/profile text as the voice agent (local-first data).
   const menuText = useMemo(
@@ -167,13 +457,20 @@ export default function ChatAgentModal({
   // message (same words as the voice agent). The greeting is NOT sent to
   // the API — it seeds the history, like the voice call's greeting.
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      recordingRequestRef.current += 1;
+      void stopRecording(true);
+      revokeAudioUrls();
+      setCallOpen(false);
+      return;
+    }
     const greeting = languageRef.current === "sd" ? GREETING_SD : GREETING_UR;
     const seed: ChatAgentMsg[] = [
-      { id: nextMsgId++, role: "assistant", text: greeting, frame: null, action: null },
+      { id: nextMsgId++, role: "assistant", text: greeting, sentAt: Date.now(), frame: null, action: null },
     ];
     messagesRef.current = seed;
     setMessages(seed);
+    setInput("");
     setSending(false);
     setPlacedOrder(null);
     pendingOrderRef.current = null;
@@ -202,7 +499,16 @@ export default function ChatAgentModal({
     // Focus the input so the keyboard is one tap away.
     window.setTimeout(() => inputRef.current?.focus(), 100);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
+  }, [isOpen, revokeAudioUrls, stopRecording]);
+
+  useEffect(() => () => {
+    recordingRequestRef.current += 1;
+    if (recordingTimerRef.current !== null) window.clearInterval(recordingTimerRef.current);
+    recognitionRef.current?.stop();
+    if (recorderRef.current?.state !== "inactive") recorderRef.current?.stop();
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    revokeAudioUrls();
+  }, [revokeAudioUrls]);
 
   // Auto-scroll to the latest message.
   useEffect(() => {
@@ -275,7 +581,7 @@ export default function ChatAgentModal({
   );
 
   const sendChat = useCallback(
-    async (text: string) => {
+    async (text: string, options?: { audioUrl?: string; durationSeconds?: number }) => {
       const trimmed = text.trim();
       if (!trimmed || sending) return;
       const userMsg: ChatAgentMsg = {
@@ -284,6 +590,8 @@ export default function ChatAgentModal({
         text: trimmed,
         frame: null,
         action: null,
+        audioUrl: options?.audioUrl,
+        durationSeconds: options?.durationSeconds,
       };
       const history = [...messagesRef.current, userMsg].slice(-12);
       pushMessages(history);
@@ -417,6 +725,74 @@ export default function ChatAgentModal({
     ],
   );
 
+  const sendVoiceNote = useCallback(async () => {
+    if (sending || recordingBusyRef.current) return;
+    const recording = await stopRecording(false);
+    if (!recording) return;
+    setProcessingRecording(true);
+    try {
+      let transcript = `${speechFinalRef.current} ${speechInterimRef.current}`.trim();
+      speechFinalRef.current = "";
+      speechInterimRef.current = "";
+      if (!transcript) {
+        try {
+          transcript = await transcribeAudio(recording.blob);
+        } catch {
+          transcript = "";
+        }
+      }
+      if (!transcript) {
+        pushMessages([
+          ...messagesRef.current,
+          {
+            id: nextMsgId++,
+            role: "assistant",
+            text: languageRef.current === "sd"
+              ? "Voice note ji transcript na mili. Dobara koshish kayo ya text likho."
+              : "Voice note ka text nahi mil saka. Dobara koshish karein ya text likh dein.",
+            frame: null,
+            action: null,
+          },
+        ]);
+        return;
+      }
+      const audioUrl = URL.createObjectURL(recording.blob);
+      objectUrlsRef.current.add(audioUrl);
+      await sendChat(transcript, { audioUrl, durationSeconds: recording.durationSeconds });
+    } finally {
+      setProcessingRecording(false);
+    }
+  }, [pushMessages, sendChat, sending, stopRecording, transcribeAudio]);
+
+  const handleMicClick = useCallback(() => {
+    if (isRecording) {
+      void stopRecording(false).then(keepRecordingAsText);
+    } else {
+      void startRecording();
+    }
+  }, [isRecording, keepRecordingAsText, startRecording, stopRecording]);
+
+  const cancelRecording = useCallback(async () => {
+    speechFinalRef.current = "";
+    speechInterimRef.current = "";
+    setInput("");
+    await stopRecording(true);
+  }, [stopRecording]);
+
+  const openCall = useCallback(async () => {
+    recordingRequestRef.current += 1;
+    if (isRecording || recordingBusyRef.current) await stopRecording(true);
+    setCallOpen(true);
+  }, [isRecording, stopRecording]);
+
+  const closeChat = useCallback(async () => {
+    recordingRequestRef.current += 1;
+    await stopRecording(true);
+    revokeAudioUrls();
+    setCallOpen(false);
+    onClose();
+  }, [onClose, revokeAudioUrls, stopRecording]);
+
   // Inline 11-digit phone input (03xxxxxxxxx). Never ask for PIN/OTP.
   const submitPhone = useCallback(() => {
     const digits = phoneInput.replace(/\D/g, "").slice(0, 11);
@@ -441,12 +817,13 @@ export default function ChatAgentModal({
     }
   }, [phoneInput, finishOrder, pushMessages]);
 
-  if (!isOpen) return null;
+  if (!isOpen && !callOpen) return null;
 
   const showPhoneInline = !userPhone && !enteredPhone;
 
   return (
-    <div
+    <>
+    {isOpen && !callOpen && <div
       className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
@@ -457,8 +834,8 @@ export default function ChatAgentModal({
         tabIndex={-1}
         className="flex h-[100dvh] w-full flex-col overflow-hidden bg-white shadow-2xl sm:h-[85vh] sm:max-w-[480px] sm:rounded-3xl"
       >
-        {/* Header: Munchi photo, name, Online dot, language pills, close */}
-        <div className="flex items-center gap-2.5 bg-[#E21B70] px-3 py-2.5 text-white">
+        {/* Header */}
+        <div className="flex items-center gap-2 bg-[#075E54] px-3 py-2.5 text-white">
           <span className="relative shrink-0">
             <img
               src="/images/munchi.jpg"
@@ -466,14 +843,20 @@ export default function ChatAgentModal({
               className="h-11 w-11 rounded-full border-2 border-white object-cover shadow"
             />
             <span
-              className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-[#E21B70] bg-green-400"
+              className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-[#075E54] bg-green-400"
               aria-label="Online"
             />
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-[16px] font-black leading-tight">Munchi</span>
             <span className="block text-[11px] font-medium text-white/90 leading-tight">
-              Online · Dadu Food chat agent
+              {isRecording
+                ? (language === "sd" ? "Recording…" : "Recording…")
+                : processingRecording
+                  ? "Transcribing…"
+                  : sending
+                  ? (language === "sd" ? "Typing…" : "Typing…")
+                  : "Online"}
             </span>
           </span>
           <span className="flex shrink-0 gap-1" role="group" aria-label="Choose language">
@@ -482,7 +865,7 @@ export default function ChatAgentModal({
               onClick={() => setLanguage("ur")}
               aria-pressed={language === "ur"}
               className={`rounded-full px-3 py-1.5 text-[12px] font-bold transition active:scale-95 ${
-                language === "ur" ? "bg-white text-[#E21B70]" : "bg-white/20 text-white/90"
+                language === "ur" ? "bg-white text-[#075E54]" : "bg-white/20 text-white/90"
               }`}
             >
               اردو
@@ -492,7 +875,7 @@ export default function ChatAgentModal({
               onClick={() => setLanguage("sd")}
               aria-pressed={language === "sd"}
               className={`rounded-full px-3 py-1.5 text-[12px] font-bold transition active:scale-95 ${
-                language === "sd" ? "bg-white text-[#E21B70]" : "bg-white/20 text-white/90"
+                language === "sd" ? "bg-white text-[#075E54]" : "bg-white/20 text-white/90"
               }`}
             >
               سنڌي
@@ -500,7 +883,15 @@ export default function ChatAgentModal({
           </span>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => void openCall()}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 text-white active:scale-95"
+            aria-label="Call Munchi with AI voice agent"
+          >
+            <Phone className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => void closeChat()}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 text-white active:scale-95"
             aria-label="Close chat"
           >
@@ -509,7 +900,15 @@ export default function ChatAgentModal({
         </div>
 
         {/* Messages */}
-        <div ref={scrollRef} className="flex-1 overflow-y-auto bg-[#FFF7FA] px-3 py-3">
+        <div
+          ref={scrollRef}
+          className="flex-1 overflow-y-auto px-3 py-3"
+          style={{
+            backgroundColor: "#ECE5DD",
+            backgroundImage: "radial-gradient(rgba(7, 94, 84, 0.045) 1px, transparent 1px)",
+            backgroundSize: "16px 16px",
+          }}
+        >
           <div className="flex flex-col gap-2.5">
             {messages.map((m) => (
               <div
@@ -518,7 +917,7 @@ export default function ChatAgentModal({
               >
                 {/* Dish frame card attached to the agent message */}
                 {m.role === "assistant" && m.frame && (
-                  <div className="mb-1.5 w-[220px] overflow-hidden rounded-2xl border border-pink-100 bg-white shadow-sm">
+                  <div className="mb-1.5 w-[220px] overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm">
                     <img
                       src={m.frame.image}
                       alt={m.frame.name}
@@ -528,30 +927,59 @@ export default function ChatAgentModal({
                       <span className="min-w-0 truncate text-[13px] font-bold text-zinc-800">
                         {m.frame.name}
                       </span>
-                      <span className="shrink-0 rounded-full bg-[#E21B70] px-2 py-0.5 text-[12px] font-black text-white">
+                      <span className="shrink-0 rounded-full bg-[#008069] px-2 py-0.5 text-[12px] font-black text-white">
                         Rs {m.frame.price}
                       </span>
                     </div>
                   </div>
                 )}
                 <div
-                  className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-[15px] leading-snug shadow-sm ${
+                  className={`max-w-[88%] rounded-2xl px-3 py-2 text-[15px] leading-snug shadow-sm ${
                     m.role === "user"
-                      ? "rounded-br-md bg-[#E21B70] text-white"
-                      : "rounded-bl-md bg-white text-zinc-800 ring-1 ring-zinc-100"
+                      ? "rounded-br-md bg-[#D9FDD3] text-zinc-800"
+                      : "rounded-bl-md bg-white text-zinc-800"
                   }`}
                 >
-                  {m.text}
+                  {m.audioUrl && (
+                    <div className="mb-1 flex items-center gap-2">
+                      <div className="flex h-7 flex-1 items-center justify-center gap-[2px]" aria-hidden="true">
+                        {[9, 15, 11, 20, 13, 23, 16, 10, 19, 13, 22, 12, 17, 9, 15, 11].map((height, index) => (
+                          <span
+                            key={index}
+                            className="w-[3px] rounded-full bg-[#008069]/70"
+                            style={{ height: `${height}px` }}
+                          />
+                        ))}
+                      </div>
+                      <span className="shrink-0 text-[11px] text-zinc-500">
+                        {formatTime(m.durationSeconds ?? 0)}
+                      </span>
+                    </div>
+                  )}
+                  {m.audioUrl && (
+                    <audio
+                      controls
+                      preload="metadata"
+                      src={m.audioUrl}
+                      className="mb-1 h-9 w-full max-w-[260px]"
+                      aria-label="Voice note playback"
+                    />
+                  )}
+                  <p className="whitespace-pre-wrap">{m.text}</p>
+                  <div className="mt-1 flex items-center justify-end gap-1 text-[10px] leading-none text-zinc-500">
+                    <span>{messageTime(m.sentAt ?? Date.now())}</span>
+                    {m.role === "user" && <CheckCheck className="h-4 w-4 text-[#53BDEB]" aria-label="Sent" />}
+                  </div>
                 </div>
                 {/* Inline actions under an agent message */}
-                                {m.role === "assistant" && m.action === "signin" && (
+                {m.role === "assistant" && m.action === "signin" && (
                   <button
                     type="button"
                     onClick={() => {
-                      onClose();
+                      void closeChat();
                       onOpenAuth();
                     }}
-                    className="mt-1.5 rounded-full bg-[#E21B70] px-3.5 py-2 text-[13px] font-bold text-white shadow active:scale-95"
+                    className="mt-1.5 rounded-full bg-[#008069] px-3.5 py-2 text-[13px] font-bold text-white shadow active:scale-95"
                   >
                     Sign in karein
                   </button>
@@ -571,13 +999,13 @@ export default function ChatAgentModal({
                           if (e.key === "Enter") submitPhone();
                         }}
                         placeholder="03XXXXXXXXX"
-                        className="min-w-0 flex-1 rounded-xl border border-zinc-200 px-3 py-2 text-[15px] text-zinc-800 outline-none focus:border-[#E21B70]"
+                        className="min-w-0 flex-1 rounded-xl border border-zinc-200 px-3 py-2 text-[15px] text-zinc-800 outline-none focus:border-[#008069]"
                         aria-label="Mobile number, 11 digits"
                       />
                       <button
                         type="button"
                         onClick={submitPhone}
-                        className="shrink-0 rounded-xl bg-[#E21B70] px-3.5 py-2 text-[13px] font-bold text-white active:scale-95"
+                        className="shrink-0 rounded-xl bg-[#008069] px-3.5 py-2 text-[13px] font-bold text-white active:scale-95"
                       >
                         Save
                       </button>
@@ -592,9 +1020,9 @@ export default function ChatAgentModal({
             {sending && (
               <div className="flex items-start">
                 <div className="flex items-center gap-1.5 rounded-2xl rounded-bl-md bg-white px-3.5 py-3 shadow-sm ring-1 ring-zinc-100">
-                  <span className="h-2 w-2 animate-bounce rounded-full bg-[#E21B70]" />
-                  <span className="h-2 w-2 animate-bounce rounded-full bg-[#E21B70] [animation-delay:120ms]" />
-                  <span className="h-2 w-2 animate-bounce rounded-full bg-[#E21B70] [animation-delay:240ms]" />
+                  <span className="h-2 w-2 animate-bounce rounded-full bg-[#008069]" />
+                  <span className="h-2 w-2 animate-bounce rounded-full bg-[#008069] [animation-delay:120ms]" />
+                  <span className="h-2 w-2 animate-bounce rounded-full bg-[#008069] [animation-delay:240ms]" />
                 </div>
               </div>
             )}
@@ -607,38 +1035,88 @@ export default function ChatAgentModal({
           </div>
         </div>
 
-        {/* Input row */}
-        <form
-          className="flex items-center gap-2 border-t border-zinc-100 bg-white px-3 py-2.5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void sendChat(input);
-          }}
-        >
-          <input
-            ref={inputRef}
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder={
-              language === "sd"
-                ? "Munchi khe likho…"
-                : "Munchi ko likhein…"
-            }
-            className="min-w-0 flex-1 rounded-full border border-zinc-200 bg-zinc-50 px-4 py-2.5 text-[15px] text-zinc-800 outline-none focus:border-[#E21B70] focus:bg-white"
-            aria-label="Message Munchi"
-            autoComplete="off"
-          />
-          <button
-            type="submit"
-            disabled={sending || !input.trim()}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#E21B70] text-white shadow disabled:opacity-40 active:scale-95"
-            aria-label="Send message"
+        {/* Recording controls and composer */}
+        <div className="border-t border-zinc-200 bg-[#F0F2F5] px-3 py-2">
+          {isRecording && (
+            <div className="mb-2 flex items-center gap-2 rounded-2xl bg-white px-3 py-2 shadow-sm">
+              <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-500" aria-label="Recording" />
+              <span className="min-w-0 flex-1 text-[11px] leading-tight text-zinc-600">
+                <span className="mr-2 font-bold tabular-nums text-zinc-800">{formatTime(recordingSeconds)}</span>
+                {language === "sd"
+                  ? "Recording… voice note la send, text rakhna la mic/stop dabayo"
+                  : "Recording… tap send for voice note, tap mic/stop to keep text"}
+              </span>
+              <button
+                type="button"
+                onClick={() => void cancelRecording()}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-zinc-500 active:bg-zinc-100"
+                aria-label="Cancel and discard recording"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={handleMicClick}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-zinc-700 active:scale-95"
+                aria-label="Stop recording and keep transcript"
+              >
+                <Square className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (isRecording) void sendVoiceNote();
+              else void sendChat(input);
+            }}
           >
-            <Send className="h-5 w-5" />
-          </button>
-        </form>
+            <input
+              ref={inputRef}
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={
+                language === "sd"
+                  ? "Munchi khe likho…"
+                  : "Munchi ko likhein…"
+              }
+              className="min-w-0 flex-1 rounded-full border border-zinc-200 bg-white px-4 py-2.5 text-[15px] text-zinc-800 outline-none focus:border-[#008069]"
+              aria-label="Message Munchi"
+              autoComplete="off"
+            />
+            {isRecording || input.trim() ? (
+              <button
+                type="submit"
+                disabled={sending || processingRecording}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#008069] text-white shadow disabled:opacity-50 active:scale-95"
+                aria-label={isRecording ? "Send voice note to Munchi" : "Send message"}
+              >
+                <Send className="h-5 w-5" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void startRecording()}
+                disabled={sending || processingRecording}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#008069] text-white shadow disabled:opacity-50 active:scale-95"
+                aria-label="Record voice note or dictate message"
+              >
+                <Mic className="h-5 w-5" />
+              </button>
+            )}
+          </form>
+        </div>
       </div>
-    </div>
+    </div>}
+    <Suspense fallback={null}>
+      <VoiceOrderModal
+        {...props}
+        isOpen={isOpen && callOpen}
+        onClose={() => setCallOpen(false)}
+      />
+    </Suspense>
+    </>
   );
 }
