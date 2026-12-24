@@ -724,6 +724,7 @@ export default function CartDrawer({
   const handleNextFromBasket = () => {
     if (cartItems.length === 0) return;
     if (hasFood && totalFoodItemsPrice < MIN_ORDER_RS) {
+        try { const v = new Audio('/dadu-voice-minimum-order.mp3'); void v.play().catch(() => {}); } catch {}
       setCheckoutError(
         `${MIN_ORDER_TEXT} Abhi Rs. ${totalFoodItemsPrice} hai, Rs. ${MIN_ORDER_RS - totalFoodItemsPrice} ka aur add karein.`,
       );
@@ -761,11 +762,12 @@ export default function CartDrawer({
   };
 
   // Handles auto checkout detail mapping
-  const handleSubmitOrder = async (e: React.FormEvent) => { setDeliveryTried(true); setVoiceGuideOn(false); try { window.speechSynthesis.cancel(); } catch {}
+  const handleSubmitOrder = async (e: React.FormEvent) => { setDeliveryTried(true); try { voiceAudioRef.current?.pause(); } catch {}
     e.preventDefault();
     setCheckoutError(null);
     if (cartItems.length === 0) return;
     if (hasFood && totalFoodItemsPrice < MIN_ORDER_RS) {
+        try { const v = new Audio('/dadu-voice-minimum-order.mp3'); void v.play().catch(() => {}); } catch {}
       setCheckoutError(
         `${MIN_ORDER_TEXT} Abhi Rs. ${totalFoodItemsPrice} hai, Rs. ${MIN_ORDER_RS - totalFoodItemsPrice} ka aur add karein.`,
       );
@@ -775,7 +777,7 @@ export default function CartDrawer({
 
     const trimmedName = (nameInput.trim() || currentUser?.name || "").trim();
     if (!trimmedName) {
-      setCheckoutError("نالو لکو / Naam likhein — khali hai.");
+      setCheckoutError("Naam likhein — khali hai.");
       setWizardStep(2);
       return;
     }
@@ -783,7 +785,7 @@ export default function CartDrawer({
     const currentAddr = (addressInput.trim() || currentUser?.address || "").trim();
     if (!currentAddr || currentAddr.length < 4) {
       setIsEditingAddress(true);
-      setCheckoutError("گھر جو پورو پتو لکو / Ghar ka poora pata likhein — khali hai.");
+      setCheckoutError("Ghar ka poora pata likhein — khali hai.");
       setWizardStep(2);
       return;
     }
@@ -793,7 +795,7 @@ export default function CartDrawer({
     const finalName = trimmedName;
     const cleanPhoneInput = (phoneInput || currentUser?.phone || "").replace(/\D/g, "");
     if (!/^03\d{9}$/.test(cleanPhoneInput)) {
-      setCheckoutError("صحيح موبائل نمبر لکو / Sahi 11 digit mobile number likhein, masalan 03XXXXXXXXX.");
+      setCheckoutError("Sahi 11 digit mobile number likhein, masalan 03XXXXXXXXX.");
       setSubmitting(false);
       setWizardStep(2);
       return;
@@ -832,12 +834,13 @@ export default function CartDrawer({
     const finalStreet = parts.slice(1).join(",")?.trim() || "Dadu";
 
     const orderTypeValue = hasService && !hasFood ? "service" : "food";
-      orderTypeValue === "service" && paymentMethod === "COD" ? "Pay on Appointment" : paymentMethod;
+    const paymentMethodValue =
+      orderTypeValue === "service" && paymentMethod === "COD" ? "Pay on Appointment" : "Cash on Delivery";
 
     // Strict location requirement: must have GPS coords OR valid entered/saved address
     const hasManualAddress = currentAddr.length >= 6;
     if (!userCoords && !hasManualAddress) {
-      setCheckoutError("گھر جو پورو پتو لکو / Ghar ka poora pata likhein.");
+      setCheckoutError("Ghar ka poora pata likhein.");
       setSubmitting(false);
         setWizardStep(2);
       return;
@@ -1376,7 +1379,7 @@ export default function CartDrawer({
                   onClick={handleSubmitOrder} disabled={submitting}
                   className="flex-1 min-h-[48px] btn-pink relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100 text-white py-3.5 rounded-2xl font-black uppercase text-xs tracking-wider shadow-md transition-all duration-300 flex items-center justify-center gap-2 cursor-pointer active:scale-[0.97] active:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E21B70]"
                 >
-                  Aage barhein → WhatsApp order (COD)
+                  Order complete karo
                 </button>
               </div>
             )}

@@ -3710,6 +3710,7 @@ export default function App() {
     // this (menu card, popular carousel, search, detail modal, deal). The
     // cards disable their button, but this is the central safety net.
     if (isDishClosedNow(dish)) {
+        try { const v = new Audio('/dadu-voice-02-band-restaurant.mp3'); void v.play().catch(() => {}); } catch {}
       setToastNotification({
         title: "Restaurant Band Hai",
         message: `${dish.restaurantName || "Ye restaurant"} abhi band hai — ${openingTimeDisplay(dish.restaurantName, dish.openingTime)} par khulega. Aap menu dekh sakte hain, order khulne par karein.`,
@@ -3779,7 +3780,8 @@ export default function App() {
       !currentRestaurants.includes(itemRestaurant) &&
       currentRestaurants.length >= 1
     ) {
-      // Ek waqt me sirf ek restaurant: dusre restaurant ka item add karne
+      try { const v = new Audio('/dadu-voice-dusra-restaurant.mp3'); void v.play().catch(() => {}); } catch {}
+        // Ek waqt me sirf ek restaurant: dusre restaurant ka item add karne
       // par purana cart clear karke naya shuru karne ki confirmation.
       setMixedCartConfirm({
         title: "Sirf ek restaurant",
@@ -3876,6 +3878,7 @@ export default function App() {
     // se PEHLE chalte the, is liye stepper/cart der se dikhta tha.
     // Ab cart foran update hota hai, ye us ke baad.
     if (quantityToAdd > 0) {
+        try { if (!sessionStorage.getItem('dadu-item-voice-played')) { sessionStorage.setItem('dadu-item-voice-played', '1'); const itemVoice = new Audio('/dadu-voice-item-add.mp3'); void itemVoice.play().catch(() => {}); } } catch {}
       window.setTimeout(() => {
         // Meta Pixel AddToCart — saare guards (band restaurant, mixed cart,
         // ek restaurant rule) paar hone ke baad, asal add par hi fire hota
