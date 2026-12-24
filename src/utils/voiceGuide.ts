@@ -1,10 +1,12 @@
-// Voice preload/cache (user 24 Dec: voice der se aati thi).
-// Wajah: har trigger par naya Audio() banta tha, file usi waqt net se
-// aati thi, upar se 700ms timer tha. Ab saari voice files site khulte
-// hi background me preload ho jati hain, ek hi Audio object reuse hota
-// hai, aur play foran hota hai. Files chhoti hain (kul ~300KB).
+// Voices: site khulte hi background me chup-chaap browser cache me save.
+// Sirf EK dafa download hoti hain: pehle Cache Storage check hota hai,
+// jo file pehle se save hai woh dobara download NAHI hoti, play bhi
+// cached blob se hota hai. Site/restaurants normal foran show hote hain,
+// user ko kuch pata nahi chalta (koi loading screen nahi).
+const VOICE_CACHE = 'dadu-voices-v1';
+const WELCOME_VOICE = '/dadu-voice-01-welcome.mp3'; // Sindhi welcome
 const VOICE_FILES = [
-  '/dadu-voice-01-welcome.mp3',
+  WELCOME_VOICE,
   '/dadu-voice-02-band-restaurant.mp3',
   '/dadu-voice-03-naam.mp3',
   '/dadu-voice-04-address.mp3',
@@ -16,48 +18,122 @@ const VOICE_FILES = [
   '/dadu-voice-dusra-restaurant.mp3',
   '/dadu-voice-item-add.mp3',
   '/dadu-voice-minimum-order.mp3',
+  '/dadu-voice-sample-sindhi.mp3',
   '/voice-naam.mp3',
   '/voice-address.mp3',
   '/voice-number.mp3',
   '/voice-ready.mp3',
 ];
 
-const cache = new Map<string, HTMLAudioElement>();
+const objectUrls = new Map<string, string>();
+const inFlight = new Map<string, Promise<string | null>>();
 let current: HTMLAudioElement | null = null;
 let started = false;
+let playToken = 0;
+let welcomeQueued = false;
 
-function getAudio(src: string): HTMLAudioElement {
-  let a = cache.get(src);
-  if (!a) {
-    a = new Audio(src);
-    a.preload = 'auto';
-    cache.set(src, a);
-  }
-  return a;
+// File cache me hai to wahi se, warna ek dafa download karke save.
+// Return: blob URL (play ke liye) ya null (fail, direct src fallback).
+function cacheVoice(src: string): Promise<string | null> {
+  const ready = objectUrls.get(src);
+  if (ready) return Promise.resolve(ready);
+  const pending = inFlight.get(src);
+  if (pending) return pending;
+  const job = (async (): Promise<string | null> => {
+    try {
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        const cache = await caches.open(VOICE_CACHE);
+        const hit = await cache.match(src);
+        if (hit) {
+          const url = URL.createObjectURL(await hit.blob());
+          objectUrls.set(src, url);
+          return url;
+        }
+        const res = await fetch(src, { priority: 'low' } as RequestInit);
+        if (!res.ok) return null;
+        await cache.put(src, res.clone());
+        const url = URL.createObjectURL(await res.blob());
+        objectUrls.set(src, url);
+        return url;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      inFlight.delete(src);
+    }
+  })();
+  inFlight.set(src, job);
+  return job;
 }
 
 export function preloadVoices() {
   if (started || typeof window === 'undefined') return;
   started = true;
-  const load = () => VOICE_FILES.forEach((src) => { try { getAudio(src).load(); } catch {} });
-  // Pehli screen ke baad, khali waqt me — menu/images se muqabla nahi.
-  const ric = (window as any).requestIdleCallback as undefined | ((cb: () => void, o?: object) => void);
-  if (ric) ric(load, { timeout: 1500 });
-  else window.setTimeout(load, 600);
-  // Pehla tap: browser audio unlock + jo reh gaya woh bhi load.
-  window.addEventListener('pointerdown', load, { once: true, capture: true, passive: true });
+  const run = async () => {
+    // Ek-ek karke background me, taake site ki speed par asar na pare.
+    for (const src of VOICE_FILES) {
+      await cacheVoice(src);
+      // Welcome (Sindhi) save hote hi home par sunao; baaki background me.
+      if (src === WELCOME_VOICE && window.location.pathname === '/') {
+        playVoiceOnce(WELCOME_VOICE);
+      }
+    }
+  };
+  // Pehli screen ke baad khali waqt me shuru karo.
+  const ric = (window as any).requestIdleCallback as
+    | undefined
+    | ((cb: () => void, o?: object) => void);
+  if (ric) ric(() => void run(), { timeout: 2000 });
+  else window.setTimeout(() => void run(), 800);
+}
+
+function queueWelcomeOnFirstTap() {
+  if (welcomeQueued || typeof window === 'undefined') return;
+  welcomeQueued = true;
+  const go = () => {
+    window.removeEventListener('pointerdown', go, true);
+    window.removeEventListener('keydown', go, true);
+    playVoice(WELCOME_VOICE);
+  };
+  window.addEventListener('pointerdown', go, { capture: true, passive: true });
+  window.addEventListener('keydown', go, { capture: true });
 }
 
 export function playVoice(src: string) {
-  try {
+  if (typeof window === 'undefined') return;
+  if (current && !current.paused && !current.ended) return;
+  const token = ++playToken;
+  void (async () => {
+    const url = await cacheVoice(src);
+    if (token !== playToken) return;
     if (current && !current.paused && !current.ended) return;
-    const a = getAudio(src);
-    a.currentTime = 0;
-    current = a;
-    void a.play().catch(() => {});
-  } catch {}
+    try {
+      const a = new Audio(url || src);
+      a.preload = 'auto';
+      current = a;
+      await a.play();
+    } catch {
+      // Browser autoplay rok de to welcome pehle tap par chalegi.
+      if (src === WELCOME_VOICE) {
+        try { sessionStorage.removeItem('voice:' + src); } catch {}
+        queueWelcomeOnFirstTap();
+      }
+    }
+  })();
 }
 
-export function playVoiceOnce(src: string) { if (current && !current.paused && !current.ended) return; playVoice(src); } export function stopVoice() {
+export function playVoiceOnce(src: string) {
+  try {
+    const key = 'voice:' + src;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, '1');
+  } catch {}
+  playVoice(src);
+}
+
+export function stopVoice() {
+  playToken++;
   try { current?.pause(); } catch {}
+  current = null;
 }
