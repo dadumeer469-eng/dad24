@@ -10,12 +10,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Apply order button fix and minimum voice
+      - name: Apply order fix, voices and big cart button
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          grep -rn -i "welcome" src index.html | head -40 || true
           python3 - <<'PY'
-          import pathlib, sys
+          import pathlib, sys, re
           patch = pathlib.Path('dadu-order-button-fix.patch').read_text().splitlines()
           target = None
           hunks = []
@@ -43,25 +44,71 @@ jobs:
               else:
                   print('FAIL hunk', i, repr(minus))
                   sys.exit(1)
-          min_old = "    if (subtotal < MIN_ORDER_RS) {\n      const msg ="
-          min_new = "    if (subtotal < MIN_ORDER_RS) {\n      try { const minVoice = new Audio('/dadu-voice-minimum-order-sindhi-fast.mp3'); void minVoice.play().catch(() => {}); } catch {}\n      const msg ="
-          if 'dadu-voice-minimum-order-sindhi-fast' in text:
-              print('minimum voice already present')
-          elif min_old in text:
-              text = text.replace(min_old, min_new, 1)
-              print('minimum voice added')
-          else:
-              print('FAIL minimum block not found')
-              sys.exit(1)
+          min_marker = 'if (hasFood && totalFoodItemsPrice < MIN_ORDER_RS) {'
+          min_voice = min_marker + "\n        try { const minVoice = new Audio('/dadu-voice-minimum-order-sindhi-fast.mp3'); void minVoice.play().catch(() => {}); } catch {}"
+          if 'dadu-voice-minimum-order-sindhi-fast' not in text:
+              count = text.count(min_marker)
+              print('minimum blocks', count)
+              if count == 0:
+                  print('FAIL minimum block not found')
+                  sys.exit(1)
+              text = text.replace(min_marker, min_voice)
+          if 'cart-open-voice-rasta' not in text:
+              anchor = 'const [voiceGuideNonce'
+              idx = text.find(anchor)
+              if idx >= 0:
+                  line_end = text.find('\n', idx)
+                  effect = "\n  // cart-open-voice-rasta: cart khulte hi voice guide dobara shuru\n  useEffect(() => { if (isOpen) { lastVoicePromptRef.current = ''; setVoiceGuideNonce((n) => n + 1); } }, [isOpen]);"
+                  text = text[:line_end] + effect + text[line_end:]
+                  print('cart open voice effect added')
+              else:
+                  print('WARN voiceGuideNonce anchor not found')
           pathlib.Path(target).write_text(text)
           print('applied', len(hunks), 'hunks to', target)
+          app_path = pathlib.Path('src/App.tsx')
+          app = app_path.read_text()
+          if 'dadu-voice-item-add-sindhi' not in app:
+              item_code = " try { if (!sessionStorage.getItem('dadu-item-voice-played')) { sessionStorage.setItem('dadu-item-voice-played', '1'); const itemVoice = new Audio('/dadu-voice-item-add-sindhi.mp3'); void itemVoice.play().catch(() => {}); } } catch {}"
+              added = 0
+              for name in ['handleAddToCart', 'handleAddGroceryToCart', 'handleAddGroceryItem', 'addGroceryToCart', 'handleGroceryAdd']:
+                  pat = re.compile(r'(const ' + name + r'\s*=\s*(?:async\s*)?\([^)]*\)\s*(?::[^=]+)?=>\s*\{)')
+                  app, n = pat.subn(lambda m: m.group(1) + item_code, app, count=1)
+                  print(name, n)
+                  added += n
+              if added == 0:
+                  print('FAIL item add handler not found in App.tsx')
+                  for line in app.splitlines():
+                      if 'AddToCart' in line or 'addToCart' in line:
+                          print('ADD-LINE', line.strip()[:200])
+                  sys.exit(1)
+              app_path.write_text(app)
+              print('item voice added once-only')
+          nav_path = pathlib.Path('src/components/BottomNavBar.tsx')
+          nav = nav_path.read_text()
+          reps = [
+              ('fixed left-3 right-3 z-40 lg:hidden', 'fixed left-3 right-3 z-40 lg:left-1/2 lg:right-auto lg:w-[560px] lg:-translate-x-1/2'),
+              ('min-h-[48px]', 'min-h-[68px]'),
+              ('rounded-2xl px-4 py-2.5', 'rounded-2xl px-5 py-3.5'),
+              ('text-sm font-extrabold leading-tight', 'text-lg font-extrabold leading-tight'),
+              ('text-xs font-semibold text-white/90', 'text-base font-bold text-white'),
+              ('flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-sm font-black', 'flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-lg font-black'),
+              ('View grocery cart', 'Cart kholo'),
+              ('View cart', 'Cart kholo'),
+          ]
+          for a, b in reps:
+              print('nav', a[:40], nav.count(a))
+              nav = nav.replace(a, b)
+          nav_path.write_text(nav)
+          print('big cart button done')
           PY
           grep -n "Order complete karo" src/components/CartDrawer.tsx
           grep -n "const paymentMethodValue" src/components/CartDrawer.tsx
           grep -n "dadu-voice-minimum-order-sindhi-fast" src/components/CartDrawer.tsx
-          ls -l public/dadu-voice-minimum-order-sindhi-fast.mp3
+          grep -n "dadu-voice-item-add-sindhi" src/App.tsx
+          grep -n "min-h-\[68px\]" src/components/BottomNavBar.tsx
+          ls -l public/dadu-voice-minimum-order-sindhi-fast.mp3 public/dadu-voice-item-add-sindhi.mp3
           git diff --stat
           rm dadu-order-button-fix.patch .github/workflows/apply-patch.yml public/dadu-voice-minimum-order-sindhi.mp3
           git add -A
-          git commit -m "Fix Order complete karo button + Sindhi minimum voice"
+          git commit -m "Order button fix, Sindhi voices, big cart button"
           git push origin main
