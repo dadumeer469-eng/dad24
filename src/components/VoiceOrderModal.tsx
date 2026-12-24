@@ -195,7 +195,11 @@ export default function VoiceOrderModal({
   // Menu + orders as text for the Groq system prompt (source of truth —
   // the model never invents prices; it only uses these lines).
   const menuText = useMemo(
-    () => menuItems.map((i:any) => `${i.name} — Rs ${i.price} — ${i.type}${i.restaurant ? ` — ${i.restaurant}` : ""}${i.category ? ` — ${i.category}` : ""}`).join("\n"),
+    () => {
+      const restaurants = [...new Set(menuItems.map((i:any) => i.restaurant).filter(Boolean))];
+      const header = `LIVE RESTAURANTS (auto, A-Z): ${restaurants.join(", ")}\nHar item ke options hon to pehle option bol kar poochho, voice jawab sun kar aage barho.\n`;
+      return header + menuItems.map((i:any) => `${i.name} — Rs ${i.price} — ${i.type}${i.restaurant ? ` — ${i.restaurant}` : ""}${i.category ? ` — ${i.category}` : ""}${i.options ? ` — options: ${i.options}` : ""}`).join("\n");
+    },
     [menuItems],
   );
   // Munchi reads the user's data from the PHONE (localStorage), not from

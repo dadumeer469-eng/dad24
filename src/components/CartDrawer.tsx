@@ -676,52 +676,48 @@ export default function CartDrawer({
 
   const [paymentMethod, setPaymentMethod] = useState<"COD">("COD");
   const [deliveryTried, setDeliveryTried] = useState(false);
-  const [voiceGuideOn, setVoiceGuideOn] = useState(false);
-  const [voiceGuideNonce, setVoiceGuideNonce] = useState(0);
   const lastVoicePromptRef = useRef("");
+  const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
   const oldDeliveryAddress = (savedAddresses[0]?.address || currentUser?.address || loadGuestCheckout().address || "").trim();
+  // Recorded Sindhi voice files (user 24 Dec): Delivery step par khud
+  // chalti hain, koi button/label nahi. Naam -> address -> number ->
+  // ready, jo cheez reh gayi ho usi ki awaz, ek dafa har step par.
+  // Files public/ me hain: voice-naam/address/number/ready.mp3
   React.useEffect(() => {
-    if (!voiceGuideOn || wizardStep !== 2) return;
+    if (wizardStep !== 2) { lastVoicePromptRef.current = ""; return; }
     const cleanPhone = phoneInput.replace(/\D/g, "");
     let key = "ready";
-    let text = "سڀ تيار آهي. اڳتي وڌو وارو بٽڻ دٻايو، آرڊر واٽس ايپ تي ويندو.";
-    if (!nameInput.trim()) { key = "name"; text = "پهرين پنهنجو نالو لکو."; }
-    else if (addressInput.trim().length < 6) { key = "address"; text = "هاڻي گهر جو پورو پتو وڏي دٻي ۾ لکو، جيئن رائيڊر توهان جي گهر آساني سان پهچي."; }
-    else if (!/^03\d{9}$/.test(cleanPhone)) { key = "mobile"; text = "هاڻي پنهنجو موبائل نمبر لکو، يارنهن انگ، جيئن رائيڊر توهان سان رابطو ڪري سگهي."; }
+    if (!nameInput.trim()) key = "naam";
+    else if (addressInput.trim().length < 6) key = "address";
+    else if (!/^03\d{9}$/.test(cleanPhone)) key = "number";
     if (lastVoicePromptRef.current === key) return;
     const timer = window.setTimeout(() => {
       lastVoicePromptRef.current = key;
       try {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = "sd-PK";
-        u.rate = 0.92;
-        u.pitch = 1.2;
-        const voices = window.speechSynthesis.getVoices();
-        const girl = voices.find((v) => /^sd/i.test(v.lang) && /female|woman|sana|uzma|zira/i.test(v.name)) || voices.find((v) => /^sd/i.test(v.lang)) || voices.find((v) => /^ur/i.test(v.lang) && /female|woman|uzma|zira/i.test(v.name)) || voices.find((v) => /^ur/i.test(v.lang));
-        if (girl) u.voice = girl;
-        if (key === "ready") u.onend = () => setVoiceGuideOn(false);
-        window.speechSynthesis.speak(u);
+        voiceAudioRef.current?.pause();
+        const audio = new Audio(`/voice-${key}.mp3`);
+        voiceAudioRef.current = audio;
+        void audio.play().catch(() => {});
       } catch {}
     }, 700);
     return () => window.clearTimeout(timer);
-  }, [voiceGuideOn, voiceGuideNonce, wizardStep, nameInput, addressInput, phoneInput]);
+  }, [wizardStep, nameInput, addressInput, phoneInput]);
 
   // 3-step wizard navigation (mirrors GroceryCartDrawer).
   // Delivery-step validation uses this drawer's own rules/messages
   // (name, address >= 4 chars, GPS or manual address >= 6 chars, 11-digit phone).
   const validateDeliveryStep = (): string | null => {
     const trimmedName = (nameInput.trim() || currentUser?.name || "").trim();
-    if (!trimmedName) return "نالو لکو / Naam likhein — khali hai.";
+    if (!trimmedName) return "Naam likhein — khali hai.";
     const currentAddr = (addressInput.trim() || currentUser?.address || "").trim();
-    if (!currentAddr || currentAddr.length < 4) return "گھر جو پورو پتو لکو / Ghar ka poora pata likhein — khali hai.";
+    if (!currentAddr || currentAddr.length < 4) return "Ghar ka poora pata likhein — khali hai.";
     const hasManualAddress = currentAddr.length >= 6;
     if (!userCoords && !hasManualAddress) {
       setIsEditingAddress(true);
-        return "گھر جو پورو پتو لکو / Ghar ka poora pata likhein.";
+        return "Ghar ka poora pata likhein.";
     }
     const cleanPhone = (phoneInput || currentUser?.phone || "").replace(/\D/g, "");
-    if (!/^03\d{9}$/.test(cleanPhone)) return "صحيح موبائل نمبر لکو / Sahi 11 digit mobile number likhein, masalan 03XXXXXXXXX.";
+    if (!/^03\d{9}$/.test(cleanPhone)) return "Sahi 11 digit mobile number likhein, masalan 03XXXXXXXXX.";
     return null;
   };
 
@@ -1286,33 +1282,32 @@ export default function CartDrawer({
 {cartItems.length > 0 && wizardStep === 2 && (
   <div className="space-y-4">
     <div className="flex items-center justify-between gap-2">
-      <h4 className="text-sm font-black text-zinc-900 dark:text-zinc-100">ڊليوري / Delivery</h4>
-      <button type="button" onClick={() => { lastVoicePromptRef.current = ""; setVoiceGuideOn(true); setVoiceGuideNonce((n) => n + 1); }} className="min-h-[40px] px-3 rounded-full bg-[#E21B70]/10 text-[#D70F64] text-[11px] font-black">
-        {voiceGuideOn ? '🔊 آواز هلي رهي آهي / Awaz chal rahi hai' : '🔊 سنڌي آواز گائيڊ / Sindhi awaz guide'}
-      </button>
+      <h4 className="text-sm font-black text-zinc-900 dark:text-zinc-100">Delivery</h4>
+      {/* Voice guide ka koi button/label nahi (user 24 Dec): recorded
+          awaz Delivery step par khud chalti hai. */}
     </div>
-    <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">رڳو نالو، گھر جو پتو ۽ موبائل نمبر لکو. / Sirf naam, ghar ka pata aur mobile number likhein.</p>
+    <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Sirf naam, ghar ka pata aur mobile number likhein.</p>
     <div className="space-y-1.5">
-      <label className="text-xs font-black text-zinc-700 dark:text-zinc-200">نالو / Naam *</label>
-      <input type="text" value={nameInput} onChange={(e) => { setNameInput(e.target.value); if (checkoutError) setCheckoutError(null); }} placeholder="پنهنجو نالو لکو / Apna naam likhein" className={`w-full min-h-[52px] px-3.5 rounded-2xl bg-white dark:bg-zinc-900 border-2 outline-none text-sm font-bold ${deliveryTried && !nameInput.trim() ? 'border-red-500' : 'border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70]'}`} />
-      {deliveryTried && !nameInput.trim() && <p className="text-xs font-bold text-red-600">نالو لکو / Naam likhein — khali hai</p>}
+      <label className="text-xs font-black text-zinc-700 dark:text-zinc-200">Naam *</label>
+      <input type="text" value={nameInput} onChange={(e) => { setNameInput(e.target.value); if (checkoutError) setCheckoutError(null); }} placeholder="Apna naam likhein" className={`w-full min-h-[52px] px-3.5 rounded-2xl bg-white dark:bg-zinc-900 border-2 outline-none text-sm font-bold ${deliveryTried && !nameInput.trim() ? 'border-red-500' : 'border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70]'}`} />
+      {deliveryTried && !nameInput.trim() && <p className="text-xs font-bold text-red-600">Naam likhein — khali hai</p>}
     </div>
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <label className="text-xs font-black text-zinc-700 dark:text-zinc-200">گھر جو پتو / Ghar ka pata *</label>
+        <label className="text-xs font-black text-zinc-700 dark:text-zinc-200">Ghar ka pata *</label>
         {oldDeliveryAddress && oldDeliveryAddress !== addressInput.trim() && (
-          <button type="button" title={oldDeliveryAddress} onClick={() => { setAddressInput(oldDeliveryAddress); if (checkoutError) setCheckoutError(null); }} className="text-[11px] font-black text-[#D70F64] underline underline-offset-2">پراڻو پتو / Purana pata</button>
+          <button type="button" title={oldDeliveryAddress} onClick={() => { setAddressInput(oldDeliveryAddress); if (checkoutError) setCheckoutError(null); }} className="text-[11px] font-black text-[#D70F64] underline underline-offset-2">Purana pata</button>
         )}
       </div>
-      <textarea value={addressInput} onChange={(e) => { setAddressInput(e.target.value); if (checkoutError) setCheckoutError(null); }} placeholder="گھر جو پورو پتو لکو: گھر نمبر، گهٽي، علائقو، دادو / Ghar ka poora pata likhein: ghar number, gali, ilaqa, Dadu" rows={6} className={`w-full px-3.5 py-3 rounded-2xl bg-white dark:bg-zinc-900 border-2 outline-none text-sm font-bold leading-relaxed ${deliveryTried && addressInput.trim().length < 6 ? 'border-red-500' : 'border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70]'}`} />
-      {deliveryTried && addressInput.trim().length < 6 && <p className="text-xs font-bold text-red-600">گھر جو پورو پتو لکو / Ghar ka poora pata likhein — khali hai</p>}
+      <textarea value={addressInput} onChange={(e) => { setAddressInput(e.target.value); if (checkoutError) setCheckoutError(null); }} placeholder="Ghar ka poora pata likhein: ghar number, gali, ilaqa, Dadu" rows={6} className={`w-full px-3.5 py-3 rounded-2xl bg-white dark:bg-zinc-900 border-2 outline-none text-sm font-bold leading-relaxed ${deliveryTried && addressInput.trim().length < 6 ? 'border-red-500' : 'border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70]'}`} />
+      {deliveryTried && addressInput.trim().length < 6 && <p className="text-xs font-bold text-red-600">Ghar ka poora pata likhein — khali hai</p>}
     </div>
     <div className="space-y-1.5">
-      <label className="text-xs font-black text-zinc-700 dark:text-zinc-200">موبائل نمبر / Mobile number *</label>
+      <label className="text-xs font-black text-zinc-700 dark:text-zinc-200">Mobile number *</label>
       <input type="tel" inputMode="numeric" value={phoneInput} onChange={(e) => { let digits = e.target.value.replace(/\D/g, ''); if (digits.startsWith('92')) digits = '0' + digits.slice(2); setPhoneInput(digits.slice(0, 11)); if (checkoutError) setCheckoutError(null); }} placeholder="03XX-XXXXXXX" className={`w-full min-h-[52px] px-3.5 rounded-2xl bg-white dark:bg-zinc-900 border-2 outline-none text-sm font-bold ${deliveryTried && !/^03\d{9}$/.test(phoneInput.replace(/\D/g, '')) ? 'border-red-500' : 'border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70]'}`} />
-      {deliveryTried && !/^03\d{9}$/.test(phoneInput.replace(/\D/g, '')) && <p className="text-xs font-bold text-red-600">صحيح 11 انگن وارو موبائل نمبر لکو / Sahi 11 digit mobile number likhein</p>}
+      {deliveryTried && !/^03\d{9}$/.test(phoneInput.replace(/\D/g, '')) && <p className="text-xs font-bold text-red-600">Sahi 11 digit mobile number likhein</p>}
     </div>
-    <p className="text-sm font-black text-zinc-800 dark:text-zinc-100">💵 COD — پئسا کاڌو ملڻ تي ڏيو / Paisay khana milne par dein · Rs {grandTotal}</p>
+    <p className="text-sm font-black text-zinc-800 dark:text-zinc-100">💵 COD — Paisay khana milne par dein · Rs {grandTotal}</p>
   </div>
 )}
 {/* Diagnostic Visitation Note for Pure Home Services ordered to omit Food terms */}
@@ -1381,7 +1376,7 @@ export default function CartDrawer({
                   onClick={handleSubmitOrder} disabled={submitting}
                   className="flex-1 min-h-[48px] btn-pink relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100 text-white py-3.5 rounded-2xl font-black uppercase text-xs tracking-wider shadow-md transition-all duration-300 flex items-center justify-center gap-2 cursor-pointer active:scale-[0.97] active:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E21B70]"
                 >
-                  اڳتي وڌو • Aage barhein → WhatsApp order (COD)
+                  Aage barhein → WhatsApp order (COD)
                 </button>
               </div>
             )}

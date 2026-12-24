@@ -2,6 +2,7 @@ import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import ErrorBoundary from './components/ErrorBoundary.tsx';
+import daduLogo from './assets/images/dadu_food_logo_new_1782333467889.jpg';
 
 // Koi location gate nahi (user, 22 Dec 2026): site khulte hi seedha menu
 // khulta hai, Facebook in-app browser ho ya Chrome. Location sirf order
@@ -61,19 +62,26 @@ createRoot(document.getElementById('root')!).render(
     <ErrorBoundary>
       <Suspense
         fallback={
+          // Asal logo animation hi pehli screen hai (user 24 Dec):
+          // "Dadu Food khul raha hai" wali text screen hata di, taake
+          // App load hote hi OpeningSplash se bina jhatke mile.
           <div
             style={{
               minHeight: '100dvh',
               display: 'flex',
+              flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
-              background: '#fff7fa',
-              color: '#E21B70',
-              fontWeight: 800,
-              fontSize: 17,
+              background: '#E21B70',
+              color: '#fff',
             }}
           >
-            Dadu Food khul raha hai…
+            <style>{`@keyframes daduPop{from{opacity:0;transform:scale(.88)}to{opacity:1;transform:scale(1)}}`}</style>
+            <div style={{ animation: 'daduPop .35s ease-out both', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '0 24px', textAlign: 'center' }}>
+              <img src={daduLogo} alt="Dadu Food" style={{ width: 128, height: 128, borderRadius: '9999px', objectFit: 'cover', border: '4px solid #fff', boxShadow: '0 20px 25px rgba(0,0,0,.18)' }} />
+              <div style={{ marginTop: 20, fontSize: 30, fontWeight: 900, letterSpacing: '0.18em', textTransform: 'uppercase' }}>Dadu Food</div>
+              <div style={{ marginTop: 8, fontSize: 11, fontWeight: 700, letterSpacing: '0.26em', textTransform: 'uppercase', color: 'rgba(255,255,255,.9)' }}>Fresh Food · Dadu City</div>
+            </div>
           </div>
         }
       >

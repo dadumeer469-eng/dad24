@@ -4995,9 +4995,15 @@ export default function App() {
   const voiceOrderNoteRef = useRef<string | undefined>(undefined);
 
   // Structured menu for the local voice agent (no API): name, price, type.
+  // Munshi live data A-Z (user 24 Dec): dishes/grocery state hi live
+  // catalogue hai (Firestore delta se auto update), is liye naya
+  // restaurant/item admin se aate hi Munshi ko khud mil jata hai —
+  // koi alag list haath se nahi badalni. type missing wale naye item
+  // bhi shamil hain, sizes/flavours bhi Munshi ko diye jate hain taake
+  // woh option bol kar poochh sake.
   const voiceMenuItems = useMemo(() => {
     const food = dishes
-      .filter((d) => d.isAvailable && d.type === "food")
+      .filter((d) => d.isAvailable !== false && d.type !== "grocery")
       .map((d) => ({
         name: d.name,
         price: d.discountPrice && d.discountPrice < d.price ? d.discountPrice : d.price,
@@ -5005,14 +5011,21 @@ export default function App() {
         image: d.imageUrl,
         restaurant: d.restaurantName || "",
         category: d.category || "",
+        options: [
+          ...((d as any).sizes || []).map((s: any) => `${s.name} Rs ${s.price}`),
+          ...((d as any).flavors || []).map((f: any) => (typeof f === "string" ? f : f?.name)).filter(Boolean),
+        ].join(", "),
       }));
     const grocery = groceryProducts
-      .filter((p) => p.isAvailable)
+      .filter((p) => p.isAvailable !== false)
       .map((p) => ({
         name: p.name,
         price: p.discountPrice && p.discountPrice < p.price ? p.discountPrice : p.price,
         type: "grocery" as const,
         image: p.imageUrl,
+        restaurant: "",
+        category: (p as any).category || "",
+        options: "",
       }));
     return [...food, ...grocery];
   }, [dishes, groceryProducts]);

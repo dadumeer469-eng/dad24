@@ -164,7 +164,7 @@ export default function BottomNavBar({
         initial={{ y: 80, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ type: "spring", stiffness: 260, damping: 24 }}
-        className="fixed bottom-3 left-3 right-3 z-40 lg:hidden pb-safe"
+        className="fixed bottom-3 left-3 right-3 z-40 lg:hidden pb-safe transform-gpu will-change-transform"
       >
         <div className="relative mx-auto max-w-2xl">
           {/* Pink splash marks on the dock's left + right edges (three short
@@ -278,7 +278,9 @@ export default function BottomNavBar({
               className="relative flex min-h-[48px] min-w-0 flex-1 basis-0 items-center justify-center select-none cursor-pointer"
             >
               <span className="absolute -top-5 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-b from-[#F01E6E] to-[#D70F64] shadow-[0_12px_24px_rgba(215,15,100,0.55)] ring-4 ring-white dark:ring-[#1B1B23]">
-                <span className="absolute inset-0 rounded-full bg-[#D70F64] animate-ping pointer-events-none opacity-20" aria-hidden="true" />
+                {/* animate-ping hata diya (user 24 Dec: bottom bar scroll
+                    atak raha tha) — lagataar repaint kamzor phone par
+                    scroll ko jhatka deti thi. */}
                 <Search className="relative z-10 w-6 h-6 stroke-[2.5] text-white" />
               </span>
             </motion.button>
