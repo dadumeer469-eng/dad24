@@ -17,7 +17,7 @@
 //   is missing, an inline 11-digit input appears (never ask for PIN/OTP).
 // - No AI/Sparkles icon anywhere.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CheckCheck, MapPin, Mic, Send, Square, Trash2, X } from "lucide-react";
+import { CheckCheck, MapPin, Mic, Pause, Play, Send, Trash2, X } from "lucide-react";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import type { LocalMenuItem, LocalOrder } from "../utils/voiceAgentLocal";
 import {
@@ -76,7 +76,7 @@ interface ChatAgentMsg {
   sentAt?: number;
   frame?: ProductFrame | null;
   audioUrl?: string;
-  durationSeconds?: number;
+  durationSeconds?: number;  autoPlay?: boolean;
   // Inline action shown under this agent message.
   action?: "location" | "phone" | "signin" | null;
 }
@@ -121,7 +121,7 @@ const ORDER_PLACED =
 const ORDER_FAILED =
   "Maaf kijiye, order place nahi hua. Dobara koshish karein.";
 
-let nextMsgId = 1;
+const VOICE_BARS = [9, 15, 11, 20, 13, 23, 16, 10, 19, 13, 22, 12, 17, 9, 15, 11, 18, 12, 21, 14];  function VoiceNotePlayer({ src, durationSeconds, autoPlay }: { src: string; durationSeconds?: number; autoPlay?: boolean }) {   const audioRef = useRef<HTMLAudioElement>(null);   const [playing, setPlaying] = useState(false);   const [progress, setProgress] = useState(0);   const [duration, setDuration] = useState(durationSeconds ?? 0);   useEffect(() => {     if (!autoPlay) return;     const audio = audioRef.current;     if (audio) void audio.play().catch(() => undefined);   }, [autoPlay, src]);   const toggle = () => {     const audio = audioRef.current;     if (!audio) return;     if (audio.paused) void audio.play().catch(() => undefined);     else audio.pause();   };   return (     <div className="flex min-w-[210px] items-center gap-2">       <button type="button" onClick={toggle} aria-label={playing ? "Pause voice note" : "Play voice note"} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#008069] text-white active:scale-95">         {playing ? <Pause className="h-5 w-5" /> : <Play className="ml-0.5 h-5 w-5" />}       </button>       <div className="min-w-0 flex-1">         <div className="flex h-7 items-center gap-[2px]" aria-hidden="true">           {VOICE_BARS.map((height, index) => (             <span key={index} className={"w-[3px] rounded-full " + (index / VOICE_BARS.length <= progress ? "bg-[#008069]" : "bg-zinc-400/60")} style={{ height: height + "px" }} />           ))}         </div>         <span className="text-[11px] tabular-nums text-zinc-500">{formatTime(Math.round(duration))}</span>       </div>       <audio ref={audioRef} preload="metadata" src={src} className="hidden"         onPlay={() => setPlaying(true)}         onPause={() => setPlaying(false)}         onEnded={() => { setPlaying(false); setProgress(0); }}         onLoadedMetadata={(e) => { const d = e.currentTarget.duration; if (isFinite(d) && d > 0) setDuration(d); }}         onTimeUpdate={(e) => { const a = e.currentTarget; if (a.duration > 0) setProgress(a.currentTime / a.duration); }} />     </div>   ); }  let nextMsgId = 1;
 
 export default function ChatAgentModal(props: ChatAgentModalProps) {
   const {
@@ -349,7 +349,6 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
               else interim += result[0].transcript;
             }
             speechInterimRef.current = interim;
-            setInput(`${speechFinalRef.current} ${interim}`.trim());
           };
           recognition.onerror = (event) => {
             if (allowUrduFallback && event.error === "language-not-supported") {
@@ -577,7 +576,7 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
     [onOrderReady, userenteredpushMessages],
   );
 
-  const sendChat = useCallback(
+  const fetchVoiceReply = useCallback(async (text: string): Promise<string | null> => {     try {       const response = await fetch(apiUrl("/api/voice-speak"), {         method: "POST",         headers: { "Content-Type": "application/json" },         body: JSON.stringify({ text }),         signal: AbortSignal.timeout(15000),       });       if (!response.ok) return null;       const blob = await response.blob();       if (!blob || blob.size < 100) return null;       const url = URL.createObjectURL(blob);       objectUrlsRef.current.add(url);       return url;     } catch {       return null;     }   }, []);    const sendChat = useCallback(
     async (text: string, options?: { audioUrl?: string; durationSeconds?: number }) => {
       const trimmed = text.trim();
       if (!trimmed || sending) return;
@@ -678,13 +677,7 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
           // Phone missing and the agent asked for the number — inline input.
           action = "phone";
         }
-        const agentMsg: ChatAgentMsg = {
-          id: nextMsgId++,
-          role: "assistant",
-          text: say,
-          frame,
-          action,
-        };
+        const voiceReplyUrl = options?.audioUrl ? await fetchVoiceReply(say) : null; const agentMsg: ChatAgentMsg = { id: nextMsgId++, role: "assistant", text: say, frame, action, audioUrl: voiceReplyUrl ?? undefined, autoPlay: Boolean(voiceReplyUrl) };
         const next = [...messagesRef.current, agentMsg].slice(-12);
         pushMessages(next);
         // A real order came back — hand it to the same order flow as voice.
@@ -761,13 +754,6 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
     }
   }, [pushMessages, sendChat, sending, stopRecording, transcribeAudio]);
 
-  const handleMicClick = useCallback(() => {
-    if (isRecording) {
-      void stopRecording(false).then(keepRecordingAsText);
-    } else {
-      void startRecording();
-    }
-  }, [isRecording, keepRecordingAsText, startRecording, stopRecording]);
 
   const cancelRecording = useCallback(async () => {
     speechFinalRef.current = "";
@@ -844,7 +830,7 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
               {isRecording
                 ? (language === "sd" ? "Recording…" : "Recording…")
                 : processingRecording
-                  ? "Transcribing…"
+                  ? "Voice note…"
                   : sending
                   ? (language === "sd" ? "Typing…" : "Typing…")
                   : "Online"}
@@ -923,33 +909,7 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
                       : "rounded-bl-md bg-white text-zinc-800"
                   }`}
                 >
-                  {m.audioUrl && (
-                    <div className="mb-1 flex items-center gap-2">
-                      <div className="flex h-7 flex-1 items-center justify-center gap-[2px]" aria-hidden="true">
-                        {[9, 15, 11, 20, 13, 23, 16, 10, 19, 13, 22, 12, 17, 9, 15, 11].map((height, index) => (
-                          <span
-                            key={index}
-                            className="w-[3px] rounded-full bg-[#008069]/70"
-                            style={{ height: `${height}px` }}
-                          />
-                        ))}
-                      </div>
-                      <span className="shrink-0 text-[11px] text-zinc-500">
-                        {formatTime(m.durationSeconds ?? 0)}
-                      </span>
-                    </div>
-                  )}
-                  {m.audioUrl && (
-                    <audio
-                      controls
-                      preload="metadata"
-                      src={m.audioUrl}
-                      className="mb-1 h-9 w-full max-w-[260px]"
-                      aria-label="Voice note playback"
-                    />
-                  )}
-                  <p className="whitespace-pre-wrap">{m.text}</p>
-                  <div className="mt-1 flex items-center justify-end gap-1 text-[10px] leading-none text-zinc-500">
+                  {m.audioUrl ? (                     <VoiceNotePlayer src={m.audioUrl} durationSeconds={m.durationSeconds} autoPlay={m.autoPlay} />                   ) : (                     <p className="whitespace-pre-wrap">{m.text}</p>                   )}                  <div className="mt-1 flex items-center justify-end gap-1 text-[10px] leading-none text-zinc-500">
                     <span>{messageTime(m.sentAt ?? Date.now())}</span>
                     {m.role === "user" && <CheckCheck className="h-4 w-4 text-[#53BDEB]" aria-label="Sent" />}
                   </div>
@@ -1023,12 +983,7 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
           {isRecording && (
             <div className="mb-2 flex items-center gap-2 rounded-2xl bg-white px-3 py-2 shadow-sm">
               <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-500" aria-label="Recording" />
-              <span className="min-w-0 flex-1 text-[11px] leading-tight text-zinc-600">
-                <span className="mr-2 font-bold tabular-nums text-zinc-800">{formatTime(recordingSeconds)}</span>
-                {language === "sd"
-                  ? "Recording… voice note la send, text rakhna la mic/stop dabayo"
-                  : "Recording… tap send for voice note, tap mic/stop to keep text"}
-              </span>
+              <span className="flex-1 text-[14px] font-bold tabular-nums text-zinc-800">{formatTime(recordingSeconds)}</span>
               <button
                 type="button"
                 onClick={() => void cancelRecording()}
@@ -1036,14 +991,6 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
                 aria-label="Cancel and discard recording"
               >
                 <Trash2 className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={handleMicClick}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-zinc-700 active:scale-95"
-                aria-label="Stop recording and keep transcript"
-              >
-                <Square className="h-4 w-4" />
               </button>
             </div>
           )}
@@ -1084,7 +1031,7 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
                 onClick={() => void startRecording()}
                 disabled={sending || processingRecording}
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#008069] text-white shadow disabled:opacity-50 active:scale-95"
-                aria-label="Record voice note or dictate message"
+                aria-label="Record voice note"
               >
                 <Mic className="h-5 w-5" />
               </button>
