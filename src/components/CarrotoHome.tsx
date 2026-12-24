@@ -365,7 +365,7 @@ export const CarrotoDishCard = React.memo(function CarrotoDishCard({
             onClick={handleAdd}
             disabled={closed}
             aria-label={`Add ${dish.name} to cart`}
-            className={`absolute bottom-2 right-2 z-10 w-10 h-10 rounded-full bg-white dark:bg-[#14141A] text-[#E21B70] flex items-center justify-center shadow-lg border border-black/5 active:scale-95 ${
+            className={`hidden rounded-full bg-white dark:bg-[#14141A] text-[#E21B70] flex items-center justify-center shadow-lg border border-black/5 active:scale-95 ${
               closed ? "cursor-not-allowed opacity-50" : "cursor-pointer"
             }`}
           >
@@ -394,13 +394,13 @@ export const CarrotoDishCard = React.memo(function CarrotoDishCard({
           <Bike className="w-3.5 h-3.5 shrink-0 text-[#15803D] dark:text-[#4ADE80]" aria-hidden="true" />
           {feeText(dish.restaurantName, findRestaurantStatus(deliveryFeeOverrides, dish.restaurantName))}
         </p>
-        <p className="flex items-baseline gap-1.5 flex-wrap mt-auto pt-0.5">
+        <p className="flex w-full items-center justify-between gap-2 mt-auto pt-1">
           <span className="font-extrabold text-base text-[#E21B70] dark:text-[#FF4D94] tabular-nums">
             Rs. {price}
           </span>
           {discounted && (
             <span className="text-xs line-through text-[#9a9aad] dark:text-[#717185] tabular-nums">
-              Rs. {dish.price}
+              Rs. {dish.price}</span>)}{!showStepper && (<button type="button" onClick={handleAdd} disabled={closed} aria-label={`Add ${dish.name} to cart`} className="shrink-0 rounded-full bg-gradient-to-r from-[#e21b70] to-[#ff0066] px-3 py-2 text-[11px] font-black leading-none text-white shadow-[0_10px_24px_rgba(226,27,112,0.45)] transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:from-zinc-600 disabled:to-zinc-600 disabled:shadow-none">{closed ? "Closed" : "Add to Cart"}</button>)}{false && (<span>
             </span>
           )}
         </p>
