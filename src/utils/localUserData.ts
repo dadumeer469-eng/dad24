@@ -10,7 +10,7 @@
 // has fresh data from Firestore (VoiceOrderModal writes its props on open;
 // App.tsx writes when orders load). Munchi READS from here only.
 // Nothing here ever sends data anywhere — it is purely local.
-import type { LocalOrder } from "./voiceAgentLocal";
+import type { LocalOrder } from "./munchiTypes";
 
 const PROFILE_KEY = "dadu_user_profile";
 const ORDERS_KEY = "dadu_user_orders";

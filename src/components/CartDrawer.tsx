@@ -174,6 +174,7 @@ interface CartDrawerProps {
     name: string;
     phone: string;
     location: { area: string; street: string; lat?: number; lng?: number; googleMapsLink?: string };
+    paymentMethod: "Cash on Delivery" | "Pay on Appointment";
     paymentReceiptUrl?: string;
     orderType: "food" | "service";
     userCoords?: { latitude: number; longitude: number };

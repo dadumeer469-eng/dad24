@@ -326,7 +326,6 @@ export interface SystemSettings {
   orderingEnabled?: boolean;
   isMaintenanceMode?: boolean;
   maintenanceMessage?: string;
-  voiceOrderEnabled?: boolean;
   chatAgentEnabled?: boolean;
   loyaltyEnabled?: boolean;
   coinsPerOrder?: number;

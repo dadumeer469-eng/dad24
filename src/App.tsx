@@ -7,7 +7,7 @@ import {
 } from "./utils/openInChrome";
 import OfflineIndicator from "./components/OfflineIndicator";
 import React, { useState, useEffect, useRef, Suspense, useCallback, useMemo } from "react";
-import { DashboardMenuItemCard } from "./components/DashboardMenuItemCard";
+import RestaurantItemCard from "./components/RestaurantItemCard";
 import { onAuthStateChanged, signOut, signInWithEmailAndPassword, getRedirectResult } from "firebase/auth";
 import {
   collection,
@@ -69,8 +69,20 @@ import {
   buildWhatsAppText,
   resolveRestaurantWhatsAppNumber,
   getRestaurantWhatsAppTargets,
+  formatWhatsAppPhone,
   DEFAULT_FOOD_RESTAURANT,
 } from "./utils/whatsappOrder";
+import {
+  ORDER_FOLLOWUP_DELAY_MS,
+  isOrderFollowupDue,
+  readOrderFollowups,
+  saveOrderFollowup,
+  setOrderFollowupStatus,
+  writeOrderFollowups,
+  type OrderFollowup,
+} from "./utils/orderFollowup";
+import { saveComplaint } from "./utils/complaints";
+import OrderFollowupPrompt from "./components/OrderFollowupPrompt";
 import { getCurrentOrderCoords, isInAppBrowser } from "./utils/orderLocation";
 import {
   isGenericCheckoutDrink,
@@ -94,7 +106,6 @@ import { checkForAppUpdate, type AppVersionInfo } from "./utils/appVersion";
 import { Capacitor } from "@capacitor/core";
 import { App as CapacitorApp } from "@capacitor/app";
 import { goBackThroughLayers, useBackStackLayers } from "./hooks/useBackStack";
-import { saveUserOrders, saveUserProfile } from "./utils/localUserData";
 import FoodpandaHero from "./components/FoodpandaHero";
 import {
   OffersMarquee,
@@ -117,7 +128,6 @@ import {
   usePrefersReducedMotion,
   viewTransition,
 } from "./utils/motion";
-import type { VoiceOrder, VoiceOrderResult } from "./components/VoiceOrderModal";
 
 // Chunk-load retry: after a new deploy, an old cached page may ask for a
 // chunk file that no longer exists ("Failed to fetch dynamically imported
@@ -163,8 +173,7 @@ function PromoCountdownClock() {
   );
 }
 
-const VoiceOrderModal = lazyWithRetry(() => import("./components/VoiceOrderModal"));
-const ChatAgentModal = lazyWithRetry(() => import("./components/ChatAgentModal"));
+const MunchiComplaintChat = lazyWithRetry(() => import("./components/MunchiComplaintChat"));
 const IncomingCallModal = lazyWithRetry(() => import("./components/IncomingCallModal"));
 import { listenIncomingCalls, type CallDoc } from "./utils/webrtcCall";
 import {
@@ -172,7 +181,6 @@ import {
   requestCallNotificationPermission,
   showIncomingCallNotification,
 } from "./utils/callRingtone";
-import { primeAudio } from "./utils/primeAudio";
 import {
   initMetaPixel,
   trackViewContent,
@@ -688,7 +696,6 @@ export default function App() {
   const nightSurchargeStartHour = 21;
   const isNightSurchargeTime = () => false;
   const deliveryTimeTextSetting = "25–35 min"; // one time everywhere
-  const voiceOrderEnabled = deliverySettings.voiceOrderEnabled !== false;
   const chatAgentEnabled = deliverySettings.chatAgentEnabled !== false;
   const DEFAULT_DELIVERY_AREAS = [
     "Shahani Paro",
@@ -1048,10 +1055,6 @@ export default function App() {
   const [adminSeoOverride, setAdminSeoOverride] = useState<
     { siteTitle?: string; siteDescription?: string } | undefined
   >(undefined);
-  // Munchi voice pace — pre-speech pause in ms, admin-configurable from
-  // the Admin Panel (settings/voice_config → pauseMs). Default 150ms
-  // (fast reply, user 28 Nov 11:02). Passed to VoiceOrderModal.
-  const [voicePauseMs, setVoicePauseMs] = useState<number>(150);
 
   const handleLanguageChange = (lang: "en" | "ur") => {
     setLanguage(lang);
@@ -3041,47 +3044,6 @@ export default function App() {
       document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [catalogRefreshTick]);
-  // 3f. Load Munchi voice config from Admin panel (settings/voice_config →
-  // pauseMs). The admin changes the pace from inside the app — no code
-  // change or rebuild needed (user 28 Nov 10:33: "bar bar app ya site
-  // changes na kro, uske under se hi setting kro"). Cache-first (1h TTL).
-  useEffect(() => {
-    let cancelled = false;
-    const fetchVoiceConfig = async () => {
-      const applyVoiceData = (data: Record<string, unknown>) => {
-        const ms = Number(data.pauseMs);
-        if (Number.isFinite(ms) && ms >= 0 && ms <= 5000) {
-          setVoicePauseMs(Math.round(ms));
-        }
-      };
-      const cached = readSettingsCache<Record<string, unknown>>("voice_config");
-      if (cached) {
-        if (!cancelled) applyVoiceData(cached);
-        return;
-      }
-      try {
-        const docSnap = await getDoc(doc(db, "settings", "voice_config"));
-        if (cancelled) return;
-        if (docSnap.exists()) {
-          const data = docSnap.data();
-          writeSettingsCache("voice_config", data);
-          applyVoiceData(data);
-        }
-      } catch (err) {
-        if (cancelled) return;
-        console.warn("Error loading voice_config:", err);
-      }
-    };
-    fetchVoiceConfig();
-    const handleVisibility = () => {
-      if (!document.hidden) fetchVoiceConfig();
-    };
-    document.addEventListener("visibilitychange", handleVisibility);
-    return () => {
-      cancelled = true;
-      document.removeEventListener("visibilitychange", handleVisibility);
-    };
-  }, [catalogRefreshTick]);
   // Admin "Refresh All Users" signal — checked via lightweight throttled getDoc
   // (once every 10 minutes per device on mount / tab return) instead of holding
   // an always-on WebSocket listener open for every guest visitor. 1 ghante
@@ -3245,52 +3207,6 @@ export default function App() {
         );
         setOrders(list);
         setOrdersLoaded(true);
-
-        // Save the user's data ON THE PHONE (localStorage) so Munchi reads
-        // it from the device instead of asking the server again and again
-        // (user 28 Nov 03:27). This also saves Firestore reads.
-        try {
-          saveUserOrders(
-            list.map((o) => ({
-              id: o.id,
-              items: (o.items || []).map((it: { name?: string; quantity?: number; qty?: number }) => ({
-                name: it.name || "",
-                qty: it.quantity ?? it.qty ?? 1,
-              })),
-              total: o.grandTotal || o.totalPrice || 0,
-              status: o.status || "",
-              placedAtMs: (o.createdAt?.seconds || 0) * 1000,
-              payment: (o as { paymentMethod?: string }).paymentMethod || "COD",
-              speed: (o as { speed?: string }).speed || "standard",
-            })),
-          );
-          const latestUser = currentUserRef.current;
-          if (latestUser) {
-            const counts = new Map<string, number>();
-            let spent = 0;
-            for (const o of list) {
-              spent += o.grandTotal || o.totalPrice || 0;
-              for (const it of o.items || []) {
-                const n = (it as { name?: string }).name || "";
-                if (n) counts.set(n, (counts.get(n) || 0) + 1);
-              }
-            }
-            const favs = [...counts.entries()]
-              .sort((a, b) => b[1] - a[1])
-              .slice(0, 3)
-              .map(([n]) => n);
-            saveUserProfile({
-              name: latestUser.name,
-              phone: latestUser.phone,
-              totalOrders: list.length,
-              totalSpent: spent,
-              favourites: favs,
-              isNew: list.length === 0,
-            });
-          }
-        } catch {
-          // Local cache is best-effort; Munchi falls back to props.
-        }
 
         // Detect live status transitions for buyer orders and play status chime!
         if (role !== "admin") {
@@ -4740,6 +4656,38 @@ export default function App() {
     // second ruk jata tha. Ab save peeche background me hota hai,
     // asal order WhatsApp message hi hai jo restaurant ko jata hai.
     if (details.orderType === "food") {
+      const targets = getRestaurantWhatsAppTargets(orderModel, deliverySettings);
+      if (targets.length > 0) {
+        const placedAt = Date.now();
+        const record: OrderFollowup = {
+          orderId: uniqueOrderId,
+          placedAt,
+          status: "pending",
+          customerName: details.name,
+          customerPhone: details.phone,
+          customerAddress: `${details.location.area}, ${details.location.street}`,
+          total: finalGrandTotal,
+          items: itemsWithCommission.map((item) => ({
+            name: item.name,
+            quantity: item.quantity,
+            price: item.price,
+            restaurantName: item.restaurantName,
+          })),
+          restaurants: targets.map((target) => ({
+            name: target.restaurantName,
+            phone: target.phone,
+          })),
+        };
+        const savedFollowups = saveOrderFollowup(record);
+        if (!savedFollowups.saved) {
+          setToastNotification({
+            title: "Reminder could not be saved",
+            message: "The 2-minute order follow-up may not return after a refresh.",
+          });
+        }
+        setOrderFollowups(savedFollowups.records);
+      }
+
       if (details.whatsappTabs && details.whatsappTabs.length > 0) {
         for (const tabEntry of details.whatsappTabs) {
           const formattedPhone = resolveRestaurantWhatsAppNumber(
@@ -4788,7 +4736,6 @@ export default function App() {
           }
         }
       } else {
-        const targets = getRestaurantWhatsAppTargets(orderModel, deliverySettings);
         if (targets.length > 0) {
           if (isInAppBrowser()) {
             // Facebook in-app: seedha isi view se WhatsApp, blank tab nahi.
@@ -4808,12 +4755,62 @@ export default function App() {
 
   }, [currentUser, cartItems, deliverySettings, deviceId, dishes]);
 
-  // ===== Voice Order Assistant (Urdu, local — no API key) =====
-  const [isVoiceOrderOpen, setIsVoiceOrderOpen] = useState(false);
-  // ===== Chat Agent (Munchi as text chat — user 28 Nov 13:39: call agent
-  // ke badle chat agent; the home Munchi card opens this, the floating
-  // phone button still opens the voice modal) =====
+  // ===== Munchi text chat =====
   const [isChatAgentOpen, setIsChatAgentOpen] = useState(false);
+  const [orderFollowups, setOrderFollowups] = useState<OrderFollowup[]>(readOrderFollowups);
+  const [followupNow, setFollowupNow] = useState(() => Date.now());
+  const currentPendingFollowup = useMemo(
+    () =>
+      orderFollowups
+        .filter((record) => record.status === "pending")
+        .sort((a, b) => a.placedAt - b.placedAt)[0] ?? null,
+    [orderFollowups],
+  );
+  const dueOrderFollowup =
+    currentPendingFollowup &&
+    isOrderFollowupDue(currentPendingFollowup.placedAt, followupNow)
+      ? currentPendingFollowup
+      : null;
+
+  useEffect(() => {
+    if (!currentPendingFollowup || isOrderFollowupDue(currentPendingFollowup.placedAt, followupNow)) return;
+    const remaining = Math.max(
+      0,
+      currentPendingFollowup.placedAt + ORDER_FOLLOWUP_DELAY_MS - Date.now(),
+    );
+    const timer = window.setTimeout(() => setFollowupNow(Date.now()), remaining);
+    const refreshIfVisible = () => {
+      if (!document.hidden) setFollowupNow(Date.now());
+    };
+    document.addEventListener("visibilitychange", refreshIfVisible);
+    window.addEventListener("focus", refreshIfVisible);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refreshIfVisible);
+      window.removeEventListener("focus", refreshIfVisible);
+    };
+  }, [currentPendingFollowup, followupNow]);
+
+  useEffect(() => {
+    if (!writeOrderFollowups(orderFollowups)) {
+      setToastNotification({
+        title: "Reminder could not be saved",
+        message: "Order follow-up may not return after a refresh on this device.",
+      });
+    }
+  }, [orderFollowups]);
+
+  useEffect(() => {
+    const syncFollowupsFromAnotherTab = (event: StorageEvent) => {
+      if (event.key === "dadu_order_followups") {
+        setOrderFollowups(readOrderFollowups());
+        setFollowupNow(Date.now());
+      }
+    };
+    window.addEventListener("storage", syncFollowupsFromAnotherTab);
+    return () => window.removeEventListener("storage", syncFollowupsFromAnotherTab);
+  }, []);
+
   useBackStackLayers([
     { id: "page-info", active: !!activeInfoPage, close: () => { setActiveInfoPage(null); if (window.location.pathname !== "/") window.history.replaceState(window.history.state, "", "/"); } },
     { id: "page-directory", active: activeRoute === "restaurants" || activeRoute === "hotels", close: handleBackToFoodHome },
@@ -4845,335 +4842,12 @@ export default function App() {
     { id: "tracking-modal", active: isTrackingModalOpen, close: () => setIsTrackingModalOpen(false) },
     { id: "direct-chat", active: isDirectChatOpen, close: () => setIsDirectChatOpen(false) },
     { id: "success-animation", active: isSuccessAnimationOpen, close: () => setIsSuccessAnimationOpen(false) },
-    { id: "voice-assistant", active: isVoiceOrderOpen, close: () => setIsVoiceOrderOpen(false) },
     { id: "munchi-chat", active: isChatAgentOpen, close: () => setIsChatAgentOpen(false) },
     { id: "incoming-call", active: !!incomingCall && currentUser?.role !== "rider", close: () => setIncomingCall(null) },
     { id: "mixed-cart-confirm", active: !!mixedCartConfirm, close: () => setMixedCartConfirm(null) },
     { id: "exit-confirm", active: isExitConfirmationOpen, close: () => setIsExitConfirmationOpen(false) },
     { id: "goodbye-screen", active: showGoodbye, close: () => setShowGoodbye(false) },
   ]);
-  const [voiceFoodDetails, setVoiceFoodDetails] = useState<Parameters<
-    typeof handlePlaceOrderSubmit
-  >[0] | null>(null);
-  const [voiceFoodExpected, setVoiceFoodExpected] = useState<string[] | null>(null);
-  const voiceOrderDeferredRef = useRef<{
-    resolve: (r: VoiceOrderResult) => void;
-  } | null>(null);
-  // Note carried from handleVoiceOrderReady to the deferred food-order
-  // resolution (unmatched items / split-order warning, spoken on success).
-  const voiceOrderNoteRef = useRef<string | undefined>(undefined);
-
-  // Structured menu for the local voice agent (no API): name, price, type.
-  // Munshi live data A-Z (user 24 Dec): dishes/grocery state hi live
-  // catalogue hai (Firestore delta se auto update), is liye naya
-  // restaurant/item admin se aate hi Munshi ko khud mil jata hai —
-  // koi alag list haath se nahi badalni. type missing wale naye item
-  // bhi shamil hain, sizes/flavours bhi Munshi ko diye jate hain taake
-  // woh option bol kar poochh sake.
-  const voiceMenuItems = useMemo(() => {
-    const food = dishes
-      .filter((d) => d.isAvailable !== false && d.type !== "grocery")
-      .map((d) => ({
-        name: d.name,
-        price: d.discountPrice && d.discountPrice < d.price ? d.discountPrice : d.price,
-        type: "food" as const,
-        image: d.imageUrl,
-        restaurant: d.restaurantName || "",
-        category: d.category || "",
-        options: [
-          ...((d as any).sizes || []).map((s: any) => `${s.name} Rs ${s.price}`),
-          ...((d as any).flavors || []).map((f: any) => (typeof f === "string" ? f : f?.name)).filter(Boolean),
-        ].join(", "),
-      }));
-    const grocery = groceryProducts
-      .filter((p) => p.isAvailable !== false)
-      .map((p) => ({
-        name: p.name,
-        price: p.discountPrice && p.discountPrice < p.price ? p.discountPrice : p.price,
-        type: "grocery" as const,
-        image: p.imageUrl,
-        restaurant: "",
-        category: (p as any).category || "",
-        options: "",
-      }));
-    return [...food, ...grocery];
-  }, [dishes, groceryProducts]);
-
-  // Customer's recent orders for the local voice agent, so it can answer
-  // "where is my order?" / "why is it late?" with real information.
-  const voiceRecentOrders = useMemo(() => {
-    if (!orders || orders.length === 0) return [];
-    const activeFirst = [...orders].sort((a, b) => {
-      const aActive = a.status !== "delivered" && a.status !== "cancelled" && a.status !== "completed" ? 0 : 1;
-      const bActive = b.status !== "delivered" && b.status !== "cancelled" && b.status !== "completed" ? 0 : 1;
-      if (aActive !== bActive) return aActive - bActive;
-      const aT = a.createdAt?.seconds || 0;
-      const bT = b.createdAt?.seconds || 0;
-      return bT - aT;
-    });
-    return activeFirst.slice(0, 5).map((o) => {
-      const secs = o.createdAt?.seconds || (o.createdAt?.toDate ? Math.floor(o.createdAt.toDate().getTime() / 1000) : 0);
-      return {
-        id: o.id,
-        items: (o.items || []).map((i: { name: string; quantity: number }) => ({ name: i.name, qty: i.quantity })),
-        total: o.grandTotal || o.totalPrice || 0,
-        status: o.status,
-        placedAtMs: secs * 1000,
-        payment: o.paymentMethod || "COD",
-        speed: o.deliverySpeed || "standard",
-      };
-    });
-  }, [orders]);
-
-  // Customer profile for the voice agent (Munchi "high level" brain): so the
-  // agent knows the caller — new or returning, how many orders, total spent,
-  // favourite items, last order — and can greet and suggest like a real
-  // shopkeeper who remembers the customer. Built from the site's own orders.
-  const voiceUserProfile = useMemo(() => {
-    if (!orders || orders.length === 0) {
-      return "NEW CUSTOMER — this is their first time ordering. No previous orders. Delivery charge applies on every order including the first and depends on the restaurant: The Zavii's Cafe charges Rs 100 for orders below Rs 500 and Rs 50 for Rs 500 or more, D Pizza Food charges Rs 120 below Rs 500 and Rs 70 at Rs 500 or more, and Puff & Stuff Cafe charges Rs 200 below Rs 500 and Rs 150 at Rs 500 or more. Minimum order Rs 400. There is no free delivery. Welcome them warmly as a new customer.";
-    }
-    const totalOrders = orders.length;
-    const totalSpent = orders.reduce((s, o) => s + (o.grandTotal || o.totalPrice || 0), 0);
-    const counts = new Map<string, number>();
-    for (const o of orders) {
-      for (const it of o.items || []) {
-        const name = (it as { name?: string }).name || "";
-        if (name) counts.set(name, (counts.get(name) || 0) + 1);
-      }
-    }
-    const favs = [...counts.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 3)
-      .map(([n, c]) => `${n} (${c}x)`)
-      .join(", ");
-    const sorted = [...orders].sort((a, b) => {
-      const aT = a.createdAt?.seconds || 0;
-      const bT = b.createdAt?.seconds || 0;
-      return bT - aT;
-    });
-    const last = sorted[0];
-    const lastItems = (last?.items || []).map((i: { name?: string }) => i.name || "").filter(Boolean).join(", ");
-    const lastMins = last ? Math.max(0, Math.floor((Date.now() - (last.createdAt?.seconds || 0) * 1000) / 60000)) : 0;
-    return `RETURNING CUSTOMER — ${totalOrders} previous orders, total spent Rs ${totalSpent}. Favourite items: ${favs || "none yet"}. Last order ${lastMins} min ago: ${lastItems || "—"} (status ${last?.status || "—"}). Greet them warmly as a returning customer, and feel free to suggest their favourites.`;
-  }, [orders]);
-
-  const normalizeName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
-
-  const findDish = useCallback(
-    (name: string): Dish | null => {
-      const n = normalizeName(name);
-      if (!n) return null;
-      return (
-        dishes.find((d) => normalizeName(d.name) === n) ||
-        dishes.find(
-          (d) => normalizeName(d.name).startsWith(n) || n.startsWith(normalizeName(d.name)),
-        ) ||
-        dishes.find(
-          (d) => normalizeName(d.name).includes(n) || n.includes(normalizeName(d.name)),
-        ) ||
-        null
-      );
-    },
-    [dishes],
-  );
-
-  const findGrocery = useCallback(
-    (name: string): GroceryProduct | null => {
-      const n = normalizeName(name);
-      if (!n) return null;
-      return (
-        groceryProducts.find((p) => normalizeName(p.name) === n) ||
-        groceryProducts.find(
-          (p) => normalizeName(p.name).startsWith(n) || n.startsWith(normalizeName(p.name)),
-        ) ||
-        groceryProducts.find(
-          (p) => normalizeName(p.name).includes(n) || n.includes(normalizeName(p.name)),
-        ) ||
-        null
-      );
-    },
-    [groceryProducts],
-  );
-
-  // Places a voice-collected order. Resolves only after the order is placed.
-  const handleVoiceOrderReady = useCallback(
-    async (order: VoiceOrder): Promise<VoiceOrderResult> => {
-      // Ordering toggle (28 Nov 2026) — when the admin pauses ordering,
-      // Munchi (voice/chat) must not place orders either; the agent tells
-      // the customer ordering is paused and they can still browse the menu.
-      if (deliverySettings?.orderingEnabled === false) {
-        return { ok: false, message: "Ordering abhi band hai. Aap poora menu dekh sakte hain — order jald hi dobara shuru ho jayega." };
-      }
-      if (!currentUser) {
-        return { ok: false, needsSignIn: true };
-      }
-      if (currentUser.status === "locked" || currentUser.status === "blocked") {
-        return { ok: false, message: "Account restricted aahe. Verification pending aahe." };
-      }
-      const name = currentUser.name || "Customer";
-      const phone = order.phone || currentUser.phone || "";
-      const location = {
-        area: order.address.area || "Dadu",
-        street: order.address.street || "",
-      };
-      const paymentMethod: "COD" | "Easypaisa" =
-        order.payment === "COD" ? "COD" : "COD";
-
-      // COD on a voice call cannot take a receipt screenshot, so the
-      // order would sit unverifiable forever. Block it and let the agent
-      // offer COD (or COD in the app with a receipt upload).
-      if (paymentMethod === "COD") {
-        return { ok: false, message: "ایزی پیسہ کے لیے رسید کی ضرورت ہے، اور کال پر رسید اپ لوڈ نہیں ہو سکتی۔ کیش آن ڈیلیوری پر آرڈر کر لیں، یا ایپ میں ایزی پیسہ سے پے کر کے رسید اپ لوڈ کریں۔" };
-      }
-
-      // Match spoken items to the catalogue (fall back to the other catalogue
-      // when the agent's type hint does not match).
-      const foodDishes: { dish: Dish; qty: number }[] = [];
-      const groceryProds: { product: GroceryProduct; qty: number }[] = [];
-      const unmatched: string[] = [];
-      for (const it of order.items) {
-        const qty = Math.max(1, Math.round(it.qty) || 1);
-        if (it.type === "food") {
-          const dish = findDish(it.name);
-          if (dish) foodDishes.push({ dish, qty });
-          else {
-            const g = findGrocery(it.name);
-            if (g) groceryProds.push({ product: g, qty });
-            else unmatched.push(it.name);
-          }
-        } else {
-          const g = findGrocery(it.name);
-          if (g) groceryProds.push({ product: g, qty });
-          else {
-            const dish = findDish(it.name);
-            if (dish) foodDishes.push({ dish, qty });
-            else unmatched.push(it.name);
-          }
-        }
-      }
-      if (foodDishes.length === 0 && groceryProds.length === 0) {
-        return { ok: false, message: "Koi item menu mein na milyo. Mehrbani kare wari koshish kayo." };
-      }
-      // Never silently drop items or split an order: the customer must be
-      // told what was left out and that food+grocery means two orders.
-      const noteParts: string[] = [];
-      if (unmatched.length > 0) {
-        noteParts.push(`نوٹ: ${unmatched.join("، ")} مینیو میں نہیں ملے، اس لیے آرڈر میں شامل نہیں ہوئے۔`);
-      }
-      if (foodDishes.length > 0 && groceryProds.length > 0) {
-        noteParts.push("کھانا اور گروسری دو الگ آرڈر بنیں گے، ڈیلیوری فیس دو دفعہ لگے گی۔");
-      }
-      const orderNote = noteParts.length > 0 ? noteParts.join(" ") : undefined;
-
-      // Grocery: place directly (handlePlaceGroceryOrder takes items as a param).
-      if (groceryProds.length > 0) {
-        const items: GroceryOrderItem[] = groceryProds.map(({ product, qty }) => ({
-          productId: product.id,
-          name: product.name,
-          price:
-            product.discountPrice && product.discountPrice < product.price
-              ? product.discountPrice
-              : product.price,
-          discountPrice: product.discountPrice,
-          quantity: qty,
-          unit: product.unit,
-          imageUrl: product.imageUrl,
-          commission: product.commission || 0,
-        }));
-        const totalPrice = items.reduce((a, i) => a + i.price * i.quantity, 0);
-        // Voice grocery/medicine order par bhi wohi delivery rule.
-        const deliveryFee = deliveryFeeForSubtotal(totalPrice);
-        await handlePlaceGroceryOrder({
-          name,
-          phone,
-          location,
-          items,
-          totalPrice,
-          deliveryFee,
-          grandTotal: totalPrice + deliveryFee,
-          paymentMethod,
-          userCoords: globalCoords || undefined,
-        });
-      }
-
-      // Food: build the cart, then the effect below places the order once the
-      // cart reflects the voice items (state updates are async).
-      if (foodDishes.length > 0) {
-        const cartItemsForVoice: OrderItem[] = foodDishes.map(({ dish, qty }) => ({
-          dishId: dish.id,
-          name: dish.name,
-          price:
-            dish.discountPrice && dish.discountPrice < dish.price
-              ? dish.discountPrice
-              : dish.price,
-          quantity: qty,
-          type: dish.type,
-          imageUrl: dish.imageUrl,
-          serviceDuration: dish.serviceDuration,
-          restaurantName: dish.restaurantName || "Dadu Fast Food & Kitchen",
-          commission: dish.commission || 0,
-          selectedSize: undefined,
-          selectedFlavor: undefined,
-          selectedAddOns: undefined,
-          specialInstructions: undefined,
-        }));
-        const details: Parameters<typeof handlePlaceOrderSubmit>[0] = {
-          name,
-          phone,
-          location,
-          paymentMethod,
-          orderType: "food",
-          userCoords: globalCoords || undefined,
-        };
-        const done = new Promise<VoiceOrderResult>((resolve) => {
-          voiceOrderDeferredRef.current = { resolve };
-        });
-        voiceOrderNoteRef.current = orderNote;
-        setGroceryCartItems([]);
-        setCartItems(cartItemsForVoice);
-        setVoiceFoodExpected(cartItemsForVoice.map((c) => c.dishId));
-        setVoiceFoodDetails(details);
-        return done;
-      }
-      return { ok: true, note: orderNote };
-    },
-    [
-      currentUser,
-      findDish,
-      findGrocery,
-      groceryDeliveryConfig,
-      deliverySettings,
-      globalCoords,
-      handlePlaceGroceryOrder,
-    ],
-  );
-
-  // Places the pending voice food order once the cart reflects the voice items.
-  useEffect(() => {
-    if (!voiceFoodDetails || !voiceFoodExpected) return;
-    const ready = voiceFoodExpected.every((id) =>
-      cartItems.some((c) => c.dishId === id),
-    );
-    if (!ready || cartItems.length === 0) return;
-    const details = voiceFoodDetails;
-    setVoiceFoodDetails(null);
-    setVoiceFoodExpected(null);
-    handlePlaceOrderSubmit(details)
-      .then(() => {
-        voiceOrderDeferredRef.current?.resolve({ ok: true, note: voiceOrderNoteRef.current ?? undefined });
-        voiceOrderDeferredRef.current = null;
-        voiceOrderNoteRef.current = undefined;
-      })
-      .catch(() => {
-        voiceOrderDeferredRef.current?.resolve({
-          ok: false,
-          message: "Order place na thiyo. Mehrbani kare wari koshish kayo.",
-        });
-        voiceOrderDeferredRef.current = null;
-      });
-  }, [cartItems, voiceFoodDetails, voiceFoodExpected, handlePlaceOrderSubmit, deliverySettings]);
-
   const handleClearNotificationsAll = async () => {
     try {
       await Promise.all(
@@ -5925,7 +5599,7 @@ export default function App() {
     return { homeBestDeals: deals, homeBudgetPicks: budget };
   }, [filteredDishes, checkIsRestaurantClosed]);
 
-  const renderHomeDishCard = (dish: Dish, idx: number, keyPrefix: string) => {
+  const renderHomeDishCard = (dish: Dish, _idx: number, keyPrefix: string) => {
     const dishRestaurantName = dish.restaurantName || "Dadu Fast Food & Kitchen";
     const openingTime = openingTimeDisplay(
       dishRestaurantName,
@@ -5934,10 +5608,9 @@ export default function App() {
     );
     const cartItem = cartItemByDishId.get(dish.id);
     return (
-      <DashboardMenuItemCard
+      <RestaurantItemCard
         key={`${keyPrefix}-${dish.id}`}
         dish={dish}
-        idx={idx}
         isRestaurantClosed={checkIsRestaurantClosed(dishRestaurantName)}
         openingTime={openingTime}
         isFavorite={favoriteDishIdSet.has(dish.id)}
@@ -5945,7 +5618,6 @@ export default function App() {
         onToggleFavorite={toggleFavorite}
         onSelectDetail={setActiveDetailDish}
         onAddToCart={handleAddToCart}
-        onUpdateCartQuantity={handleUpdateCartQuantity}
       />
     );
   };
@@ -6098,6 +5770,90 @@ export default function App() {
         theme={theme}
         onToggleTheme={handleToggleTheme}
       />)}
+
+      {dueOrderFollowup && (
+        <OrderFollowupPrompt
+          order={dueOrderFollowup}
+          onAnswered={() => {
+            const update = setOrderFollowupStatus(dueOrderFollowup.orderId, "answered");
+            setOrderFollowups(update.records);
+            setToastNotification({
+              title: update.saved ? "Shukriya" : "Response save nahi hua",
+              message: update.saved
+                ? "Jawab dene ka shukriya. Aapka follow-up record ho gaya."
+                : "Aapka jawab liya gaya, lekin is device par save nahi ho saka.",
+            });
+          }}
+          onNoReply={() => {
+            const order = dueOrderFollowup;
+            const update = setOrderFollowupStatus(order.orderId, "reported");
+            setOrderFollowups(update.records);
+            if (!update.saved) {
+              setToastNotification({
+                title: "Follow-up state could not be saved",
+                message: "This device could show the prompt again after a refresh.",
+              });
+            }
+            const dateTime = new Date(order.placedAt).toLocaleString("en-PK", {
+              dateStyle: "medium",
+              timeStyle: "short",
+            });
+            const restaurantDetails = order.restaurants
+              .map((restaurant) => `${restaurant.name} — ${restaurant.phone || "phone not configured"}`)
+              .join("\n");
+            const itemDetails = order.items
+              .map((item) => `${item.quantity} x ${item.name} — Rs ${item.price} each; shop: ${item.restaurantName || "—"}`)
+              .join("\n");
+            const details = [
+              `Order ID: ${order.orderId}`,
+              `Date/time: ${dateTime}`,
+              `Restaurant/shop and phone:\n${restaurantDetails || "Not available"}`,
+              `Items:\n${itemDetails || "Not available"}`,
+              `Total: Rs ${order.total}`,
+              `Customer: ${order.customerName || "Not provided"}`,
+              `Phone: ${order.customerPhone || "Not provided"}`,
+              `Address: ${order.customerAddress || "Not provided"}`,
+            ].join("\n");
+            const description = "Two minutes have passed since the order was sent, and no reply was received from the restaurant.";
+            const report = [
+              "Dadu Food order follow-up report",
+              description,
+              "",
+              details,
+            ].join("\n");
+            const adminPhone = formatWhatsAppPhone(deliverySettings.whatsappNumber);
+            if (adminPhone) {
+              const url = `https://wa.me/${adminPhone}?text=${encodeURIComponent(report)}`;
+              const opened = window.open(url, "_blank", "noopener,noreferrer");
+              if (!opened) window.location.href = url;
+            } else {
+              setToastNotification({
+                title: "Admin WhatsApp is not configured",
+                message: "The follow-up was recorded, but no support WhatsApp number is available to open.",
+              });
+            }
+            void saveComplaint(
+              {
+                source: "order_followup",
+                customerName: order.customerName,
+                customerPhone: order.customerPhone,
+                orderId: order.orderId,
+                orderDetails: details,
+                restaurantName: order.restaurants.map((item) => item.name).join(", "),
+                restaurantPhone: order.restaurants.map((item) => item.phone).filter(Boolean).join(", "),
+                description,
+              },
+              `order_followup_${order.orderId}`,
+            ).catch((error) => {
+              console.error("Could not save order follow-up complaint:", error);
+              setToastNotification({
+                title: "Report could not be recorded",
+                message: "WhatsApp was opened, but the report could not be saved in the Admin Panel.",
+              });
+            });
+          }}
+        />
+      )}
 
       {isSettingsModalOpen && (
         <Suspense fallback={null}>
@@ -6980,7 +6736,6 @@ export default function App() {
           }}
           onAddToCart={handleAddToCart}
           onSelectDetail={setActiveDetailDish}
-          onUpdateQuantity={handleUpdateCartQuantity}
           isLoading={!catalogSynced}
           cartItems={cartItems}
           cartCountTotal={cartCountTotal}
@@ -7110,39 +6865,6 @@ export default function App() {
       {/* Offline & Slow-Internet Smart Shield Banner */}
       <NetworkStatusBanner />
 
-      {/* Floating voice-call button REMOVED 29 Nov 2026 (user: "ai wala chota
-          call wala button hatao"). The VoiceOrderModal below stays in the
-          code but is unreachable without the button. */}
-
-      {/* Voice Order Assistant — lazy-loaded on first tap */}
-      {isVoiceOrderOpen && (
-        <Suspense fallback={null}>
-          <VoiceOrderModal
-            isOpen={isVoiceOrderOpen}
-            onClose={() => setIsVoiceOrderOpen(false)}
-            menuItems={voiceMenuItems}
-            recentOrders={voiceRecentOrders}
-            isSignedIn={!!currentUser}
-            onOpenAuth={() => setIsAuthOpen(true)}
-            onOrderReady={handleVoiceOrderReady}
-            onRequestLocation={requestLocation}
-            userName={currentUser?.name}
-            userPhone={currentUser?.phone}
-            userProfileText={voiceUserProfile}
-            voicePauseMs={voicePauseMs}
-            deliveryLocation={
-              currentUser?.savedLocation?.area
-                ? {
-                    area: currentUser.savedLocation.area,
-                    street: currentUser.savedLocation.street || "",
-                  }
-                : manualAddress ||
-                  undefined
-            }
-          />
-        </Suspense>
-      )}
-
       {/* Global incoming in-app call (rider -> customer). Shows on ANY screen
           while the app is open. If the app is closed / in background, the
           call cannot ring yet — that needs push notifications (FCM), not built. */}
@@ -7157,27 +6879,12 @@ export default function App() {
       {/* Chat Agent — Munchi as text chat (lazy-loaded on first tap) */}
       {isChatAgentOpen && (
         <Suspense fallback={null}>
-          <ChatAgentModal
+          <MunchiComplaintChat
             isOpen={isChatAgentOpen}
             onClose={() => setIsChatAgentOpen(false)}
-            menuItems={voiceMenuItems}
-            recentOrders={voiceRecentOrders}
-            isSignedIn={!!currentUser}
-            onOpenAuth={() => setIsAuthOpen(true)}
-            onOrderReady={handleVoiceOrderReady}
-            onRequestLocation={requestLocation}
             userName={currentUser?.name}
             userPhone={currentUser?.phone}
-            userProfileText={voiceUserProfile}
-            deliveryLocation={
-              currentUser?.savedLocation?.area
-                ? {
-                    area: currentUser.savedLocation.area,
-                    street: currentUser.savedLocation.street || "",
-                  }
-                : manualAddress ||
-                  undefined
-            }
+            adminWhatsAppNumber={deliverySettings.whatsappNumber}
           />
         </Suspense>
       )}
@@ -7445,7 +7152,7 @@ export default function App() {
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.4, delay: 0.15 }}
                         className="relative w-full mt-2 rounded-2xl overflow-hidden text-left cursor-pointer active:scale-[0.99] shadow-[0_6px_18px_rgba(226,27,112,0.30)] border border-[#E21B70]/30 bg-gradient-to-r from-[#E21B70] via-[#D70F64] to-[#B3084C] text-white"
-                        aria-label="Munchi se chat karein — Urdu mein order karein"
+                        aria-label="Munchi se order ki shikayat darj karein"
                       >
                         <div className="flex items-center gap-2.5 p-2.5 sm:p-3">
                           <span className="relative shrink-0">
@@ -7458,10 +7165,10 @@ export default function App() {
                           </span>
                           <span className="flex-1 min-w-0">
                             <span className="block text-[15px] sm:text-base font-black leading-tight">
-                              Munchi se chat karein
+                              Munchi se shikayat darj karein
                             </span>
                             <span className="block text-[11px] sm:text-xs font-medium text-white/90 leading-tight truncate">
-                              Urdu mein likh kar order karein
+                              Order ya restaurant ki shikayat admin ko bhejein
                             </span>
                           </span>
                           <span className="shrink-0 inline-flex items-center gap-1 bg-white text-[#E21B70] text-xs font-black px-3 py-2 rounded-full shadow active:scale-95 transition">
@@ -8261,7 +7968,7 @@ export default function App() {
                           })}
                       </div>
                     ) : (
-                      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5">
                         {!catalogSynced && filteredDishes.length === 0
                         ? <MenuSkeleton count={8} />
                         : visibleFoodDishes.map((dish, idx) => {
@@ -8280,10 +7987,9 @@ export default function App() {
                             const quantityInCart = cartItem ? cartItem.quantity : 0;
 
                             return (
-                              <DashboardMenuItemCard
+                              <RestaurantItemCard
                                 key={dish.id}
                                 dish={dish}
-                                idx={idx}
                                 isRestaurantClosed={isRestaurantClosed}
                                 openingTime={openingTime}
                                 isFavorite={isFavorite}
@@ -8291,7 +7997,6 @@ export default function App() {
                                 onToggleFavorite={toggleFavorite}
                                 onSelectDetail={setActiveDetailDish}
                                 onAddToCart={handleAddToCart}
-                                onUpdateCartQuantity={handleUpdateCartQuantity}
                               />
                             );
                           })}
@@ -8416,7 +8121,7 @@ export default function App() {
                       </div>
                       <DealScrollRow id="best-deals-row">
                         {homeBestDeals.map((dish, idx) => (
-                          <div key={`best-deal-wrap-${dish.id}`} className="w-[42%] sm:w-[30%] lg:w-[22.5%] shrink-0 snap-start">
+                          <div key={`best-deal-wrap-${dish.id}`} className="w-[88%] shrink-0 snap-start sm:w-[48%] lg:w-[34%]">
                             {renderHomeDishCard(dish, idx, "best-deal")}
                           </div>
                         ))}
@@ -8438,7 +8143,7 @@ export default function App() {
                       </div>
                       <DealScrollRow id="budget-picks-row">
                         {homeBudgetPicks.map((dish, idx) => (
-                          <div key={`budget-wrap-${dish.id}`} className="w-[42%] sm:w-[30%] lg:w-[22.5%] shrink-0 snap-start">
+                          <div key={`budget-wrap-${dish.id}`} className="w-[88%] shrink-0 snap-start sm:w-[48%] lg:w-[34%]">
                             {renderHomeDishCard(dish, idx, "budget-pick")}
                           </div>
                         ))}
@@ -8455,7 +8160,7 @@ export default function App() {
                     <p className="text-[11px] sm:text-xs font-medium text-[#6E6E80] dark:text-[#A1A1B2] mb-3">
                       Neeche scroll karte jao, items dikhte jayenge — jo pasand aaye Add kar do
                     </p>
-                    <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5">
                       {visibleFoodDishes.map((dish, idx) => {
                         const dishRestaurantName =
                           dish.restaurantName || "Dadu Fast Food & Kitchen";
@@ -8471,10 +8176,9 @@ export default function App() {
                         const cartItem = cartItemByDishId.get(dish.id);
                         const quantityInCart = cartItem ? cartItem.quantity : 0;
                         return (
-                          <DashboardMenuItemCard
+                          <RestaurantItemCard
                             key={`home-feed-${dish.id}`}
                             dish={dish}
-                            idx={idx}
                             isRestaurantClosed={isRestaurantClosed}
                             openingTime={openingTime}
                             isFavorite={isFavorite}
@@ -8482,7 +8186,6 @@ export default function App() {
                             onToggleFavorite={toggleFavorite}
                             onSelectDetail={setActiveDetailDish}
                             onAddToCart={handleAddToCart}
-                            onUpdateCartQuantity={handleUpdateCartQuantity}
                           />
                         );
                       })}

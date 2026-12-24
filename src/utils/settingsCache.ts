@@ -21,7 +21,6 @@ const SETTINGS_CACHE_TTL_BY_KEY_MS: Record<string, number> = {
   groceryDeliveryConfig: 24 * 60 * 60 * 1000,
   deal_config: 24 * 60 * 60 * 1000,
   ui_config: 24 * 60 * 60 * 1000,
-  voice_config: 24 * 60 * 60 * 1000,
   app_version: 24 * 60 * 60 * 1000,
 };
 const PREFIX = "dadu_settings_cache:";
@@ -57,7 +56,6 @@ const SETTINGS_CACHE_KEYS = [
   "deal_config",
   "ui_config",
   "seo_config",
-  "voice_config",
   "app_version",
 ] as const;
 
