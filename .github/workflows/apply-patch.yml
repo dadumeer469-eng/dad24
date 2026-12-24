@@ -15,6 +15,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           grep -rn -i "welcome" src index.html | head -40 || true
+          grep -rn "handleAddToCart" src/App.tsx | head -20 || true
           python3 - <<'PY'
           import pathlib, sys, re
           patch = pathlib.Path('dadu-order-button-fix.patch').read_text().splitlines()
@@ -67,8 +68,11 @@ jobs:
           print('applied', len(hunks), 'hunks to', target)
           app_path = pathlib.Path('src/App.tsx')
           app = app_path.read_text()
-          if 'dadu-voice-item-add-sindhi' not in app:
-              item_code = " try { if (!sessionStorage.getItem('dadu-item-voice-played')) { sessionStorage.setItem('dadu-item-voice-played', '1'); const itemVoice = new Audio('/dadu-voice-item-add-sindhi.mp3'); void itemVoice.play().catch(() => {}); } } catch {}"
+          cart_match = re.search(r'const \[(\w*[Cc]art\w*),\s*set\w+\]\s*=\s*useState', app)
+          cart_var = cart_match.group(1) if cart_match else None
+          print('cart var', cart_var)
+          if 'dadu-voice-item-add-v3' not in app:
+              item_code = " try { if (!sessionStorage.getItem('dadu-item-voice-played')) { sessionStorage.setItem('dadu-item-voice-played', '1'); const itemVoice = new Audio('/dadu-voice-item-add-v3.mp3'); void itemVoice.play().catch(() => {}); } } catch {}"
               added = 0
               for name in ['handleAddToCart', 'handleAddGroceryToCart', 'handleAddGroceryItem', 'addGroceryToCart', 'handleGroceryAdd']:
                   pat = re.compile(r'(const ' + name + r'\s*=\s*(?:async\s*)?\([^)]*\)\s*(?::[^=]+)?=>\s*\{)')
@@ -78,11 +82,22 @@ jobs:
               if added == 0:
                   print('FAIL item add handler not found in App.tsx')
                   for line in app.splitlines():
-                      if 'AddToCart' in line or 'addToCart' in line:
+                      if 'ddToCart' in line or 'addItem' in line:
                           print('ADD-LINE', line.strip()[:200])
                   sys.exit(1)
-              app_path.write_text(app)
-              print('item voice added once-only')
+              print('item v3 voice added once-only')
+          if 'dadu-voice-dusra-restaurant' not in app:
+              m = re.search(r'const handleAddToCart\s*=\s*(?:async\s*)?\(\s*(\w+)', app)
+              param = m.group(1) if m else None
+              print('add param', param)
+              if param and cart_var:
+                  dusra = (" try { const __items: any[] = Array.isArray(" + cart_var + " as any) ? (" + cart_var + " as any) : []; const __p: any = " + param + " as any; const __rid = __p?.restaurantId ?? __p?.restaurant_id ?? __p?.restaurantName ?? __p?.restaurant; const __other = __items.some((c: any) => { const it = c?.item ?? c?.product ?? c; const r = it?.restaurantId ?? it?.restaurant_id ?? it?.restaurantName ?? it?.restaurant; return __rid && r && String(r) !== String(__rid); }); if (__other) { const dusraVoice = new Audio('/dadu-voice-dusra-restaurant.mp3'); void dusraVoice.play().catch(() => {}); } } catch {}")
+                  pat = re.compile(r'(const handleAddToCart\s*=\s*(?:async\s*)?\([^)]*\)\s*(?::[^=]+)?=>\s*\{)')
+                  app, n = pat.subn(lambda mm: mm.group(1) + dusra, app, count=1)
+                  print('dusra restaurant voice', n)
+              else:
+                  print('WARN dusra not placed: param/cart not found')
+          app_path.write_text(app)
           nav_path = pathlib.Path('src/components/BottomNavBar.tsx')
           nav = nav_path.read_text()
           reps = [
@@ -104,11 +119,12 @@ jobs:
           grep -n "Order complete karo" src/components/CartDrawer.tsx
           grep -n "const paymentMethodValue" src/components/CartDrawer.tsx
           grep -n "dadu-voice-minimum-order-sindhi-fast" src/components/CartDrawer.tsx
-          grep -n "dadu-voice-item-add-sindhi" src/App.tsx
+          grep -n "dadu-voice-item-add-v3" src/App.tsx
+          grep -n "dadu-voice-dusra-restaurant" src/App.tsx || echo "DUSRA NOT PLACED"
           grep -n "min-h-\[68px\]" src/components/BottomNavBar.tsx
-          ls -l public/dadu-voice-minimum-order-sindhi-fast.mp3 public/dadu-voice-item-add-sindhi.mp3
+          ls -l public/dadu-voice-minimum-order-sindhi-fast.mp3 public/dadu-voice-item-add-v3.mp3 public/dadu-voice-dusra-restaurant.mp3
           git diff --stat
-          rm dadu-order-button-fix.patch .github/workflows/apply-patch.yml public/dadu-voice-minimum-order-sindhi.mp3
+          rm dadu-order-button-fix.patch .github/workflows/apply-patch.yml public/dadu-voice-minimum-order-sindhi.mp3 public/dadu-voice-item-add-sindhi.mp3
           git add -A
-          git commit -m "Order button fix, Sindhi voices, big cart button"
+          git commit -m "Order button fix, fast Sindhi voices, big cart button"
           git push origin main
