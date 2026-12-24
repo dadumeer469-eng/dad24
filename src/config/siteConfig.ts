@@ -205,5 +205,5 @@ export function restaurantHoursText(restaurantName?: string | null): string {
 export const RESTAURANT_NAMES = [
   "The Zavii's Cafe",
   "Puff & Stuff Cafe",
-  "D Pizza Food",
+  "D Pizza Food", "Foodpanda",
 ] as const;
