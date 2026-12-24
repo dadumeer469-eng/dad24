@@ -20,14 +20,9 @@ jobs:
           for p in list(pathlib.Path('src').rglob('*.tsx')) + list(pathlib.Path('src').rglob('*.ts')):
               s = p.read_text(errors='ignore')
               if re.search(r'\bisCOD\b', s):
-                  defined = re.search(r'(const|let|var|function)\s+isCOD\b', s)
-                  print(p, 'isCOD defined:', bool(defined))
-                  for line in s.splitlines():
-                      if 'isCOD' in line:
-                          print('  ', line.strip()[:200])
-                  if not defined:
-                      p.write_text(re.sub(r'\bisCOD\b', 'true /* COD */', s))
-                      print('  replaced isCOD with true in', p)
+                  print(p, 'isCOD usages:', len(re.findall(r'\bisCOD\b', s)))
+                  p.write_text(re.sub(r'\bisCOD\b', 'isEasypaisa', s))
+                  print('  isCOD -> isEasypaisa in', p)
           cart = pathlib.Path('src/components/CartDrawer.tsx')
           s = cart.read_text()
           old = "new Audio(`/voice-${key}.mp3`)"
@@ -52,11 +47,11 @@ jobs:
           PY
           grep -rnw "isCOD" src || echo "isCOD gone"
           grep -n "min-h-\[48px\]" src/components/BottomNavBar.tsx
-          npm ci --ignore-scripts
+          npm install --no-audit --no-fund --ignore-scripts
           npx tsc --noEmit || echo "TSC ERRORS ABOVE (non-blocking)"
           npm run build
           git diff --stat
           rm -f .github/workflows/fix-iscod.yml
           git add -A
-          git commit -m "Fix isCOD, male cart voices, small cart button"
+          git commit -m "Fix isCOD to isEasypaisa, male voices, small cart button"
           git push origin main
