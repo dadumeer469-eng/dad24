@@ -51,7 +51,7 @@ export default function RestaurantItemCard({
 
   return (
     <article
-      className={`relative grid min-h-[148px] grid-cols-[minmax(0,1fr)_126px] gap-3 overflow-hidden rounded-2xl border border-[#7a0030]/80 bg-[#141014]/95 p-3 backdrop-blur text-white shadow-[0_8px_24px_rgba(0,0,0,0.28)] transition hover:border-[#ff0f6b]/70 sm:min-h-[176px] sm:grid-cols-[minmax(0,1fr)_152px] sm:gap-4 sm:p-4 ${
+      className={`relative grid min-h-[132px] grid-cols-[minmax(0,1fr)_104px] gap-2.5 overflow-hidden rounded-2xl border border-[#7a0030]/80 bg-[#141014]/95 p-3 backdrop-blur text-white shadow-[0_8px_24px_rgba(0,0,0,0.28)] transition hover:border-[#ff0f6b]/70 sm:min-h-[176px] sm:grid-cols-[minmax(0,1fr)_152px] sm:gap-4 sm:p-4 ${
         unavailable ? "opacity-80" : ""
       }`}
     >
@@ -81,7 +81,7 @@ export default function RestaurantItemCard({
             <button
               type="button"
               onClick={() => onToggleFavorite(dish.id)}
-              className="absolute right-5 top-5 z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur transition hover:bg-[#7a0030]/50 hover:text-[#ff0f6b] focus-visible:outline-2 focus-visible:outline-[#ff0f6b]"
+              className="absolute right-4 top-4 z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur transition hover:bg-[#7a0030]/50 hover:text-[#ff0f6b] focus-visible:outline-2 focus-visible:outline-[#ff0f6b]"
               aria-label={isFavorite ? `Remove ${dish.name} from favorites` : `Add ${dish.name} to favorites`}
               aria-pressed={isFavorite}
             >
@@ -112,7 +112,7 @@ export default function RestaurantItemCard({
                 {sizes.map((size) => (
                   <span
                     key={size.name}
-                    className="min-w-0 rounded-xl border border-[#ff2e7d]/50 bg-[#0d0d12]/70 px-1 py-1.5 text-center text-[10px] font-bold leading-tight text-white/95"
+                    className="min-w-0 rounded-xl border border-[#ff2e7d]/50 bg-[#0d0d12]/70 px-1 py-1 text-center text-[10px] font-bold leading-tight text-white/95"
                   >
                     <span className="block truncate">{size.name}</span><span className="block text-[#ffb3cd]">Rs {priceLabel(size.price)}</span>
                   </span>
@@ -122,7 +122,7 @@ export default function RestaurantItemCard({
           )}
 
           {dish.description && (
-            <p className="order-4 mt-1.5 line-clamp-2 text-[12px] leading-snug text-white/70">
+            <p className="order-4 mt-1 line-clamp-2 text-[11px] leading-snug text-white/70">
               {dish.description}
             </p>
           )}
@@ -155,7 +155,7 @@ export default function RestaurantItemCard({
               if (hasCustomization) onSelectDetail(dish);
               else onAddToCart(dish, 1);
             }}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#ff0f6b] px-3 py-2.5 text-xs font-black text-white shadow-[0_5px_15px_rgba(255,15,107,0.24)] transition hover:bg-[#e6005f] active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40 disabled:shadow-none sm:w-auto sm:min-w-[136px]"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#ff0f6b] px-3 py-2 text-xs font-black text-white shadow-[0_5px_15px_rgba(255,15,107,0.24)] transition hover:bg-[#e6005f] active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40 disabled:shadow-none sm:w-auto sm:min-w-[136px]"
             aria-label={`${hasCustomization ? "Customize" : "Add"} ${dish.name} to cart`}
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
@@ -169,7 +169,7 @@ export default function RestaurantItemCard({
         onClick={openDetails}
         disabled={unavailable}
         aria-label={`View ${dish.name} details`}
-        className="group relative min-h-[140px] self-stretch overflow-hidden rounded-2xl border border-white/10 bg-[#0d0d12] disabled:cursor-not-allowed sm:min-h-[152px]"
+        className="group relative min-h-[112px] self-stretch overflow-hidden rounded-2xl border border-white/10 bg-[#0d0d12] disabled:cursor-not-allowed sm:min-h-[152px]"
       >
         {dish.imageUrl ? (
           <LazyImage
