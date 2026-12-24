@@ -21,7 +21,7 @@ export default function HomeItemCard({
           <img src={dish.imageUrl || "/images/dishes/pizza.jpg"} alt={dish.name} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
         </button>
         {discountPercent > 0 && <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-[#e21b70] px-2 py-0.5 text-[10px] font-black text-white shadow-lg">-{discountPercent}%</span>}
-        <button type="button" onClick={() => onToggleFavorite(dish)} aria-label={`Save ${dish.name} to favorites`} className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-[#e21b70] text-white shadow-[0_8px_20px_rgba(226,27,112,0.45)] transition hover:bg-[#ff0066]">
+        <button type="button" onClick={() => onToggleFavorite(dish.id)} aria-label={`Save ${dish.name} to favorites`} className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-[#e21b70] text-white shadow-[0_8px_20px_rgba(226,27,112,0.45)] transition hover:bg-[#ff0066]">
           <Heart className={`h-4 w-4 ${isFavorite ? "fill-white" : ""}`} />
         </button>
         {quantityInCart > 0 && <span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-[#e21b70] px-2 py-0.5 text-[10px] font-black text-white shadow-lg">{quantityInCart} in cart</span>}
