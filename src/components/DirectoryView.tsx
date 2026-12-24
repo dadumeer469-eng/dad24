@@ -48,7 +48,7 @@ export const DIRECTORY_RESTAURANTS: DirectoryRestaurant[] = [
     description:
       "Pizza, BBQ tikka and kabab, chicken karahi and handi, biryani, burgers and rolls — open 3 PM to 1 AM.",
     dishKeywords: ["Pizza", "Chicken Karahi", "BBQ", "Biryani", "Zinger Burger"],
-    imageUrl: "/images/puff-stuff-cafe-hero.webp",
+    imageUrl: "/images/puff-stuff-cafe-hero.webp", }, { name: "Foodpanda", slug: "foodpanda", cuisines: ["Pizza", "Burgers", "Broast", "Deals"], description: "Pizza, zinger burgers, broast, rolls and family deals in Dadu. Open 4 PM to 12 AM.", dishKeywords: ["Pizza", "Zinger Burger", "Broast", "Deals"], imageUrl: "/images/puff-stuff/puff_pizza_tikka.webp",
   },
 ];
 
