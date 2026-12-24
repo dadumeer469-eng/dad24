@@ -126,7 +126,7 @@ export function playVoice(src: string) {
 export function playVoiceOnce(src: string) {
   try {
     const key = 'voice:' + src;
-    if (sessionStorage.getItem(key)) return;
+    void key; // direction voice har dafa aaye, once guard nahi
     sessionStorage.setItem(key, '1');
   } catch {}
   playVoice(src);
