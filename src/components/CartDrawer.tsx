@@ -271,7 +271,7 @@ export default function CartDrawer({
   // jagah nahi jana parega. Cart ka restaurant maloom na ho to kuch nahi.
   const completeMealDrinks: Dish[] = !cartRestaurantName
     ? []
-    : sameRestaurantDrinkDishes.length > 0
+    : true /* sirf usi restaurant ke items, generic drinks nahi */
       ? sameRestaurantDrinkDishes
       : CHECKOUT_DRINKS.map((drink) => ({
           ...drink,
