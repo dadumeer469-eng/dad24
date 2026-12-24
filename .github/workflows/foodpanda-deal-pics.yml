@@ -1,0 +1,96 @@
+name: Foodpanda deal pics (one-time)
+on:
+  push:
+    paths:
+      - ".github/workflows/foodpanda-deal-pics.yml"
+permissions:
+  contents: write
+jobs:
+  replace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace 24 deal pics from zip
+        run: |
+          python3 - <<'PY'
+          import zipfile, os, re, io, sys
+          zpath = "foodpanda-deal-best.zip"
+          z = zipfile.ZipFile(zpath)
+          names = [n for n in z.namelist() if not n.endswith("/")]
+          print("ZIP CONTENTS:")
+          for n in names:
+              print(" ", n, z.getinfo(n).file_size)
+          imgs = []
+          for n in names:
+              b = os.path.basename(n).lower()
+              if "__macosx" in n.lower() or b.startswith("."):
+                  continue
+              if not b.endswith((".jpg", ".jpeg", ".png", ".webp")):
+                  continue
+              if any(k in b for k in ("sample", "contact", "preview", "sheet", "thumb")):
+                  print("skip", n)
+                  continue
+              imgs.append(n)
+          deal = {}
+          for n in imgs:
+              b = os.path.basename(n).lower()
+              m = re.search(r"deal[-_ ]?0*(\d{1,2})(?!\d)", b)
+              if m and 1 <= int(m.group(1)) <= 24:
+                  deal[int(m.group(1))] = n
+          if len(deal) != 24:
+              num = {}
+              for n in imgs:
+                  stem = os.path.splitext(os.path.basename(n).lower())[0]
+                  m = re.search(r"0*(\d{1,2})$", stem)
+                  if m and 1 <= int(m.group(1)) <= 24:
+                      num[int(m.group(1))] = n
+              if len(num) == 24:
+                  deal = num
+              elif len(imgs) == 24:
+                  deal = {i + 1: n for i, n in enumerate(sorted(imgs))}
+          if len(deal) != 24:
+              sys.exit("ERROR: 24 deal pics nahi mili, mili: " + str(sorted(deal.keys())) + " imgs=" + str(imgs))
+          outdir = "public/images/foodpanda"
+          os.makedirs(outdir, exist_ok=True)
+          for i in range(1, 25):
+              data = z.read(deal[i])
+              if not deal[i].lower().endswith((".jpg", ".jpeg")):
+                  try:
+                      from PIL import Image
+                      im = Image.open(io.BytesIO(data)).convert("RGB")
+                      buf = io.BytesIO()
+                      im.save(buf, "JPEG", quality=88)
+                      data = buf.getvalue()
+                  except Exception as e:
+                      print("convert fail, raw likh raha", deal[i], e)
+              out = os.path.join(outdir, "deal-%02d.jpg" % i)
+              open(out, "wb").write(data)
+              print(out, len(data), "<-", deal[i])
+              if len(data) < 5000:
+                  sys.exit("ERROR: pic bohat choti " + out)
+          bumped = []
+          for root, dirs, files in os.walk("src"):
+              for f in files:
+                  if not f.endswith((".ts", ".tsx")):
+                      continue
+                  p = os.path.join(root, f)
+                  s = open(p, encoding="utf-8", errors="ignore").read()
+                  m = re.search(r"(LOCAL_DISHES_SYNCED_AT\s*=\s*)(\d+)", s)
+                  if m:
+                      new = str(int(m.group(2)) + 86400000)
+                      s = s[:m.start()] + m.group(1) + new + s[m.end():]
+                      open(p, "w", encoding="utf-8").write(s)
+                      bumped.append((p, new))
+          print("SYNC BUMP:", bumped)
+          PY
+          ls -l public/images/foodpanda/deal-*.jpg
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -f foodpanda-deal-best.zip .github/workflows/foodpanda-deal-pics.yml
+          git add -A
+          git status --short
+          git commit -m "Foodpanda: 24 best deal pics replace purani deal pics"
+          git pull --rebase origin main || true
+          git push
