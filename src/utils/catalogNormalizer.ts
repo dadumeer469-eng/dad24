@@ -115,9 +115,9 @@ export function isBlockedShop(name: string | undefined | null): boolean {
   if (!name) return false;
   const n = name.toLowerCase().trim();
   return (
-    n === "foodpanda" ||
-    n.includes("foodpanda") ||
-    n.includes("food panda") ||
+    
+    
+    
     /\bkfc\b/i.test(n) ||
     n.includes("dadu home care") ||
     n.includes("dadu home services") ||
@@ -134,8 +134,8 @@ export function isBlockedTrademarkItem(dish: Partial<Dish>): boolean {
   const combined = `${dish.name || ""} ${dish.description || ""} ${dish.restaurantName || ""}`.toLowerCase();
   if (isBlockedShop(dish.restaurantName)) return true;
   if (/\bkfc\b/i.test(combined)) return true;
-  if (combined.includes("hot shots") && (combined.includes("kfc") || combined.includes("foodpanda"))) return true;
-  if (combined.includes("foodpanda")) return true;
+  
+  
   if (
     /\b(home\s+electrician|ac\s+service\s*&\s*gas|inverter\s+ac\s+diagnostic|plumber\s+repair|emergency\s+plumber)\b/i.test(
       combined
@@ -1048,7 +1048,7 @@ export function sanitizeBanner(banner: Banner): Banner | null {
 
   if (
     isBlockedShop(rawRest) ||
-    /\bfoodpanda\b|\bkfc\b|\blorem\s+ipsum\b|\bdolor\s+sit\s+amet\b|\b45%\b|\bhome\s+services?\b/i.test(
+    /\bkfc\b|\blorem\s+ipsum\b|\bdolor\s+sit\s+amet\b|\b45%\b|\bhome\s+services?\b/i.test(
       combined
     )
   ) {
