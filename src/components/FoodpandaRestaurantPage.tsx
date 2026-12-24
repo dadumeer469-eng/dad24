@@ -258,7 +258,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   );
 
   return (
-    <div className="min-h-screen pb-40 text-white lg:pb-24" style={{ background: "radial-gradient(120% 55% at 0% 0%, rgba(255,122,24,0.42), transparent 55%), radial-gradient(120% 50% at 100% 16%, rgba(255,46,125,0.48), transparent 55%), radial-gradient(140% 65% at 50% 112%, rgba(255,80,40,0.45), transparent 60%), linear-gradient(160deg, #0b0407 0%, #1a0710 42%, #2b0a18 68%, #0b0407 100%)", backgroundAttachment: "fixed" }}><header className="sticky top-0 z-40 bg-gradient-to-r from-[#6d0f32] via-[#c2184f] to-[#ff6a00] text-white shadow-[0_8px_24px_rgba(157,23,77,0.35)]"><div className="max-w-5xl mx-auto flex items-center gap-3 px-4 py-3"><button type="button" onClick={onBack} aria-label="Back" className="shrink-0 inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white active:scale-95 cursor-pointer"><ArrowLeft className="h-5 w-5" /></button><div className="min-w-0 flex-1"><h1 className="truncate text-[19px] font-black leading-tight tracking-tight">{restaurantName}</h1><p className="truncate text-[11px] font-semibold text-white/85">{deliveryTime} - Paisay khana milne par (COD)</p></div>{openBadge(true)}</div></header>
+    <div className="min-h-screen pb-40 text-white lg:pb-24" style={{ background: "radial-gradient(120% 55% at 0% 0%, rgba(255,122,24,0.42), transparent 55%), radial-gradient(120% 50% at 100% 16%, rgba(255,46,125,0.48), transparent 55%), radial-gradient(140% 65% at 50% 112%, rgba(255,80,40,0.45), transparent 60%), linear-gradient(160deg, #0b0407 0%, #1a0710 42%, #2b0a18 68%, #0b0407 100%)", backgroundAttachment: "fixed" }}><header className="sticky top-0 z-40 bg-gradient-to-r from-[#6d0f32] via-[#c2184f] to-[#ff6a00] text-white shadow-[0_8px_24px_rgba(157,23,77,0.35)]"><div className="max-w-5xl mx-auto flex items-center gap-3 px-4 py-3"><button type="button" onClick={onBack} aria-label="Back" className="shrink-0 inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#e21b70] shadow-[0_8px_20px_rgba(226,27,112,0.45)] text-white active:scale-95 cursor-pointer"><ArrowLeft className="h-5 w-5" /></button><div className="min-w-0 flex-1"><h1 className="truncate text-[19px] font-black leading-tight tracking-tight">{restaurantName}</h1><p className="truncate text-[11px] font-semibold text-white/85">{deliveryTime} - Paisay khana milne par (COD)</p></div>{openBadge(true)}</div></header>
       {/* Restaurant Hero Banner — scroll par tasveer dheere sikudti/parallax
           hoti hai, back+naam+Band badge upar hat jate hain aur neeche wali
           search+category patti sab se upar chipak jati hai. */}
@@ -304,22 +304,22 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               alfaaz me; jagah kam ho to timing chip dusri line par
               aa jati hai, banner ka darmiyan phir bhi saaf rehta hai. */}
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold text-slate-100">
-            <span className="inline-flex items-center gap-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-2 py-1 whitespace-nowrap">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#e21b70] shadow-[0_8px_20px_rgba(226,27,112,0.45)] backdrop-blur-md border border-white/25 px-2 py-1 whitespace-nowrap">
               <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-pink-200" aria-hidden="true" />
               {deliveryTime} · Paisay khana milne par (COD)
             </span>
-            <span className="inline-flex items-center rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-2 py-1 whitespace-nowrap tabular-nums">
+            <span className="inline-flex items-center rounded-full bg-[#e21b70] shadow-[0_8px_20px_rgba(226,27,112,0.45)] backdrop-blur-md border border-white/25 px-2 py-1 whitespace-nowrap tabular-nums">
               {deliveryFeeShortTextForRestaurant(
                 restaurantName,
                 findRestaurantStatus(deliverySettings?.restaurantStatuses, restaurantName),
               )}
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-2 py-1 whitespace-nowrap">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#e21b70] shadow-[0_8px_20px_rgba(226,27,112,0.45)] backdrop-blur-md border border-white/25 px-2 py-1 whitespace-nowrap">
               <Clock className="w-3.5 h-3.5 text-pink-300" aria-hidden="true" />
               {restaurantHoursText(restaurantName)}
             </span>
             {distanceDisplay && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-2 py-1 whitespace-nowrap text-pink-200">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#e21b70] shadow-[0_8px_20px_rgba(226,27,112,0.45)] backdrop-blur-md border border-white/25 px-2 py-1 whitespace-nowrap text-pink-200">
                 <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
                 {distanceDisplay}
               </span>
