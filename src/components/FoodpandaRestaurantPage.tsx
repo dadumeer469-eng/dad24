@@ -258,7 +258,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   );
 
   return (
-    <div className="min-h-screen pb-40 text-white lg:pb-24" style={{ background: "radial-gradient(120% 55% at 0% 0%, rgba(255,122,24,0.55), transparent 55%), radial-gradient(120% 50% at 100% 16%, rgba(255,46,125,0.60), transparent 55%), radial-gradient(140% 65% at 50% 112%, rgba(255,80,40,0.45), transparent 60%), linear-gradient(160deg, #2b0714 0%, #4a0e24 38%, #6d1230 65%, #2b0714 100%)", backgroundAttachment: "fixed" }}><header className="bg-gradient-to-r from-[#6d0f32] via-[#9d174d] to-[#c2184f] text-white shadow-[0_8px_24px_rgba(157,23,77,0.35)]"><div className="max-w-5xl mx-auto flex items-center gap-3 px-4 py-3"><button type="button" onClick={onBack} aria-label="Back" className="shrink-0 inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white active:scale-95 cursor-pointer"><ArrowLeft className="h-5 w-5" /></button><div className="min-w-0 flex-1"><h1 className="truncate text-[19px] font-black leading-tight tracking-tight">{restaurantName}</h1><p className="truncate text-[11px] font-semibold text-white/85">{deliveryTime} - Paisay khana milne par (COD)</p></div>{openBadge(true)}</div></header>
+    <div className="min-h-screen pb-40 text-white lg:pb-24" style={{ background: "radial-gradient(120% 55% at 0% 0%, rgba(255,122,24,0.42), transparent 55%), radial-gradient(120% 50% at 100% 16%, rgba(255,46,125,0.48), transparent 55%), radial-gradient(140% 65% at 50% 112%, rgba(255,80,40,0.45), transparent 60%), linear-gradient(160deg, #0b0407 0%, #1a0710 42%, #2b0a18 68%, #0b0407 100%)", backgroundAttachment: "fixed" }}><header className="sticky top-0 z-40 bg-gradient-to-r from-[#6d0f32] via-[#c2184f] to-[#ff6a00] text-white shadow-[0_8px_24px_rgba(157,23,77,0.35)]"><div className="max-w-5xl mx-auto flex items-center gap-3 px-4 py-3"><button type="button" onClick={onBack} aria-label="Back" className="shrink-0 inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white active:scale-95 cursor-pointer"><ArrowLeft className="h-5 w-5" /></button><div className="min-w-0 flex-1"><h1 className="truncate text-[19px] font-black leading-tight tracking-tight">{restaurantName}</h1><p className="truncate text-[11px] font-semibold text-white/85">{deliveryTime} - Paisay khana milne par (COD)</p></div>{openBadge(true)}</div></header>
       {/* Restaurant Hero Banner — scroll par tasveer dheere sikudti/parallax
           hoti hai, back+naam+Band badge upar hat jate hain aur neeche wali
           search+category patti sab se upar chipak jati hai. */}
@@ -350,7 +350,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
             aa jata hai taake wapas jane ka rasta na khoye. */}
         <div
           id="restaurant-menu-top"
-          className="sticky top-2 z-30 mx-1.5 space-y-1.5 rounded-[20px] border border-[#7a0030]/70 bg-[#3a0a1e]/95 p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md scroll-mt-2"
+          className="sticky top-[72px] z-30 mx-1.5 space-y-1.5 rounded-[20px] border border-[#7a0030]/70 bg-[#3a0a1e]/95 p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md scroll-mt-2"
         >
           <div className="flex items-center">
             <div
