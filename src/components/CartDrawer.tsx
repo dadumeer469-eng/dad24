@@ -725,7 +725,7 @@ export default function CartDrawer({
   const handleNextFromBasket = () => {
     if (cartItems.length === 0) return;
     if (hasFood && totalFoodItemsPrice < MIN_ORDER_RS) {
-        try { const v = new Audio('/dadu-voice-minimum-order.mp3'); void v.play().catch(() => {}); } catch {}
+        try { playVoice('/dadu-voice-minimum-order.mp3'); } catch {}
       setCheckoutError(
         `${MIN_ORDER_TEXT} Abhi Rs. ${totalFoodItemsPrice} hai, Rs. ${MIN_ORDER_RS - totalFoodItemsPrice} ka aur add karein.`,
       );
@@ -768,7 +768,7 @@ export default function CartDrawer({
     setCheckoutError(null);
     if (cartItems.length === 0) return;
     if (hasFood && totalFoodItemsPrice < MIN_ORDER_RS) {
-        try { const v = new Audio('/dadu-voice-minimum-order.mp3'); void v.play().catch(() => {}); } catch {}
+        try { playVoice('/dadu-voice-minimum-order.mp3'); } catch {}
       setCheckoutError(
         `${MIN_ORDER_TEXT} Abhi Rs. ${totalFoodItemsPrice} hai, Rs. ${MIN_ORDER_RS - totalFoodItemsPrice} ka aur add karein.`,
       );
