@@ -119,7 +119,7 @@ jobs:
           s = s[:d_start] + delivery_jsx.strip() + '\n' + s[d_end:]
           s = s.replace('{ n: 3 as const, label: "3. Payment" },\n', '')
           ps = s.index('{/* Step 3')
-          pe=s.index('Sticky')
+          pe=s.index('{/* Sticky')
           s = s[:ps] + '</motion.div></div>\n        ' + s[pe:]
           assert 'onClick={handleNextFromDelivery}' in s
           s = s.replace('onClick={handleNextFromDelivery}', 'onClick={handleSubmitOrder} disabled={submitting}', 1)
