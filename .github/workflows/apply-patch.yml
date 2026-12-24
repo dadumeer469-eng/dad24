@@ -10,7 +10,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Apply order button fix
+      - name: Apply order button fix and minimum voice
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -43,13 +43,25 @@ jobs:
               else:
                   print('FAIL hunk', i, repr(minus))
                   sys.exit(1)
+          min_old = "    if (subtotal < MIN_ORDER_RS) {\n      const msg ="
+          min_new = "    if (subtotal < MIN_ORDER_RS) {\n      try { const minVoice = new Audio('/dadu-voice-minimum-order-sindhi-fast.mp3'); void minVoice.play().catch(() => {}); } catch {}\n      const msg ="
+          if 'dadu-voice-minimum-order-sindhi-fast' in text:
+              print('minimum voice already present')
+          elif min_old in text:
+              text = text.replace(min_old, min_new, 1)
+              print('minimum voice added')
+          else:
+              print('FAIL minimum block not found')
+              sys.exit(1)
           pathlib.Path(target).write_text(text)
           print('applied', len(hunks), 'hunks to', target)
           PY
           grep -n "Order complete karo" src/components/CartDrawer.tsx
           grep -n "const paymentMethodValue" src/components/CartDrawer.tsx
+          grep -n "dadu-voice-minimum-order-sindhi-fast" src/components/CartDrawer.tsx
+          ls -l public/dadu-voice-minimum-order-sindhi-fast.mp3
           git diff --stat
-          rm dadu-order-button-fix.patch .github/workflows/apply-patch.yml
+          rm dadu-order-button-fix.patch .github/workflows/apply-patch.yml public/dadu-voice-minimum-order-sindhi.mp3
           git add -A
-          git commit -m "Fix Order complete karo button"
+          git commit -m "Fix Order complete karo button + Sindhi minimum voice"
           git push origin main
