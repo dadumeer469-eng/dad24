@@ -6,19 +6,19 @@ import type { RestaurantItemCardProps } from "./RestaurantItemCard";
    restaurant naam, item, pink price, price ke side pink Add to Cart.
    Plus nahi. Restaurant andar design alag rehti hai. */
 export default function HomeItemCard({
-  dish, quantityInCart, isFavorite, isShopClosed = false,
+  dish, quantityInCart, isFavorite, isRestaurantClosed = false,
   onSelectDetail, onAddToCart, onToggleFavorite,
 }: RestaurantItemCardProps) {
   const hasVariants = Boolean((dish.sizes && dish.sizes.length > 0) || (dish.flavors && dish.flavors.length > 0) || (dish.addOns && dish.addOns.length > 0));
-  const startingPrice = dish.sizes && dish.sizes.length > 0 ? Math.min(...dish.sizes.map((s) => s.discountPrice ?? s.price)) : dish.discountPrice ?? dish.price;
+  const startingPrice = dish.sizes && dish.sizes.length > 0 ? Math.min(...dish.sizes.map((s) => s.price)) : dish.discountPrice ?? dish.price;
   const originalPrice = dish.sizes && dish.sizes.length > 0 ? Math.min(...dish.sizes.map((s) => s.price)) : dish.price;
   const discountPercent = originalPrice > startingPrice ? Math.round(((originalPrice - startingPrice) / originalPrice) * 100) : 0;
-  const unavailable = dish.isAvailable === false || isShopClosed;
+  const unavailable = dish.isAvailable === false || isRestaurantClosed;
   return (
     <article className="group flex h-full w-full min-w-0 flex-col overflow-hidden rounded-[20px] border border-white/10 bg-[#171717] text-left shadow-[0_14px_34px_rgba(0,0,0,0.35)] transition hover:border-[#e21b70]/50">
       <div className="relative">
         <button type="button" onClick={() => onSelectDetail(dish)} className="block aspect-[4/3] w-full overflow-hidden bg-[#222]" aria-label={`View ${dish.name}`}>
-          <img src={dish.image} alt={dish.name} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
+          <img src={dish.imageUrl || "/images/dishes/pizza.jpg"} alt={dish.name} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
         </button>
         {discountPercent > 0 && <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-[#e21b70] px-2 py-0.5 text-[10px] font-black text-white shadow-lg">-{discountPercent}%</span>}
         <button type="button" onClick={() => onToggleFavorite(dish)} aria-label={`Save ${dish.name} to favorites`} className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-[#e21b70] text-white shadow-[0_8px_20px_rgba(226,27,112,0.45)] transition hover:bg-[#ff0066]">
