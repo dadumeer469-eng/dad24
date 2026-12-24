@@ -1,0 +1,44 @@
+name: apply-patch
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/apply-patch.yml']
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Apply patch, remove cart popular section, build
+        run: |
+          set -eux
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git apply --stat opening-munshi-fix.patch
+          git apply --whitespace=fix opening-munshi-fix.patch
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('src/components/CartDrawer.tsx')
+          s = p.read_text()
+          start = s.index('{/* Popular with your order')
+          end = s.index('{/* Complete Your Meal')
+          removed = s[start:end]
+          assert 'POPULAR WITH YOUR ORDER' in removed and 'Bestsellers' in removed, removed[:500]
+          p.write_text(s[:start] + s[end:])
+          print('removed popular section chars', len(removed))
+          PY
+          ! grep -q 'POPULAR WITH YOUR ORDER' src/components/CartDrawer.tsx
+          rm opening-munshi-fix.patch .github/workflows/apply-patch.yml
+          git status --short
+          npm ci --no-audit --no-fund
+          npm run build
+          git add -A
+          git commit -m 'fix: opening once, payment back/close, Munshi no location; remove cart popular/bestsellers'
+          git push origin HEAD:main
