@@ -124,7 +124,7 @@ jobs:
           assert 'onClick={handleNextFromDelivery}' in s
           s = s.replace('onClick={handleNextFromDelivery}', 'onClick={handleSubmitOrder} disabled={submitting}', 1)
           f3 = s.index('{wizardStep === 3 && (',s.index('Sticky'))
-          f3_end = s.index('</motion.div>', f3)
+          f3_end=s.index('</motion.div>',s.index('</motion.div>',f3)+1)
           s = s[:f3] + '</div>' + s[f3_end:]
           s = re.sub(r'if \(paymentMethod === "Easypaisa"[^}]*\}', '', s, flags=re.S)
           s = '\n'.join(l for l in s.splitlines() if 'easypaisa' not in l.lower()) + '\n'
