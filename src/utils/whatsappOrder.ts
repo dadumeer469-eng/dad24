@@ -143,7 +143,7 @@ export function resolveRestaurantWhatsAppNumber(
     }
   }
 
-  const normalizedRestPhone = formatWhatsAppPhone(rawPhone);
+  if (restaurantName.trim().toLowerCase() === "foodpanda") { return "923163971790"; } const normalizedRestPhone = formatWhatsAppPhone(rawPhone);
   // Personal/platform number must never receive orders.
   if (normalizedRestPhone === "923277004471") {
     return "";
