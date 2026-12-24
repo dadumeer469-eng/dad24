@@ -695,7 +695,7 @@ export default function CartDrawer({
       lastVoicePromptRef.current = key;
       try {
         voiceAudioRef.current?.pause();
-        const audio = new Audio(`/voice-${key}.mp3`);
+        const audio = new Audio(({ naam: '/dadu-voice-03-naam.mp3', address: '/dadu-voice-04-address.mp3', number: '/dadu-voice-05-number.mp3', ready: '/dadu-voice-07-order-whatsapp.mp3' } as Record<string, string>)[key] || `/voice-${key}.mp3`);
         voiceAudioRef.current = audio;
         void audio.play().catch(() => {});
       } catch {}

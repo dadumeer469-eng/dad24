@@ -100,7 +100,7 @@ export default function BottomNavBar({
           className="fixed bottom-[calc(94px+env(safe-area-inset-bottom))] left-3 right-3 z-[45] lg:hidden"
         >
           {activeModule === "grocery" ? (
-            <div className="w-full min-h-[68px] btn-pink text-white px-3 py-2 rounded-2xl shadow-lg flex items-center justify-between gap-2">
+            <div className="w-full min-h-[48px] btn-pink text-white px-3 py-2 rounded-2xl shadow-lg flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={onOpenGroceryCart}
@@ -132,7 +132,7 @@ export default function BottomNavBar({
             <button
               type="button"
               onClick={onOpenCart}
-              className="w-full min-h-[68px] btn-pink text-white px-4 py-2.5 rounded-2xl shadow-lg flex items-center justify-between gap-2 cursor-pointer transition-[color,background-color,border-color,transform,opacity] duration-180 active:scale-[0.97] active:brightness-110 relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-[opacity,transform] after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100"
+              className="w-full min-h-[48px] btn-pink text-white px-4 py-2.5 rounded-2xl shadow-lg flex items-center justify-between gap-2 cursor-pointer transition-[color,background-color,border-color,transform,opacity] duration-180 active:scale-[0.97] active:brightness-110 relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-[opacity,transform] after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <span
@@ -193,7 +193,7 @@ export default function BottomNavBar({
               aria-current={activeModule === "food" ? "page" : undefined}
               whileTap={{ scale: 0.9 }}
               transition={springSnappy}
-              className="relative flex min-h-[68px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-0.5 px-1 py-1 select-none cursor-pointer"
+              className="relative flex min-h-[48px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-0.5 px-1 py-1 select-none cursor-pointer"
             >
               {activeModule === "food" && (
                 <motion.span
@@ -234,7 +234,7 @@ export default function BottomNavBar({
               aria-current={activeModule === "grocery" ? "page" : undefined}
               whileTap={{ scale: 0.9 }}
               transition={springSnappy}
-              className="relative flex min-h-[68px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-0.5 px-1 py-1 select-none cursor-pointer"
+              className="relative flex min-h-[48px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-0.5 px-1 py-1 select-none cursor-pointer"
             >
               {activeModule === "grocery" && (
                 <motion.span
@@ -275,7 +275,7 @@ export default function BottomNavBar({
               aria-label="Search food and groceries"
               whileTap={{ scale: 0.88 }}
               transition={springSnappy}
-              className="relative flex min-h-[68px] min-w-0 flex-1 basis-0 items-center justify-center select-none cursor-pointer"
+              className="relative flex min-h-[48px] min-w-0 flex-1 basis-0 items-center justify-center select-none cursor-pointer"
             >
               <span className="absolute -top-5 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-b from-[#F01E6E] to-[#D70F64] shadow-[0_12px_24px_rgba(215,15,100,0.55)] ring-4 ring-white dark:ring-[#1B1B23]">
                 {/* animate-ping hata diya (user 24 Dec: bottom bar scroll
@@ -294,7 +294,7 @@ export default function BottomNavBar({
               aria-label={user ? "Open my account" : "Login"}
               whileTap={{ scale: 0.9 }}
               transition={springSnappy}
-              className="relative flex min-h-[68px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-0.5 px-1 py-1 select-none cursor-pointer"
+              className="relative flex min-h-[48px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-0.5 px-1 py-1 select-none cursor-pointer"
             >
               {user ? (
                 <User className="w-5 h-5 shrink-0 stroke-2 text-[#3A3A48] dark:text-[#C9C9D6]" />
