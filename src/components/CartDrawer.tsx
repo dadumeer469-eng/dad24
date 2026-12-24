@@ -796,7 +796,7 @@ export default function CartDrawer({
     const finalName = trimmedName;
     const cleanPhoneInput = (phoneInput || currentUser?.phone || "").replace(/\D/g, "");
     if (!/^03\d{9}$/.test(cleanPhoneInput)) {
-      setCheckoutError("Sahi 11 digit mobile number likhein, masalan 03XXXXXXXXX.");
+      playVoice("/dadu-voice-galat-number-sahi-dalo.mp3"); setCheckoutError("Sahi 11 digit mobile number likhein, masalan 03XXXXXXXXX.");
       setSubmitting(false);
       setWizardStep(2);
       return;
