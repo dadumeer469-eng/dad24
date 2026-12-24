@@ -17,12 +17,12 @@ installAlertToastBridge(); preloadVoices(); if(window.location.pathname.startsWi
 
 // Register PWA service worker with auto-update checks
 try {
-  registerSW({ // FIX: naya deploy = khud reload NAHI; naya version agli visit par lagega, cart/checkout safe
+  const updateSW = registerSW({ // Update aaye to site EK bar khud refresh ho (naya version foran lage)
     immediate: true,
     // Naya deploy aate hi page khud fresh ho jaye — purana cached version
     // (purane checkout sections waghera) user ko na dikhe.
-    onNeedRefresh() { return; // reload nahi — naya version agli visit par
-      if (/^\/(admin|restaurant|rider)(\/|$)/.test(window.location.pathname)) return; Promise.resolve().catch(() => { if (!/^\/(admin|restaurant|rider)(\/|$)/.test(window.location.pathname)) window.location.reload(); });
+    onNeedRefresh() { if (/^\/(admin|restaurant|rider)(\/|$)/.test(window.location.pathname)) return; try { const last = Number(sessionStorage.getItem('dadu-sw-refresh') || 0); if (Date.now() - last < 60000) return; sessionStorage.setItem('dadu-sw-refresh', String(Date.now())); } catch {} void updateSW(true); // ek bar auto refresh, loop guard 60s
+    }
     },
     onRegisteredSW(_swUrl, registration) {
       if (!registration) return;
