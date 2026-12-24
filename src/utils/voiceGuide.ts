@@ -30,7 +30,7 @@ const inFlight = new Map<string, Promise<string | null>>();
 let current: HTMLAudioElement | null = null;
 let started = false;
 let playToken = 0;
-let welcomeQueued = false;
+let welcomeQueued = false; let itemAddVoicePlayed = false; const voiceQueue: string[] = []; let voicePlaying = false;
 
 // File cache me hai to wahi se, warna ek dafa download karke save.
 // Return: blob URL (play ke liye) ya null (fail, direct src fallback).
@@ -100,7 +100,7 @@ function queueWelcomeOnFirstTap() {
   window.addEventListener('keydown', go, { capture: true });
 }
 
-export function playVoice(src: string) {
+export function playVoice(src: string) { if (typeof window === 'undefined') return; if (src.includes('item-add')) { if (itemAddVoicePlayed) return; itemAddVoicePlayed = true; } if (voicePlaying || (current && !current.paused && !current.ended)) { if (!voiceQueue.includes(src)) voiceQueue.push(src); return; } voicePlaying = true; playVoiceNow(src); } function playVoiceNow(src: string) {
   if (typeof window === 'undefined') return;
   if (current && !current.paused && !current.ended) { try { current.pause(); } catch { /* ignore */ } } // direction voice har dafa aaye
   const token = ++playToken;
@@ -112,9 +112,9 @@ export function playVoice(src: string) {
       const a = new Audio(url || src);
       a.preload = 'auto';
       current = a;
-      await a.play();
+      a.addEventListener('ended', () => { voicePlaying = false; const next = voiceQueue.shift(); if (next) playVoice(next); }, { once: true }); await a.play();
     } catch {
-      // Browser autoplay rok de to welcome pehle tap par chalegi.
+      voicePlaying = false; const queuedNext = voiceQueue.shift(); if (queuedNext) playVoice(queuedNext); // Browser autoplay rok de to welcome pehle tap par chalegi.
       if (src === WELCOME_VOICE) {
         try { sessionStorage.removeItem('voice:' + src); } catch {}
         queueWelcomeOnFirstTap();
@@ -133,7 +133,7 @@ export function playVoiceOnce(src: string) {
 }
 
 export function stopVoice() {
-  playToken++;
+  playToken++; voiceQueue.length = 0; voicePlaying = false;
   try { current?.pause(); } catch {}
   current = null;
 }
