@@ -91,7 +91,7 @@ export default defineConfig(() => {
           // /downloads/ (restaurant APK) navigation fallback se bahar:
           // warna service worker APK ki jagah index.html de deta tha
           // aur phone par "Page Not Found" aa jata tha.
-          navigateFallbackDenylist: [/^\/api\//, /^\/__\//, /^\/downloads\//, /\.apk$/],
+          navigateFallbackDenylist: [/^\/api\//, /^\/__\//, /^\/downloads\//, /\.apk$/, /\.mp3$/],
           runtimeCaching: [
             {
               // Dish/restaurant images: pehli dafa ke baad cache se, slow net par dobara download nahi

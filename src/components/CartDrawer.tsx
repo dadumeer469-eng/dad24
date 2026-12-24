@@ -963,7 +963,7 @@ export default function CartDrawer({
         // Bahir (andhere par) tap = band.
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-end justify-center md:items-stretch md:justify-end bg-black/60 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[9000] pointer-events-auto flex items-end justify-center md:items-stretch md:justify-end bg-black/60 backdrop-blur-[2px]"
     >
       <motion.div
         role="dialog"
@@ -986,7 +986,7 @@ export default function CartDrawer({
               : { x: "100%", opacity: 0.92 }
         }
         transition={reducedMotion ? { duration: 0 } : springSmooth}
-        drag={isMobileSheet && !reducedMotion ? "y" : false}
+        drag={false}
         dragControls={sheetDragControls}
         dragListener={false}
         dragConstraints={{ top: 0, bottom: 0 }}
@@ -1015,7 +1015,7 @@ export default function CartDrawer({
               sheetDragControls.start(e);
             }
           }}
-          className="p-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex items-center justify-between shadow-xs shrink-0"
+          className="relative z-20 pointer-events-auto p-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex items-center justify-between shadow-xs shrink-0"
         >
           <div className="flex items-center gap-2">
             <ShoppingBag className="w-5 h-5 text-[#D70F64]" />
@@ -1026,7 +1026,7 @@ export default function CartDrawer({
             onClick={(e) => { e.stopPropagation(); onClose(); }}
             onPointerDown={(e) => e.stopPropagation()}
             aria-label="Close cart"
-            className="w-11 h-11 shrink-0 flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-850 rounded-full transition-all duration-300 active:scale-[0.97] active:brightness-110 cursor-pointer text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-[#E21B70]"
+            className="relative z-30 pointer-events-auto touch-manipulation w-12 h-12 shrink-0 flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-850 rounded-full transition-all duration-300 active:scale-[0.97] active:brightness-110 cursor-pointer text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-[#E21B70]"
           >
             <X className="w-5 h-5" />
           </button>
@@ -1329,7 +1329,7 @@ export default function CartDrawer({
           </motion.div></div>
         {/* Sticky wizard footer — Back / Next / Submit always visible, never scrolled away */}
         {cartItems.length > 0 && (
-          <div className="p-4 bg-white dark:bg-zinc-950 border-t border-zinc-200 dark:border-zinc-800 space-y-3 shrink-0">
+          <div className="relative z-20 pointer-events-auto p-4 bg-white dark:bg-zinc-950 border-t border-zinc-200 dark:border-zinc-800 space-y-3 shrink-0">
             {checkoutError && (
               <div className="p-3 bg-rose-500/15 border border-rose-500/30 rounded-xl text-xs text-rose-500 dark:text-rose-300 font-bold flex items-center gap-2 micro-toast-in">
                 <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
@@ -1370,7 +1370,7 @@ export default function CartDrawer({
                   type="button"
                   onClick={handleBackToBasket}
                   aria-label="Back to basket"
-                  className="min-h-[48px] px-5 rounded-2xl border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 font-black uppercase text-xs tracking-wider bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all duration-300 active:scale-[0.97] active:brightness-110 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E21B70]"
+                  className="relative z-30 pointer-events-auto touch-manipulation min-h-[52px] px-6 rounded-2xl border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 font-black uppercase text-xs tracking-wider bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all duration-300 active:scale-[0.97] active:brightness-110 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E21B70]"
                 >
                   ← Back
                 </button>
