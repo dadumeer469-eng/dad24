@@ -51,7 +51,7 @@ export default function RestaurantItemCard({
 
   return (
     <article
-      className={`relative grid min-h-[148px] grid-cols-[minmax(0,1fr)_126px] gap-3 overflow-hidden rounded-2xl border border-[#7a0030]/80 bg-[#200a16]/90 p-3 backdrop-blur text-white shadow-[0_8px_24px_rgba(0,0,0,0.28)] transition hover:border-[#ff0f6b]/70 sm:min-h-[176px] sm:grid-cols-[minmax(0,1fr)_152px] sm:gap-4 sm:p-4 ${
+      className={`relative grid min-h-[148px] grid-cols-[minmax(0,1fr)_126px] gap-3 overflow-hidden rounded-2xl border border-[#7a0030]/80 bg-[#141014]/95 p-3 backdrop-blur text-white shadow-[0_8px_24px_rgba(0,0,0,0.28)] transition hover:border-[#ff0f6b]/70 sm:min-h-[176px] sm:grid-cols-[minmax(0,1fr)_152px] sm:gap-4 sm:p-4 ${
         unavailable ? "opacity-80" : ""
       }`}
     >
@@ -89,12 +89,12 @@ export default function RestaurantItemCard({
             </button>
           </div>
 
-          {(hasRating || hasReviewCount) && (
+          {true && (
             <div className="mt-1 flex min-h-5 items-center gap-1.5 text-xs">
-              {hasRating && (
+              {true && (
                 <span className="inline-flex items-center gap-1 font-bold text-white">
                   <Star className="h-3.5 w-3.5 fill-[#ffd400] text-[#ffd400]" aria-hidden="true" />
-                  {rating.toFixed(1)}
+                  {hasRating ? rating.toFixed(1) : "New"}
                 </span>
               )}
               {hasReviewCount && (
@@ -155,7 +155,7 @@ export default function RestaurantItemCard({
               if (hasCustomization) onSelectDetail(dish);
               else onAddToCart(dish, 1);
             }}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#ff0f6b] to-[#ff6a00] px-3 py-2.5 text-xs font-black text-white shadow-[0_5px_15px_rgba(255,15,107,0.24)] transition hover:bg-[#e6005f] active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40 disabled:shadow-none sm:w-auto sm:min-w-[136px]"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#ff0f6b] px-3 py-2.5 text-xs font-black text-white shadow-[0_5px_15px_rgba(255,15,107,0.24)] transition hover:bg-[#e6005f] active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40 disabled:shadow-none sm:w-auto sm:min-w-[136px]"
             aria-label={`${hasCustomization ? "Customize" : "Add"} ${dish.name} to cart`}
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
