@@ -50,7 +50,7 @@ export function preloadVoices() {
 
 export function playVoice(src: string) {
   try {
-    if (current && current !== cache.get(src)) current.pause();
+    if (current && !current.paused && !current.ended) return;
     const a = getAudio(src);
     a.currentTime = 0;
     current = a;
