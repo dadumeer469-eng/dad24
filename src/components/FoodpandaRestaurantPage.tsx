@@ -270,7 +270,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
           <LazyImage
             src={heroImage}
             alt={restaurantName}
-            className="w-full h-full object-cover object-[78%_center] scale-[1.55] origin-[78%_center]"
+            className="w-full h-full object-cover object-[85%_center] scale-[2.3] sm:scale-[2.6] origin-right"
             loading="eager"
           />
         </motion.div>
