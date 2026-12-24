@@ -119,13 +119,13 @@ jobs:
           s = s[:d_start] + delivery_jsx.strip() + '\n' + s[d_end:]
           s = s.replace('{ n: 3 as const, label: "3. Payment" },\n', '')
           ps = s.index('{/* Step 3')
-          pe = s.index('{/* Sticky wizard footer')
-          s = s[:ps] + '</motion.div>\n        ' + s[pe:]
+          pe=s.index('Sticky')
+          s = s[:ps] + '</motion.div></div>\n        ' + s[pe:]
           assert 'onClick={handleNextFromDelivery}' in s
           s = s.replace('onClick={handleNextFromDelivery}', 'onClick={handleSubmitOrder} disabled={submitting}', 1)
           f3 = s.index('{wizardStep === 3 && (',s.index('Sticky'))
-          f3_end=s.index('</motion.div>',s.index('</motion.div>',f3)+1)
-          s = s[:f3] + '</div>' + s[f3_end:]
+          f3_end=s.index('USER VOUCHERS',f3)
+          s=s[:f3]+'</div>)}</motion.div>'+s[s.rindex('{/*',f3,f3_end):]
           s = re.sub(r'if \(paymentMethod === "Easypaisa"[^}]*\}', '', s, flags=re.S)
           s = '\n'.join(l for l in s.splitlines() if 'easypaisa' not in l.lower()) + '\n'
           s=re.sub(r'const saved[^\n]*\n\s*\}\);\n','',s)
