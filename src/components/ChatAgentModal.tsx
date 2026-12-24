@@ -16,8 +16,8 @@
 // - An order is placed only when location + phone are known; if the phone
 //   is missing, an inline 11-digit input appears (never ask for PIN/OTP).
 // - No AI/Sparkles icon anywhere.
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CheckCheck, MapPin, Mic, Phone, Send, Square, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CheckCheck, MapPin, Mic, Send, Square, Trash2, X } from "lucide-react";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import type { LocalMenuItem, LocalOrder } from "../utils/voiceAgentLocal";
 import {
@@ -48,7 +48,6 @@ export interface ChatAgentModalProps {
   deliveryLocation?: { area: string; street: string };
 }
 
-const VoiceOrderModal = lazy(() => import("./VoiceOrderModal"));
 
 interface BrowserSpeechResult {
   isFinal: boolean;
@@ -148,11 +147,10 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
   const messagesRef = useRef<ChatAgentMsg[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
-  const [enteredPhone, setEnteredPhone] = useState("");
+  const [enteredsetEnteredPhone] = useState("");
   const [phoneInput, setPhoneInput] = useState("");
   const [phoneError, setPhoneError] = useState("");
   const [placedOrder, setPlacedOrder] = useState<VoiceOrder | null>(null);
-  const [callOpen, setCallOpen] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [processingRecording, setProcessingRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
@@ -461,7 +459,6 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
       recordingRequestRef.current += 1;
       void stopRecording(true);
       revokeAudioUrls();
-      setCallOpen(false);
       return;
     }
     const greeting = languageRef.current === "sd" ? GREETING_SD : GREETING_UR;
@@ -476,7 +473,7 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
     pendingOrderRef.current = null;
     locationPromptFiredRef.current = false;
     setPhoneError("");
-    // Save the latest user data on the phone, same as the voice modal.
+    // Save the latest user data on the same as the voice modal.
     if (recentOrders.length > 0) saveUserOrders(recentOrders);
     if (deliveryLocation?.area) {
       saveUserLocation({ area: deliveryLocation.area, street: deliveryLocation.street || "" });
@@ -577,7 +574,7 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
         pushMessages([...messagesRef.current, fail]);
       }
     },
-    [onOrderReady, userPhone, enteredPhone, pushMessages],
+    [onOrderReady, userenteredpushMessages],
   );
 
   const sendChat = useCallback(
@@ -779,17 +776,11 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
     await stopRecording(true);
   }, [stopRecording]);
 
-  const openCall = useCallback(async () => {
-    recordingRequestRef.current += 1;
-    if (isRecording || recordingBusyRef.current) await stopRecording(true);
-    setCallOpen(true);
-  }, [isRecording, stopRecording]);
 
   const closeChat = useCallback(async () => {
     recordingRequestRef.current += 1;
     await stopRecording(true);
     revokeAudioUrls();
-    setCallOpen(false);
     onClose();
   }, [onClose, revokeAudioUrls, stopRecording]);
 
@@ -817,13 +808,13 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
     }
   }, [phoneInput, finishOrder, pushMessages]);
 
-  if (!isOpen && !callOpen) return null;
+  if (!isOpen) return null;
 
   const showPhoneInline = !userPhone && !enteredPhone;
 
   return (
     <>
-    {isOpen && !callOpen && <div
+    {isOpen && <div
       className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
@@ -881,14 +872,6 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
               سنڌي
             </button>
           </span>
-          <button
-            type="button"
-            onClick={() => void openCall()}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 text-white active:scale-95"
-            aria-label="Call Munchi with AI voice agent"
-          >
-            <Phone className="h-5 w-5" />
-          </button>
           <button
             type="button"
             onClick={() => void closeChat()}
@@ -1110,13 +1093,6 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
         </div>
       </div>
     </div>}
-    <Suspense fallback={null}>
-      <VoiceOrderModal
-        {...props}
-        isOpen={isOpen && callOpen}
-        onClose={() => setCallOpen(false)}
-      />
-    </Suspense>
     </>
   );
 }
