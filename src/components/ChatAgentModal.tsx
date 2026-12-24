@@ -147,7 +147,7 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
   const messagesRef = useRef<ChatAgentMsg[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
-  const [enteredsetEnteredPhone] = useState("");
+  const [enteredPhone, setEnteredPhone] = useState("");
   const [phoneInput, setPhoneInput] = useState("");
   const [phoneError, setPhoneError] = useState("");
   const [placedOrder, setPlacedOrder] = useState<VoiceOrder | null>(null);
@@ -573,7 +573,7 @@ export default function ChatAgentModal(props: ChatAgentModalProps) {
         pushMessages([...messagesRef.current, fail]);
       }
     },
-    [onOrderReady, userenteredpushMessages],
+    [onOrderReady, userPhone, enteredPhone, pushMessages],
   );
 
   const fetchVoiceReply = useCallback(async (text: string): Promise<string | null> => {     try {       const response = await fetch(apiUrl("/api/voice-speak"), {         method: "POST",         headers: { "Content-Type": "application/json" },         body: JSON.stringify({ text }),         signal: AbortSignal.timeout(15000),       });       if (!response.ok) return null;       const blob = await response.blob();       if (!blob || blob.size < 100) return null;       const url = URL.createObjectURL(blob);       objectUrlsRef.current.add(url);       return url;     } catch {       return null;     }   }, []);    const sendChat = useCallback(
