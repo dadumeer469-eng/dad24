@@ -7,7 +7,7 @@ import {
 } from "./utils/openInChrome";
 import OfflineIndicator from "./components/OfflineIndicator";
 import React, { useState, useEffect, useRef, Suspense, useCallback, useMemo } from "react";
-import RestaurantItemCard from "./components/RestaurantItemCard";
+import HomeItemCard from "./components/HomeItemCard";
 import { onAuthStateChanged, signOut, signInWithEmailAndPassword, getRedirectResult } from "firebase/auth";
 import {
   collection,
@@ -5608,7 +5608,7 @@ export default function App() {
     );
     const cartItem = cartItemByDishId.get(dish.id);
     return (
-      <RestaurantItemCard
+      <HomeItemCard
         key={`${keyPrefix}-${dish.id}`}
         dish={dish}
         isRestaurantClosed={checkIsRestaurantClosed(dishRestaurantName)}
@@ -7968,7 +7968,7 @@ export default function App() {
                           })}
                       </div>
                     ) : (
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5">
+                      <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
                         {!catalogSynced && filteredDishes.length === 0
                         ? <MenuSkeleton count={8} />
                         : visibleFoodDishes.map((dish, idx) => {
@@ -7987,7 +7987,7 @@ export default function App() {
                             const quantityInCart = cartItem ? cartItem.quantity : 0;
 
                             return (
-                              <RestaurantItemCard
+                              <HomeItemCard
                                 key={dish.id}
                                 dish={dish}
                                 isRestaurantClosed={isRestaurantClosed}
@@ -8160,7 +8160,7 @@ export default function App() {
                     <p className="text-[11px] sm:text-xs font-medium text-[#6E6E80] dark:text-[#A1A1B2] mb-3">
                       Neeche scroll karte jao, items dikhte jayenge — jo pasand aaye Add kar do
                     </p>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5">
+                    <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
                       {visibleFoodDishes.map((dish, idx) => {
                         const dishRestaurantName =
                           dish.restaurantName || "Dadu Fast Food & Kitchen";
@@ -8176,7 +8176,7 @@ export default function App() {
                         const cartItem = cartItemByDishId.get(dish.id);
                         const quantityInCart = cartItem ? cartItem.quantity : 0;
                         return (
-                          <RestaurantItemCard
+                          <HomeItemCard
                             key={`home-feed-${dish.id}`}
                             dish={dish}
                             isRestaurantClosed={isRestaurantClosed}
