@@ -8,10 +8,36 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Apply patch and clean up
+      - name: Apply patch via python and clean up
         run: |
           set -e
-          git apply --whitespace=fix dadu-cart-x-back-fix.patch || patch -p1 --fuzz=3 < dadu-cart-x-back-fix.patch
+          python3 - <<'PY'
+          import pathlib, sys
+          patch = pathlib.Path('dadu-cart-x-back-fix.patch').read_text().splitlines()
+          target = None
+          pending_old = None
+          count = 0
+          for line in patch:
+              if line.startswith('+++ b/'):
+                  target = line[6:].strip()
+              elif line.startswith('-') and not line.startswith('---'):
+                  pending_old = line[1:]
+              elif line.startswith('+') and not line.startswith('+++') and pending_old is not None:
+                  new = line[1:]
+                  p = pathlib.Path(target)
+                  text = p.read_text()
+                  old_stripped = pending_old.strip()
+                  if old_stripped not in text:
+                      print('NOT FOUND in', target, old_stripped[:120]); sys.exit(1)
+                  indent = pending_old[:len(pending_old)-len(pending_old.lstrip())]
+                  text = text.replace(old_stripped, new.strip(), 1)
+                  p.write_text(text)
+                  count += 1
+                  print('applied', count, target)
+                  pending_old = None
+          print('total', count)
+          assert count >= 7, count
+          PY
           rm dadu-cart-x-back-fix.patch .github/workflows/apply-x-back-patch.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
