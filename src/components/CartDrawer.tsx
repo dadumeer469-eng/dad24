@@ -20,7 +20,7 @@ import { deliveryFeeForSubtotal, deliveryFeesForRestaurant, deliveryFeeRuleTextF
 import { trackInitiateCheckout } from "../utils/metaPixel";
 import { isInAppBrowser } from "../utils/orderLocation";
 import { useBodyScrollLock } from "../utils/useBodyScrollLock";
-import { preloadVoices, playVoice, stopVoice } from "../utils/voiceGuide";
+import { preloadVoices, playVoice } from "../utils/voiceGuide";
 
 /**
  * Cart ki delivery wali line, progress bar ke saath.
@@ -685,7 +685,7 @@ export default function CartDrawer({
   // ready, jo cheez reh gayi ho usi ki awaz, ek dafa har step par.
   // Files public/ me hain: voice-naam/address/number/ready.mp3
   React.useEffect(() => {
-    if (wizardStep !== 2) { stopVoice(); lastVoicePromptRef.current = ""; return; } preloadVoices();
+    if (wizardStep !== 2) { /* voice finishes, no overlap */ lastVoicePromptRef.current = ""; return; } preloadVoices();
     const cleanPhone = phoneInput.replace(/\D/g, "");
     let key = "ready";
     if (!nameInput.trim()) key = "naam";
@@ -695,7 +695,7 @@ export default function CartDrawer({
     const timer = window.setTimeout(() => {
       lastVoicePromptRef.current = key;
       try {
-        stopVoice();
+        /* voice finishes, no overlap */
         playVoice(({ naam: '/dadu-voice-03-naam.mp3', address: '/dadu-voice-04-address.mp3', number: '/dadu-voice-05-number.mp3', ready: '/dadu-voice-07-order-whatsapp.mp3' } as Record<string, string>)[key] || `/voice-${key}.mp3`);
         /* cached */
         /* playVoice cancels previous */
@@ -763,7 +763,7 @@ export default function CartDrawer({
   };
 
   // Handles auto checkout detail mapping
-  const handleSubmitOrder = async (e: React.FormEvent) => { setDeliveryTried(true); try { stopVoice(); } catch {}
+  const handleSubmitOrder = async (e: React.FormEvent) => { setDeliveryTried(true); try { /* voice finishes, no overlap */ } catch {}
     e.preventDefault();
     setCheckoutError(null);
     if (cartItems.length === 0) return;
