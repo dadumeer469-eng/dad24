@@ -2058,12 +2058,13 @@ export default function App() {
 
     let animationFrameId: number;
     const startTime = performance.now();
-    const duration = 800;
+    const duration = 900;
+    let lastShown = -1;
 
     const updateProgress = (currentTime: number) => {
       const elapsed = currentTime - startTime;
       const progress = Math.min(Math.floor((elapsed / duration) * 100), 100);
-      setSplashProgress(progress);
+      if (progress !== lastShown && (progress % 5 === 0 || progress === 100)) { lastShown = progress; setSplashProgress(progress); }
 
       if (progress < 100) {
         animationFrameId = requestAnimationFrame(updateProgress);
@@ -5002,6 +5003,8 @@ export default function App() {
         price: d.discountPrice && d.discountPrice < d.price ? d.discountPrice : d.price,
         type: "food" as const,
         image: d.imageUrl,
+        restaurant: d.restaurantName || "",
+        category: d.category || "",
       }));
     const grocery = groceryProducts
       .filter((p) => p.isAvailable)
@@ -9112,32 +9115,13 @@ export default function App() {
           >
             {/* Cinematic Dark Glass Backdrop */}
             <motion.div
-              initial={{ opacity: 0, backdropFilter: "blur(0px)" }}
-              animate={{ opacity: 1, backdropFilter: "blur(20px)" }}
-              exit={{ opacity: 0, backdropFilter: "blur(0px)", transition: { duration: 0.15 } }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, transition: { duration: 0.15 } }}
               className="absolute inset-0 bg-black/60 z-0"
             />
             
-            {/* Animated Mesh/Orb Gradients */}
-            <motion.div 
-              initial={{ scale: 0, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 1.5, opacity: 0, transition: { duration: 0.15 } }}
-              transition={{ duration: 0.3, ease: "easeOut" }}
-              className="absolute inset-0 flex items-center justify-center z-0"
-            >
-              <motion.div 
-                animate={{ rotate: 360, scale: [1, 1.1, 1] }} 
-                transition={{ duration: 4, repeat: Infinity, ease: "linear" }}
-                className="absolute w-[80vw] h-[80vw] max-w-[600px] max-h-[600px] bg-gradient-to-tr from-[#E21B70] to-[#7209b7] rounded-full blur-[100px] opacity-60"
-              />
-              <motion.div 
-                animate={{ rotate: -360, scale: [1, 1.2, 1] }} 
-                transition={{ duration: 5, repeat: Infinity, ease: "linear" }}
-                className="absolute w-[60vw] h-[60vw] max-w-[400px] max-h-[400px] bg-gradient-to-bl from-[#f72585] to-[#4cc9f0] rounded-full blur-[80px] opacity-50 mix-blend-screen"
-              />
-            </motion.div>
-
+            {/* Halki opening: heavy blur orbs hataye, kamzor phone smooth */}
             {/* Portal Ring */}
             <motion.div
               initial={{ scale: 0, opacity: 0, rotateX: 60 }}
@@ -9158,8 +9142,7 @@ export default function App() {
             >
               {/* Logo Presentation */}
               <motion.div 
-                animate={{ y: [-4, 4, -4], rotateZ: [-1, 1, -1] }}
-                transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+                animate={{ y: 0 }}
                 className="relative mb-8 group"
               >
                 {/* Glow Behind Logo */}

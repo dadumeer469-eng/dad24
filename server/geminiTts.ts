@@ -67,7 +67,7 @@ async function synthesizeWithGemini(apiKey: string, text: string, voice: string)
   const resp = await Promise.race([
     ai.models.generateContent({
       model: TTS_MODEL,
-      contents: [{ role: "user", parts: [{ text }] }],
+      contents: [{ role: "user", parts: [{ text: `Speak in a warm, professional, natural Pakistani male customer-service voice, clear and unhurried, like a real restaurant phone staff. Say only this: ${text}` }] }],
       config: {
         responseModalities: ["AUDIO"],
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },

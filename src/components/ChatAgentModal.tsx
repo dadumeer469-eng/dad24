@@ -135,7 +135,7 @@ export default function ChatAgentModal({
 
   // Same menu/orders/profile text as the voice agent (local-first data).
   const menuText = useMemo(
-    () => menuItems.map((i) => `${i.name} — Rs ${i.price} — ${i.type}`).join("\n"),
+    () => menuItems.map((i:any) => `${i.name} — Rs ${i.price} — ${i.type}${i.restaurant ? ` — ${i.restaurant}` : ""}${i.category ? ` — ${i.category}` : ""}`).join("\n"),
     [menuItems],
   );
   const ordersText = useMemo(() => {

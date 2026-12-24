@@ -14,7 +14,6 @@ import UserVouchersModal from "./UserVouchersModal";
 import { doc, setDoc } from "firebase/firestore";
 import { db, handleFirestoreError } from "../firebase";
 import { getSavedAddresses, saveRecentAddress, SavedAddressEntry } from "../utils/savedAddresses";
-import EasypaisaPaymentBox from "./EasypaisaPaymentBox";
 import { RollingPrice } from "./CartMotionEffects";
 import { DEFAULT_FOOD_RESTAURANT, WhatsappTabHandle } from "../utils/whatsappOrder";
 import { deliveryFeeForSubtotal, deliveryFeesForRestaurant, deliveryFeeRuleTextForRestaurant, SMALL_ORDER_THRESHOLD_RS, MIN_ORDER_RS, MIN_ORDER_TEXT } from "../config/siteConfig";
@@ -173,7 +172,6 @@ interface CartDrawerProps {
     name: string;
     phone: string;
     location: { area: string; street: string; lat?: number; lng?: number; googleMapsLink?: string };
-    paymentMethod: "COD" | "Easypaisa" | "Pay on Appointment";
     paymentReceiptUrl?: string;
     orderType: "food" | "service";
     userCoords?: { latitude: number; longitude: number };
@@ -222,6 +220,13 @@ export default function CartDrawer({
   onOrderLocationCheck,
 }: CartDrawerProps) {
   useBodyScrollLock(isOpen);
+  // WhatsApp se wapas aao to screen lock na rahe: submitting khul jaye.
+  useEffect(() => {
+    const unlock = () => { setSubmitting(false); document.body.style.overflow = isOpen ? "hidden" : ""; };
+    window.addEventListener("pageshow", unlock);
+    document.addEventListener("visibilitychange", unlock);
+    return () => { window.removeEventListener("pageshow", unlock); document.removeEventListener("visibilitychange", unlock); };
+  }, [isOpen]);
   const [submitting, setSubmitting] = useState(false);
   const [useCoins, setUseCoins] = useState(false);
   const [appliedVoucher, setAppliedVoucher] = useState<Voucher | null>(null);
@@ -233,11 +238,7 @@ export default function CartDrawer({
   // Customer Name, Phone, Payment, Schedule, Tip & Address states
   const [nameInput, setNameInput] = useState(() => currentUser?.name || loadGuestCheckout().name);
   const [phoneInput, setPhoneInput] = useState(() => currentUser?.phone || loadGuestCheckout().phone);
-  const [paymentMethod, setPaymentMethod] = useState<"COD" | "Easypaisa">(() => {
-    const saved = localStorage.getItem("dadu_preferred_payment");
-    return saved === "Easypaisa" ? "Easypaisa" : "COD";
-  });
-  const [paymentReceiptUrl, setPaymentReceiptUrl] = useState<string | null>(null);
+      const [paymentReceiptUrl, setPaymentReceiptUrl] = useState<string | null>(null);
   const [riderTip, setRiderTip] = useState<number>(0);
   const [isScheduled, setIsScheduled] = useState<boolean>(false);
   const [scheduledTime, setScheduledTime] = useState<string>("Today, +1 Hour");
@@ -519,8 +520,6 @@ export default function CartDrawer({
     systemSettings?.leaveAtDoorEnabled !== false ||
     systemSettings?.messageOnArrivalEnabled !== false ||
     systemSettings?.cutleryEnabled !== false;
-  const easypaisaTitle = systemSettings?.easypaisaTitle || "Ghulam Murtaza";
-  const easypaisaNumber = systemSettings?.easypaisaNumber || "03277004471";
 
   // Base total before any discounts (items + delivery + night surcharge + site tax + optional rider tip)
   const baseOrderTotal = totalFoodItemsPrice + finalDeliveryFee + nightSurcharge + siteTax + riderTip;
@@ -674,22 +673,55 @@ export default function CartDrawer({
     }
   };
 
+
+  const [paymentMethod, setPaymentMethod] = useState<"COD">("COD");
+  const [deliveryTried, setDeliveryTried] = useState(false);
+  const [voiceGuideOn, setVoiceGuideOn] = useState(false);
+  const [voiceGuideNonce, setVoiceGuideNonce] = useState(0);
+  const lastVoicePromptRef = useRef("");
+  const oldDeliveryAddress = (savedAddresses[0]?.address || currentUser?.address || loadGuestCheckout().address || "").trim();
+  React.useEffect(() => {
+    if (!voiceGuideOn || wizardStep !== 2) return;
+    const cleanPhone = phoneInput.replace(/\D/g, "");
+    let key = "ready";
+    let text = "سڀ تيار آهي. اڳتي وڌو وارو بٽڻ دٻايو، آرڊر واٽس ايپ تي ويندو.";
+    if (!nameInput.trim()) { key = "name"; text = "پهرين پنهنجو نالو لکو."; }
+    else if (addressInput.trim().length < 6) { key = "address"; text = "هاڻي گهر جو پورو پتو وڏي دٻي ۾ لکو، جيئن رائيڊر توهان جي گهر آساني سان پهچي."; }
+    else if (!/^03\d{9}$/.test(cleanPhone)) { key = "mobile"; text = "هاڻي پنهنجو موبائل نمبر لکو، يارنهن انگ، جيئن رائيڊر توهان سان رابطو ڪري سگهي."; }
+    if (lastVoicePromptRef.current === key) return;
+    const timer = window.setTimeout(() => {
+      lastVoicePromptRef.current = key;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = "sd-PK";
+        u.rate = 0.92;
+        u.pitch = 1.2;
+        const voices = window.speechSynthesis.getVoices();
+        const girl = voices.find((v) => /^sd/i.test(v.lang) && /female|woman|sana|uzma|zira/i.test(v.name)) || voices.find((v) => /^sd/i.test(v.lang)) || voices.find((v) => /^ur/i.test(v.lang) && /female|woman|uzma|zira/i.test(v.name)) || voices.find((v) => /^ur/i.test(v.lang));
+        if (girl) u.voice = girl;
+        if (key === "ready") u.onend = () => setVoiceGuideOn(false);
+        window.speechSynthesis.speak(u);
+      } catch {}
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [voiceGuideOn, voiceGuideNonce, wizardStep, nameInput, addressInput, phoneInput]);
+
   // 3-step wizard navigation (mirrors GroceryCartDrawer).
   // Delivery-step validation uses this drawer's own rules/messages
   // (name, address >= 4 chars, GPS or manual address >= 6 chars, 11-digit phone).
   const validateDeliveryStep = (): string | null => {
     const trimmedName = (nameInput.trim() || currentUser?.name || "").trim();
-    if (!trimmedName) return "Apna naam enter karein (Please enter your name).";
+    if (!trimmedName) return "نالو لکو / Naam likhein — khali hai.";
     const currentAddr = (addressInput.trim() || currentUser?.address || "").trim();
-    if (!currentAddr || currentAddr.length < 4) return "Ghar ya shop ka delivery address enter karein.";
+    if (!currentAddr || currentAddr.length < 4) return "گھر جو پورو پتو لکو / Ghar ka poora pata likhein — khali hai.";
     const hasManualAddress = currentAddr.length >= 6;
     if (!userCoords && !hasManualAddress) {
       setIsEditingAddress(true);
-      onRequireLocation?.();
-      return "Complete Dadu address enter karein taake order sahi jagah pahunche.";
+        return "گھر جو پورو پتو لکو / Ghar ka poora pata likhein.";
     }
     const cleanPhone = (phoneInput || currentUser?.phone || "").replace(/\D/g, "");
-    if (!/^03\d{9}$/.test(cleanPhone)) return "Mobile number sahi nahi hai — 11 digit ka number likhein, masalan 03XXXXXXXXX.";
+    if (!/^03\d{9}$/.test(cleanPhone)) return "صحيح موبائل نمبر لکو / Sahi 11 digit mobile number likhein, masalan 03XXXXXXXXX.";
     return null;
   };
 
@@ -702,7 +734,6 @@ export default function CartDrawer({
       return;
     }
     setCheckoutError(null);
-    onOrderLocationCheck?.();
     setWizardStep(2);
   };
 
@@ -734,7 +765,7 @@ export default function CartDrawer({
   };
 
   // Handles auto checkout detail mapping
-  const handleSubmitOrder = async (e: React.FormEvent) => {
+  const handleSubmitOrder = async (e: React.FormEvent) => { setDeliveryTried(true); setVoiceGuideOn(false); try { window.speechSynthesis.cancel(); } catch {}
     e.preventDefault();
     setCheckoutError(null);
     if (cartItems.length === 0) return;
@@ -748,7 +779,7 @@ export default function CartDrawer({
 
     const trimmedName = (nameInput.trim() || currentUser?.name || "").trim();
     if (!trimmedName) {
-      setCheckoutError("Apna naam enter karein (Please enter your name).");
+      setCheckoutError("نالو لکو / Naam likhein — khali hai.");
       setWizardStep(2);
       return;
     }
@@ -756,7 +787,7 @@ export default function CartDrawer({
     const currentAddr = (addressInput.trim() || currentUser?.address || "").trim();
     if (!currentAddr || currentAddr.length < 4) {
       setIsEditingAddress(true);
-      setCheckoutError("Ghar ya shop ka delivery address enter karein.");
+      setCheckoutError("گھر جو پورو پتو لکو / Ghar ka poora pata likhein — khali hai.");
       setWizardStep(2);
       return;
     }
@@ -766,7 +797,7 @@ export default function CartDrawer({
     const finalName = trimmedName;
     const cleanPhoneInput = (phoneInput || currentUser?.phone || "").replace(/\D/g, "");
     if (!/^03\d{9}$/.test(cleanPhoneInput)) {
-      setCheckoutError("Mobile number sahi nahi hai — 11 digit ka number likhein, masalan 03XXXXXXXXX.");
+      setCheckoutError("صحيح موبائل نمبر لکو / Sahi 11 digit mobile number likhein, masalan 03XXXXXXXXX.");
       setSubmitting(false);
       setWizardStep(2);
       return;
@@ -805,25 +836,18 @@ export default function CartDrawer({
     const finalStreet = parts.slice(1).join(",")?.trim() || "Dadu";
 
     const orderTypeValue = hasService && !hasFood ? "service" : "food";
-    const paymentMethodValue: "COD" | "Easypaisa" | "Pay on Appointment" =
       orderTypeValue === "service" && paymentMethod === "COD" ? "Pay on Appointment" : paymentMethod;
 
     // Strict location requirement: must have GPS coords OR valid entered/saved address
     const hasManualAddress = currentAddr.length >= 6;
     if (!userCoords && !hasManualAddress) {
-      setCheckoutError("Complete Dadu address enter karein taake order sahi jagah pahunche.");
+      setCheckoutError("گھر جو پورو پتو لکو / Ghar ka poora pata likhein.");
       setSubmitting(false);
-      onRequireLocation?.();
-      setWizardStep(2);
+        setWizardStep(2);
       return;
     }
 
-    // Strict Easypaisa receipt upload requirement
-    if (paymentMethod === "Easypaisa" && !paymentReceiptUrl) {
-      setCheckoutError("Easypaisa payment receipt screenshot/photo upload karna zaroori hai.");
-      setSubmitting(false);
-      return;
-    }
+    
 
     // Popup-blocker safety: open one blank tab per distinct restaurant in the
     // cart synchronously so mobile/desktop browsers permit wa.me navigation.
@@ -894,7 +918,6 @@ export default function CartDrawer({
           googleMapsLink: activeCoords ? `https://maps.google.com/?q=${activeCoords.latitude},${activeCoords.longitude}` : undefined
         },
         paymentMethod: paymentMethodValue,
-        paymentReceiptUrl: paymentMethod === "Easypaisa" ? (paymentReceiptUrl || undefined) : undefined,
         orderType: orderTypeValue,
         userCoords: activeCoords || undefined,
         coinsUsed: useCoins ? coinsDeducted : undefined,
@@ -1000,7 +1023,9 @@ export default function CartDrawer({
             <h3 id="cart-drawer-heading" className="font-extrabold text-sm tracking-wide text-zinc-900 dark:text-zinc-100 uppercase">Your Food Cart</h3>
           </div>
           <button
-            onClick={onClose}
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onClose(); }}
+            onPointerDown={(e) => e.stopPropagation()}
             aria-label="Close cart"
             className="w-11 h-11 shrink-0 flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-850 rounded-full transition-all duration-300 active:scale-[0.97] active:brightness-110 cursor-pointer text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-[#E21B70]"
           >
@@ -1016,8 +1041,7 @@ export default function CartDrawer({
               {([
                 { n: 1 as const, label: "1. Basket" },
                 { n: 2 as const, label: "2. Delivery" },
-                { n: 3 as const, label: "3. Payment" },
-              ]).map((s, i) => {
+                              ]).map((s, i) => {
                 const done = wizardStep > s.n;
                 const current = wizardStep === s.n;
                 return (
@@ -1179,85 +1203,6 @@ export default function CartDrawer({
             </div>
           ) : null}
 
-          {/* Popular with your order — sirf cart wale restaurant ke item.
-              Us ke item na hon to section chhupa rahega, dusre
-              restaurant se kabhi nahi bharega. */}
-          {cartItems.length > 0 && wizardStep === 1 && sameRestaurantPopularDishes.length > 0 && onAddPopularDish && (
-            <div className="bg-gradient-to-br from-[#E21B70]/5 to-white dark:to-zinc-900 border border-[#E21B70]/15 p-4 rounded-3xl mt-4 space-y-3 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black uppercase tracking-wider text-[#E21B70] flex items-center gap-1.5">
-                  <span className="text-base">🔥</span> Popular with your order
-                </span>
-                <span className="bg-[#E21B70]/10 text-[#E21B70] text-[8px] font-black uppercase px-2 py-0.5 rounded-full">
-                  Bestsellers
-                </span>
-              </div>
-              <p className="text-[10px] text-zinc-500 dark:text-zinc-400 font-semibold leading-tight">
-                {cartRestaurantName} ke popular items — tap + to add one to your order.
-              </p>
-
-              <div className="flex gap-3 overflow-x-auto pb-1 pr-3 scrollbar-none snap-x snap-mandatory">
-                {sameRestaurantPopularDishes.map((dish, idx) => {
-                  const alreadyInCart = cartItems.find(item => item.dishId === dish.id || item.baseDishId === dish.id);
-                  const price = dish.discountPrice && dish.discountPrice > 0 && dish.discountPrice < dish.price ? dish.discountPrice : dish.price;
-                  return (
-                    <div
-                      key={`${dish.id}-${idx}`}
-                      className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-2.5 w-36 shrink-0 flex flex-col justify-between gap-2 snap-start hover:border-[#E21B70]/30 transition-all duration-300 md:hover:-translate-y-0.5"
-                    >
-                      <div className="relative h-20 rounded-xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 shrink-0">
-                        <LazyImage
-                          src={dish.imageUrl}
-                          alt={dish.name}
-                          className="w-full h-full"
-                          referrerPolicy="no-referrer"
-                        />
-                        <div className="absolute top-1 left-1 bg-black/60 backdrop-blur-xs text-[8px] font-black text-white px-1.5 py-0.5 rounded">
-                          Rs. {price}
-                        </div>
-                      </div>
-
-                      <div className="space-y-1 min-w-0 flex-1">
-                        <h5 className="font-extrabold text-[11px] text-zinc-900 dark:text-zinc-100 truncate leading-tight">{dish.name}</h5>
-                        <p className="text-[9px] text-zinc-500 dark:text-zinc-400 font-semibold truncate leading-none">{dish.restaurantName}</p>
-                      </div>
-
-                      {alreadyInCart ? (
-                        <div className="flex items-center justify-between bg-[#E21B70]/10 border border-[#E21B70]/20 p-1 rounded-xl text-xs">
-                          <button
-                            type="button"
-                            onClick={() => onUpdateQuantity(dish.id, alreadyInCart.quantity - 1)}
-                            aria-label={`Decrease quantity of ${dish.name}`}
-                            className="w-10 h-10 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 font-extrabold flex items-center justify-center cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-[#E21B70] transition-transform duration-180 active:scale-[0.97] active:brightness-110"
-                          >
-                            -
-                          </button>
-                          <span className="text-[10px] font-black text-zinc-800 dark:text-zinc-200 transition-all duration-200">{alreadyInCart.quantity}</span>
-                          <button
-                            type="button"
-                            onClick={() => onUpdateQuantity(dish.id, alreadyInCart.quantity + 1)}
-                            aria-label={`Increase quantity of ${dish.name}`}
-                            className="w-10 h-10 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 font-extrabold flex items-center justify-center cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-[#E21B70] transition-transform duration-180 active:scale-[0.97] active:brightness-110"
-                          >
-                            +
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => onAddPopularDish(dish)}
-                          className="w-full min-h-[44px] bg-[#E21B70] hover:bg-[#C2145E] text-white py-1.5 rounded-xl font-black text-[9px] uppercase tracking-wider transition-transform duration-180 cursor-pointer text-center hover:scale-[1.02] active:scale-[0.97] active:brightness-110 relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100"
-                        >
-                          + Add Dish
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
           {/* Complete Your Meal — cart wale restaurant ki apni drinks;
               apni na hon tabhi generic drink usi restaurant ke order
               ke saath. Dusre restaurant ki drink kabhi nahi. */}
@@ -1337,303 +1282,40 @@ export default function CartDrawer({
             </div>
           )}
 
-          {/* Checkout address inputs flow */}
-          {cartItems.length > 0 && wizardStep === 2 && (
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 rounded-3xl mt-6 space-y-4 shadow-3xs">
-              <h4 className="text-xs font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-300 border-b border-zinc-200 dark:border-zinc-800 pb-2 flex items-center gap-1.5">
-                <MapPin className="w-4 h-4 text-[#E21B70]" />
-                Delivery Information Details
-              </h4>
-
-              <div className="space-y-2.5 pt-2">
-                {currentUser ? (
-                  <div className="space-y-3">
-                    <div className="bg-white dark:bg-zinc-950 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-1.5">
-                      <span className="text-[10px] font-black uppercase text-zinc-500 dark:text-zinc-400 tracking-wider block">Customer Name</span>
-                      <input
-                        type="text"
-                        value={nameInput}
-                        onChange={(e) => {
-                          setNameInput(e.target.value);
-                          if (checkoutError) setCheckoutError(null);
-                        }}
-                        placeholder="Apna naam likhein (e.g. Ali Ahmed)..."
-                        className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70] rounded-lg px-2.5 py-1.5 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none font-bold"
-                      />
-                    </div>
-
-                    <div className="bg-white dark:bg-zinc-950 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-black uppercase text-zinc-500 dark:text-zinc-400 tracking-wider flex items-center gap-1.5">
-                          <MapPin className="w-3.5 h-3.5 text-[#E21B70]" />
-                          Delivery Address
-                        </span>
-                        {!isEditingAddress && (
-                          <button
-                            type="button"
-                            onClick={handleStartEditAddress}
-                            className="flex items-center gap-1 text-[11px] font-black text-[#E21B70] hover:text-[#ff2b7f] hover:underline transition-all duration-300 active:scale-[0.97] cursor-pointer"
-                          >
-                            <Edit2 className="w-3 h-3" />
-                            {currentUser.address ? "Change Address" : "Add Address"}
-                          </button>
-                        )}
-                      </div>
-
-                      {addressSaveSuccess && (
-                        <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold flex items-center gap-1.5 animate-fade-in">
-                          <Check className="w-3.5 h-3.5 shrink-0" />
-                          Address updated in database successfully!
-                        </div>
-                      )}
-
-                      {isEditingAddress ? (
-                        <div className="space-y-2 pt-1 animate-fade-in">
-                          {/* Quick Address Tag Selector */}
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            {(["Ghar", "Dukan / Office", "Hostel", "Other"] as SavedAddressEntry["label"][]).map((tag) => (
-                              <button
-                                key={tag}
-                                type="button"
-                                onClick={() => setAddressLabel(tag)}
-                                className={`px-2.5 py-1 rounded-lg text-[10px] font-black transition-all duration-300 active:scale-[0.97] active:brightness-110 cursor-pointer border ${
-                                  addressLabel === tag
-                                    ? "bg-[#E21B70] text-white border-[#E21B70]"
-                                    : "bg-white dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:text-zinc-900 dark:hover:text-white"
-                                }`}
-                              >
-                                {tag === "Ghar" ? "🏠 Ghar" : tag === "Dukan / Office" ? "🏪 Dukan / Office" : tag === "Hostel" ? "🎓 Hostel" : "📍 Other"}
-                              </button>
-                            ))}
-                          </div>
-                          <textarea
-                            value={addressInput}
-                            onChange={(e) => {
-                              setAddressInput(e.target.value);
-                              if (addressError) setAddressError(null);
-                              if (checkoutError) setCheckoutError(null);
-                            }}
-                            placeholder="Enter full delivery address (House/Shop #, Street, Area, Dadu)..."
-                            rows={3}
-                            className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70] rounded-xl p-2.5 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none resize-none font-medium leading-relaxed"
-                          />
-                          {addressError && (
-                            <p className="text-[10.5px] text-rose-400 font-semibold">{addressError}</p>
-                          )}
-                          <div className="flex items-center justify-end gap-2 pt-1">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setIsEditingAddress(false);
-                                setAddressError(null);
-                              }}
-                              disabled={isSavingAddress}
-                              className="min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-bold text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 transition-all duration-300 active:scale-[0.97] active:brightness-110 cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleSaveAddress}
-                              disabled={isSavingAddress}
-                              className="min-h-[44px] px-4 py-1.5 rounded-lg text-xs font-black text-white bg-[#E21B70] hover:bg-[#C2145E] shadow-md shadow-[#E21B70]/20 transition-all duration-300 active:scale-[0.97] active:brightness-110 flex items-center gap-1.5 cursor-pointer disabled:opacity-50 relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100"
-                            >
-                              {isSavingAddress ? (
-                                <>
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  Saving...
-                                </>
-                              ) : (
-                                <>
-                                  <Check className="w-3.5 h-3.5" />
-                                  Save & Update
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        </div>
-                      ) : currentUser.address ? (
-                        <p className="text-xs text-zinc-800 dark:text-zinc-200 font-bold leading-normal bg-zinc-200/70 dark:bg-zinc-900/60 p-2 rounded-lg border border-zinc-200 dark:border-zinc-850">
-                          {currentUser.address}
-                        </p>
-                      ) : (
-                        <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-bold space-y-1">
-                          <p>No address assigned yet!</p>
-                          <button
-                            type="button"
-                            onClick={handleStartEditAddress}
-                            className="text-[11px] underline font-black text-rose-600 dark:text-white cursor-pointer"
-                          >
-                            + Click here to add your delivery address
-                          </button>
-                        </div>
-                      )}
-
-                      {/* 1-Tap Saved Recent Addresses */}
-                      {savedAddresses.length > 0 && (
-                        <div className="pt-1.5 space-y-1.5 border-t border-zinc-200/80 dark:border-zinc-800/80">
-                          <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-500 block">
-                            1-Tap Saved Addresses
-                          </span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {savedAddresses.map((entry, idx) => {
-                              const isActive =
-                                (currentUser.address || "").trim().toLowerCase() ===
-                                entry.address.trim().toLowerCase();
-                              const icon =
-                                entry.label === "Ghar"
-                                  ? "🏠"
-                                  : entry.label === "Dukan / Office"
-                                    ? "🏪"
-                                    : entry.label === "Hostel"
-                                      ? "🎓"
-                                      : "📍";
-                              return (
-                                <button
-                                  key={`${entry.label}-${idx}`}
-                                  type="button"
-                                  disabled={isSavingAddress}
-                                  onClick={() => handleQuickSelectSavedAddress(entry)}
-                                  title={entry.address}
-                                  className={`max-w-full text-left px-2.5 py-1.5 rounded-xl text-[10.5px] font-bold transition-all duration-300 active:scale-[0.97] active:brightness-110 cursor-pointer flex items-center gap-1.5 border ${
-                                    isActive
-                                      ? "bg-[#E21B70]/15 border-[#E21B70]/60 text-pink-700 dark:text-pink-200"
-                                      : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-zinc-600"
-                                  }`}
-                                >
-                                  <span>{icon}</span>
-                                  <span className="font-black text-zinc-900 dark:text-white shrink-0">{entry.label}:</span>
-                                  <span className="truncate max-w-[140px] text-zinc-500 dark:text-zinc-400">{entry.address}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    <div className="bg-[#E21B70]/10 border border-[#E21B70]/30 p-3 rounded-xl">
-                      <p className="text-xs font-black text-zinc-900 dark:text-zinc-100">Login ki zaroorat nahi hai</p>
-                      <p className="text-[11px] text-zinc-600 dark:text-zinc-400 font-semibold mt-0.5">
-                        Sirf naam, mobile number aur address likhein — order WhatsApp par chala jayega, paisay ghar par (COD).
-                      </p>
-                      <button
-                        type="button"
-                        onClick={onOpenAuth}
-                        className="text-[11px] font-black text-[#E21B70] hover:underline cursor-pointer mt-1"
-                      >
-                        Pehle se account hai? Login karein
-                      </button>
-                    </div>
-                    <div className="bg-white dark:bg-zinc-950 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-1.5">
-                      <span className="text-[10px] font-black uppercase text-zinc-500 dark:text-zinc-400 tracking-wider block">Aapka Naam *</span>
-                      <input
-                        type="text"
-                        value={nameInput}
-                        onChange={(e) => {
-                          setNameInput(e.target.value);
-                          if (checkoutError) setCheckoutError(null);
-                        }}
-                        placeholder="Apna naam likhein (e.g. Ali Ahmed)..."
-                        className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70] rounded-lg px-2.5 py-2 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none font-bold"
-                      />
-                    </div>
-                    <div className="bg-white dark:bg-zinc-950 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-1.5">
-                      <span className="text-[10px] font-black uppercase text-zinc-500 dark:text-zinc-400 tracking-wider flex items-center gap-1.5">
-                        <MapPin className="w-3.5 h-3.5 text-[#E21B70]" />
-                        Delivery Address *
-                      </span>
-                      <textarea
-                        value={addressInput}
-                        onChange={(e) => {
-                          setAddressInput(e.target.value);
-                          if (checkoutError) setCheckoutError(null);
-                        }}
-                        placeholder="Ghar/shop ka poora address likhein (House/Shop #, Street, Area, Dadu)..."
-                        rows={3}
-                        className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70] rounded-xl p-2.5 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none resize-none font-medium leading-relaxed"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {userCoords ? (
-                  <div className="bg-white dark:bg-zinc-950 border border-emerald-500/30 rounded-xl overflow-hidden relative">
-                    {/* Real Map Preview (Leaflet + OpenStreetMap) */}
-                    <div className="h-24 w-full relative overflow-hidden">
-                      <MapContainer
-                        center={[userCoords.latitude, userCoords.longitude]}
-                        zoom={15}
-                        zoomControl={false}
-                        dragging={false}
-                        scrollWheelZoom={false}
-                        doubleClickZoom={false}
-                        touchZoom={false}
-                        keyboard={false}
-                        style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 }}
-                      >
-                        <TileLayer url={OSM_TILE_URL} attribution={OSM_ATTRIBUTION} />
-                        <Marker position={[userCoords.latitude, userCoords.longitude]} icon={CART_PIN_ICON} />
-                        <InvalidateSizeOnMount />
-                      </MapContainer>
-                    </div>
-                    <div className="p-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-bold text-[10px] uppercase tracking-wider mb-1">
-                            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
-                            Location coordinates attached
-                          </div>
-                          <p className="text-zinc-800 dark:text-zinc-200 text-xs font-bold">{currentUser?.savedLocation?.area || currentUser?.address?.split(',')[0]?.trim() || "Location detected"}</p>
-                          <p className="text-zinc-500 dark:text-zinc-400 text-[10px]">{currentUser?.savedLocation?.street || currentUser?.address?.split(',')[1]?.trim() || "Auto-filled"}</p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3.5 rounded-xl flex flex-col items-center text-center gap-2">
-                    <MapPin className={`w-5 h-5 ${locationTimedOut ? "text-[#E21B70]" : "text-zinc-500 dark:text-zinc-400 animate-pulse"}`} />
-                    <p className="text-zinc-800 dark:text-zinc-200 text-xs font-bold">
-                      "Apna delivery address likhein, order usi par aayega."
-                    </p>
-                    <button
-                      type="button"
-                      onClick={handleStartEditAddress}
-                      className="text-[11px] font-black text-[#E21B70] hover:underline cursor-pointer"
-                    >
-                      Enter / Edit Delivery Address Manually
-                    </button>
-                  </div>
-                )}
-
-                {/* Editable Contact Phone Number */}
-                <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3.5 rounded-xl space-y-2">
-                  <label className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
-                    <Phone className="w-3.5 h-3.5 text-[#E21B70]" /> Contact Phone Number *
-                  </label>
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    value={phoneInput}
-                    onChange={(e) => {
-                      let digits = e.target.value.replace(/\D/g, "");
-                      if (digits.startsWith("92")) digits = "0" + digits.slice(2);
-                      setPhoneInput(digits.slice(0, 11));
-                    }}
-                    placeholder="03XX-XXXXXXX"
-                    className="w-full px-3 py-2 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 text-xs font-bold focus:outline-none focus:border-[#E21B70]"
-                  />
-                </div>
-
-                {/* Delivery Timing / Speed / Preferences / Rider Tip sections removed (owner request) — defaults stay ASAP, standard, tip Rs. 0, preferences off. */}
-              </div>
-
-            </div>
-          )}
-
-          {/* Diagnostic Visitation Note for Pure Home Services ordered to omit Food terms */}
+          {/* Delivery asaan: Naam, Ghar pata, Number. COD, seedha WhatsApp. Location nahi. */}
+{cartItems.length > 0 && wizardStep === 2 && (
+  <div className="space-y-4">
+    <div className="flex items-center justify-between gap-2">
+      <h4 className="text-sm font-black text-zinc-900 dark:text-zinc-100">ڊليوري / Delivery</h4>
+      <button type="button" onClick={() => { lastVoicePromptRef.current = ""; setVoiceGuideOn(true); setVoiceGuideNonce((n) => n + 1); }} className="min-h-[40px] px-3 rounded-full bg-[#E21B70]/10 text-[#D70F64] text-[11px] font-black">
+        {voiceGuideOn ? '🔊 آواز هلي رهي آهي / Awaz chal rahi hai' : '🔊 سنڌي آواز گائيڊ / Sindhi awaz guide'}
+      </button>
+    </div>
+    <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">رڳو نالو، گھر جو پتو ۽ موبائل نمبر لکو. / Sirf naam, ghar ka pata aur mobile number likhein.</p>
+    <div className="space-y-1.5">
+      <label className="text-xs font-black text-zinc-700 dark:text-zinc-200">نالو / Naam *</label>
+      <input type="text" value={nameInput} onChange={(e) => { setNameInput(e.target.value); if (checkoutError) setCheckoutError(null); }} placeholder="پنهنجو نالو لکو / Apna naam likhein" className={`w-full min-h-[52px] px-3.5 rounded-2xl bg-white dark:bg-zinc-900 border-2 outline-none text-sm font-bold ${deliveryTried && !nameInput.trim() ? 'border-red-500' : 'border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70]'}`} />
+      {deliveryTried && !nameInput.trim() && <p className="text-xs font-bold text-red-600">نالو لکو / Naam likhein — khali hai</p>}
+    </div>
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <label className="text-xs font-black text-zinc-700 dark:text-zinc-200">گھر جو پتو / Ghar ka pata *</label>
+        {oldDeliveryAddress && oldDeliveryAddress !== addressInput.trim() && (
+          <button type="button" title={oldDeliveryAddress} onClick={() => { setAddressInput(oldDeliveryAddress); if (checkoutError) setCheckoutError(null); }} className="text-[11px] font-black text-[#D70F64] underline underline-offset-2">پراڻو پتو / Purana pata</button>
+        )}
+      </div>
+      <textarea value={addressInput} onChange={(e) => { setAddressInput(e.target.value); if (checkoutError) setCheckoutError(null); }} placeholder="گھر جو پورو پتو لکو: گھر نمبر، گهٽي، علائقو، دادو / Ghar ka poora pata likhein: ghar number, gali, ilaqa, Dadu" rows={6} className={`w-full px-3.5 py-3 rounded-2xl bg-white dark:bg-zinc-900 border-2 outline-none text-sm font-bold leading-relaxed ${deliveryTried && addressInput.trim().length < 6 ? 'border-red-500' : 'border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70]'}`} />
+      {deliveryTried && addressInput.trim().length < 6 && <p className="text-xs font-bold text-red-600">گھر جو پورو پتو لکو / Ghar ka poora pata likhein — khali hai</p>}
+    </div>
+    <div className="space-y-1.5">
+      <label className="text-xs font-black text-zinc-700 dark:text-zinc-200">موبائل نمبر / Mobile number *</label>
+      <input type="tel" inputMode="numeric" value={phoneInput} onChange={(e) => { let digits = e.target.value.replace(/\D/g, ''); if (digits.startsWith('92')) digits = '0' + digits.slice(2); setPhoneInput(digits.slice(0, 11)); if (checkoutError) setCheckoutError(null); }} placeholder="03XX-XXXXXXX" className={`w-full min-h-[52px] px-3.5 rounded-2xl bg-white dark:bg-zinc-900 border-2 outline-none text-sm font-bold ${deliveryTried && !/^03\d{9}$/.test(phoneInput.replace(/\D/g, '')) ? 'border-red-500' : 'border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70]'}`} />
+      {deliveryTried && !/^03\d{9}$/.test(phoneInput.replace(/\D/g, '')) && <p className="text-xs font-bold text-red-600">صحيح 11 انگن وارو موبائل نمبر لکو / Sahi 11 digit mobile number likhein</p>}
+    </div>
+    <p className="text-sm font-black text-zinc-800 dark:text-zinc-100">💵 COD — پئسا کاڌو ملڻ تي ڏيو / Paisay khana milne par dein · Rs {grandTotal}</p>
+  </div>
+)}
+{/* Diagnostic Visitation Note for Pure Home Services ordered to omit Food terms */}
           {cartItems.length > 0 && wizardStep === 2 && hasService && (
             <div className="bg-amber-100 dark:bg-amber-950/20 border border-amber-300 dark:border-amber-900/40 text-amber-600 dark:text-amber-500 text-xs p-3.5 rounded-3xl mt-4 flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 text-amber-500 mt-0.5" />
@@ -1646,386 +1328,7 @@ export default function CartDrawer({
             </div>
           )}
 
-          {/* Step 3 — Payment: method + receipt, offers, pricing summary */}
-          {cartItems.length > 0 && wizardStep === 3 && (
-            <div className="space-y-4">
-              {/* Payment Method Selector (ONLY Cash on Delivery & Easypaisa) */}
-              <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3.5 rounded-xl space-y-2">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">
-                  Payment Method
-                </span>
-                <div className="grid grid-cols-2 gap-2">
-                  {(["COD", "Easypaisa"] as const).map((method) => (
-                    <button
-                      key={method}
-                      type="button"
-                      onClick={() => {
-                        setPaymentMethod(method);
-                        setCheckoutError(null);
-                        localStorage.setItem("dadu_preferred_payment", method);
-                      }}
-                      aria-pressed={paymentMethod === method}
-                      className={`min-h-[44px] py-2.5 px-3 rounded-xl text-xs font-extrabold border transition-all duration-300 active:scale-[0.97] active:brightness-110 cursor-pointer ${
-                        paymentMethod === method
-                          ? "bg-[#D70F64] border-[#D70F64] text-white shadow-sm"
-                          : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-zinc-600"
-                      }`}
-                    >
-                      {method === "COD" ? "💵 Cash on Delivery" : "📱 Easypaisa"}
-                    </button>
-                  ))}
-                </div>
-                {paymentMethod === "Easypaisa" && (
-                  <EasypaisaPaymentBox
-                    receiptUrl={paymentReceiptUrl}
-                    onReceiptChange={setPaymentReceiptUrl}
-                    amount={grandTotal}
-                    accountTitle={easypaisaTitle}
-                    accountNumber={easypaisaNumber}
-                  />
-                )}
-              </div>
-              {hasFood && <DeliveryFeeProgress subtotal={totalFoodItemsPrice} smallOrderFee={cartDeliveryFees.smallOrderFee} standardFee={cartDeliveryFees.standardFee} />}
-
-              {/* 1-TAP AUTO-APPLY BEST VOUCHER BANNER */}
-              {!appliedVoucher && (() => {
-                const eligibleFoodVouchers = allVouchers
-                  .filter((v) => {
-                    const elig = canUserUseVoucher(v, currentUser?.uid);
-                    if (!elig.allowed) return false;
-                    if (v.applicableType === "grocery_only") return false;
-                    if (v.applicableType === "restaurant" && v.applicableRestaurant) {
-                      const matchRest = cartItems.some(
-                        (i) => i.restaurantName?.toLowerCase() === v.applicableRestaurant?.toLowerCase()
-                      );
-                      if (!matchRest) return false;
-                    }
-                    if (v.minOrderAmount && totalFoodItemsPrice < v.minOrderAmount) return false;
-                    return calculateVoucherDiscount(v, totalFoodItemsPrice) > 0;
-                  })
-                  .sort(
-                    (a, b) =>
-                      calculateVoucherDiscount(b, totalFoodItemsPrice) -
-                      calculateVoucherDiscount(a, totalFoodItemsPrice)
-                  );
-
-                const bestVoucher = eligibleFoodVouchers[0];
-                if (!bestVoucher) return null;
-                const bestSave = calculateVoucherDiscount(bestVoucher, totalFoodItemsPrice);
-
-                return (
-                  <div className="bg-gradient-to-r from-[#E21B70]/20 via-pink-600/15 to-amber-500/15 border border-[#E21B70]/40 rounded-2xl p-2.5 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="w-7 h-7 rounded-xl bg-[#E21B70] text-white flex items-center justify-center shrink-0 shadow-sm">
-                        <Ticket className="w-3.5 h-3.5" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-black text-zinc-900 dark:text-white truncate">
-                          Save Rs. {bestSave} with <span className="font-mono text-[#D70F64] dark:text-pink-300">{bestVoucher.code}</span>
-                        </p>
-                        <p className="text-[9.5px] text-zinc-700 dark:text-zinc-300 truncate">
-                          {bestVoucher.successMessage || "Instant promo discount available!"}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleApplyVoucher(bestVoucher)}
-                      className="bg-[#E21B70] hover:bg-[#C2145E] text-white text-[10px] font-black uppercase tracking-wider px-3 py-1.5 rounded-xl shrink-0 shadow-md shadow-[#E21B70]/25 cursor-pointer transition-all duration-300 active:scale-[0.97] active:brightness-110 relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100"
-                    >
-                      1-Tap Apply
-                    </button>
-                  </div>
-                );
-              })()}
-
-              {/* BENEFIT / OFFERS & DISCOUNTS COLLAPSIBLE BOX */}
-              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden transition-all duration-300">
-                {/* Box Click Trigger */}
-                <button
-                  type="button"
-                  onClick={() => setIsBenefitsOpen(!isBenefitsOpen)}
-                  aria-expanded={isBenefitsOpen}
-                  className="w-full min-h-[48px] p-3 flex items-center justify-between gap-2.5 text-left hover:bg-zinc-100/70 dark:hover:bg-zinc-850/60 transition cursor-pointer"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#E21B70]/20 via-pink-500/10 to-amber-500/20 border border-[#E21B70]/30 flex items-center justify-center shrink-0 shadow-inner">
-                      <Tag className="w-4 h-4 text-[#E21B70]" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs font-black text-zinc-900 dark:text-white tracking-wide">
-                          Offers & Benefits
-                        </span>
-                        {(appliedVoucher || (useCoins && coinsDeducted > 0)) ? (
-                          <span className="bg-emerald-500/20 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-[9px] font-black px-2 py-0.5 rounded-full animate-pulse">
-                            Rs. {voucherDiscount + coinsDeducted} Saved
-                          </span>
-                        ) : (
-                          <span className="bg-[#E21B70]/15 border border-[#E21B70]/25 text-[#D70F64] dark:text-pink-400 text-[9px] font-extrabold px-1.5 py-0.5 rounded-md">
-                            Vouchers & Coins
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[10px] text-zinc-500 dark:text-zinc-400 font-medium truncate mt-0.5">
-                        {appliedVoucher && useCoins
-                          ? `Voucher: ${appliedVoucher.code} + 🪙 ${coinsDeducted} Coins Active`
-                          : appliedVoucher
-                          ? `Applied: ${appliedVoucher.code} (-Rs. ${voucherDiscount})`
-                          : useCoins
-                          ? `🪙 ${coinsDeducted} Coins Applied (-Rs. ${coinsDeducted})`
-                          : "Tap to apply voucher code or redeem coins"}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400 hidden sm:inline">
-                      {isBenefitsOpen ? "Close" : "Open"}
-                    </span>
-                    <div className={`w-6 h-6 rounded-full bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 dark:text-zinc-400 transition-transform duration-300 ${isBenefitsOpen ? "rotate-180 text-white bg-[#E21B70]" : ""}`}>
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    </div>
-                  </div>
-                </button>
-
-                {/* Inside Benefit Box (Shown when open) */}
-                {isBenefitsOpen && (
-                  <div className="p-3 pt-2.5 border-t border-zinc-200 dark:border-zinc-800 space-y-3 bg-zinc-100/70 dark:bg-zinc-950/60">
-                    {/* VOUCHER / DISCOUNT CODE SECTION */}
-                    <div className="bg-zinc-50 dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5 text-xs font-black text-[#D70F64] dark:text-pink-400">
-                          <Ticket className="w-3.5 h-3.5 text-[#E21B70]" />
-                          <span>Promo Voucher</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setIsVouchersModalOpen(true)}
-                          className="text-[10.5px] font-black text-[#E21B70] hover:text-[#C2145E] dark:hover:text-pink-300 underline cursor-pointer"
-                        >
-                          View My Vouchers 🎟️
-                        </button>
-                      </div>
-
-                      {appliedVoucher ? (
-                        <div className="bg-pink-500/10 border border-[#E21B70]/30 rounded-xl p-2.5 flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                            <div>
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-mono font-black text-xs text-zinc-900 dark:text-white">{appliedVoucher.code}</span>
-                                <span className="bg-[#E21B70] text-white text-[9px] font-black px-1.5 py-0.2 rounded-md">
-                                  Rs. {voucherDiscount} OFF
-                                </span>
-                              </div>
-                              <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block">{appliedVoucher.title}</span>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={handleRemoveVoucher}
-                            className="text-xs text-rose-400 hover:text-rose-500 dark:hover:text-rose-300 font-bold px-2 py-1 bg-rose-500/10 rounded-lg cursor-pointer transition-transform duration-180 active:scale-[0.97] active:brightness-110"
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="space-y-1.5">
-                          <div className="flex items-center gap-2">
-                            <div className="relative flex-1">
-                              <Tag className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                              <input
-                                type="text"
-                                placeholder="ENTER PROMO CODE"
-                                value={voucherInputCode}
-                                onChange={(e) => setVoucherInputCode(e.target.value.toUpperCase())}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") {
-                                    e.preventDefault();
-                                    handleApplyVoucher(voucherInputCode);
-                                  }
-                                }}
-                                className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-8 pr-3 py-2 text-xs font-mono font-bold text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#E21B70] uppercase"
-                              />
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => handleApplyVoucher(voucherInputCode)}
-                              className="min-h-[44px] bg-[#E21B70] hover:bg-[#C2145E] text-white text-xs font-black px-3.5 py-2 rounded-xl transition-all duration-300 active:scale-[0.97] active:brightness-110 cursor-pointer relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100"
-                            >
-                              Apply
-                            </button>
-                          </div>
-                          {voucherError && (
-                            <p className="text-[10px] text-rose-400 font-semibold">{voucherError}</p>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Policy banner for 1 offer limit */}
-                    <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-[9.5px] text-zinc-500 dark:text-zinc-400">
-                      <Info className="w-3 h-3 text-[#D70F64] dark:text-pink-400 shrink-0" />
-                      <span>Ek order par sirf 1 offer lag sakti hai (Voucher <strong>ya</strong> Coin Discount).</span>
-                    </div>
-
-                    {/* Coin Benefit Section - Rendered ONLY if enabled by admin and user has coins */}
-                    {isLoyaltyEnabledForFood && maxAllowedCoinsByAdmin > 0 && userCoins > 0 && (
-                      <div className="bg-gradient-to-r from-amber-500/10 via-amber-500/15 to-amber-600/10 border border-amber-500/30 rounded-xl p-3 space-y-2.5 animate-fade-in text-left shadow-sm">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <div className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shrink-0 shadow-inner">
-                              <Coins className="w-4 h-4 text-amber-600 dark:text-amber-400 animate-pulse" />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-xs font-black text-amber-600 dark:text-amber-300 truncate">
-                                  🪙 Coin Benefit Discount
-                                </span>
-                                <span className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-full ${useCoins && !appliedVoucher ? 'bg-amber-400 text-zinc-950' : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'}`}>
-                                  {useCoins && !appliedVoucher ? `Rs. ${maxCoinsUsable} OFF` : 'OFF'}
-                                </span>
-                              </div>
-                              <span className="text-[10px] text-amber-600/90 dark:text-amber-400/90 font-bold block truncate mt-0.5">
-                                Wallet: <span className="font-mono font-black text-amber-600 dark:text-amber-300">{userCoins} Coins</span> (1 Coin = Rs. 1)
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Toggle Switch */}
-                          <button
-                            type="button"
-                            onClick={handleToggleCoins}
-                            role="switch"
-                            aria-checked={useCoins && !appliedVoucher}
-                            aria-label="Use coins for discount"
-                            className={`w-11 h-6 rounded-full transition-colors duration-300 relative cursor-pointer outline-none shrink-0 border ${
-                              useCoins && !appliedVoucher ? "bg-amber-500 border-amber-400 shadow-md shadow-amber-500/20" : "bg-zinc-200 dark:bg-zinc-800 border-zinc-300 dark:border-zinc-700"
-                            }`}
-                          >
-                            <span
-                              className={`absolute top-0.5 left-0.5 w-4.5 h-4.5 rounded-full bg-white shadow-md transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] flex items-center justify-center text-[9px] font-black ${
-                                useCoins && !appliedVoucher ? "transform translate-x-5 text-amber-600" : "text-zinc-500 dark:text-zinc-500"
-                              }`}
-                            >
-                              {useCoins && !appliedVoucher ? "✓" : ""}
-                            </span>
-                          </button>
-                        </div>
-
-                        {/* Admin settings info row */}
-                        <div className="pt-2 border-t border-amber-500/20 flex items-center justify-between text-[10px] text-amber-600/80 dark:text-amber-300/80 font-semibold">
-                          <span>
-                            ⚡ Admin Max Limit: <strong className="text-amber-600 dark:text-amber-300 font-mono">Rs. {maxAllowedCoinsByAdmin}</strong>
-                          </span>
-                          <span className="text-amber-600 dark:text-amber-400 font-bold">
-                            {useCoins && !appliedVoucher ? `Applied: Rs. ${coinsDeducted}` : `Available: Rs. ${maxCoinsUsable}`}
-                          </span>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Real-time Loyalty Cashback Earning Banner - Rendered ONLY if enabled by admin */}
-                    {loyaltyEarnEnabled && loyaltyEarnVal > 0 && (
-                      <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-between text-left text-xs animate-fade-in shadow-xs">
-                        <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-lg bg-emerald-500/20 border border-emerald-500/35 flex items-center justify-center shrink-0">
-                            <Coins className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 animate-bounce" />
-                          </div>
-                          <div>
-                            {grandTotal >= loyaltyMinOrder ? (
-                              <>
-                                <span className="text-xs font-black text-emerald-600 dark:text-emerald-300 block">
-                                  🎉 Cashback: <span className="text-emerald-700 dark:text-emerald-200 font-mono font-black">+{estimatedCoinsEarned} Coins</span>
-                                </span>
-                                <span className="text-[10px] text-emerald-600/90 dark:text-emerald-400/90 font-medium block mt-0.5">
-                                  {loyaltyEarnType === "fixed" 
-                                    ? `Flat ${loyaltyEarnVal} Coins (Rs. ${estimatedCoinsEarned} Cashback)` 
-                                    : `${loyaltyEarnVal}% Cashback on Order (Rs. ${estimatedCoinsEarned})`}
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <span className="text-xs font-black text-amber-600 dark:text-amber-300 block">
-                                  💡 Rs. {loyaltyMinOrder - Math.floor(grandTotal)} Ka Aur Order Karein
-                                </span>
-                                <span className="text-[10px] text-amber-600/90 dark:text-amber-400/90 font-medium block mt-0.5">
-                                  Min order Rs. {loyaltyMinOrder} par +{loyaltyEarnType === 'fixed' ? `${loyaltyEarnVal} Coins` : `${loyaltyEarnVal}% Coins`} cashback!
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <div className="space-y-1.5 text-xs text-zinc-500 dark:text-zinc-400 font-semibold mt-4">
-                <div className="flex justify-between">
-                  <span>Items Subtotal:</span>
-                  <span className="text-zinc-900 dark:text-zinc-100 font-extrabold font-mono">Rs. {totalFoodItemsPrice}</span>
-                </div>
-
-                {appliedVoucher && voucherDiscount > 0 && (
-                  <div className="flex justify-between text-[#D70F64] dark:text-pink-400">
-                    <span>Voucher Discount ({appliedVoucher.code}):</span>
-                    <span className="font-extrabold font-mono">- Rs. {voucherDiscount}</span>
-                  </div>
-                )}
-
-                {useCoins && coinsDeducted > 0 && (
-                  <div className="flex justify-between text-amber-600 dark:text-amber-400">
-                    <span>Coin Benefit Discount:</span>
-                    <span className="font-extrabold font-mono">- Rs. {coinsDeducted}</span>
-                  </div>
-                )}
-
-                <div className="flex justify-between">
-                  <span>Delivery Charge:</span>
-                  <span className="text-zinc-900 dark:text-zinc-100 font-extrabold">
-                    {hasFood ? (
-                      <span className="font-mono">Rs. {finalDeliveryFee}</span>
-                    ) : (
-                      <span className="font-mono">Rs. 0 (Home Service)</span>
-                    )}
-                  </span>
-                </div>
-                {hasFood && (
-                  <p className="text-[10.5px] leading-snug text-zinc-400 dark:text-zinc-500">{deliveryFeeRuleTextForRestaurant(cartRestaurantName, cartFeeOverride)}</p>
-                )}
-                {nightSurcharge > 0 && (
-                  <div className="flex justify-between">
-                    <span>Night Surcharge +Rs. {nightSurcharge}</span>
-                    <span className="text-zinc-900 dark:text-zinc-100 font-extrabold font-mono">Rs. {nightSurcharge}</span>
-                  </div>
-                )}
-                {siteTax > 0 && (
-                  <div className="flex justify-between">
-                    <span>Site Tax:</span>
-                    <span className="text-zinc-900 dark:text-zinc-100 font-extrabold font-mono">Rs. {siteTax}</span>
-                  </div>
-                )}
-                {riderTip > 0 && (
-                  <div className="flex justify-between">
-                    <span>Rider Tip:</span>
-                    <span className="text-zinc-900 dark:text-zinc-100 font-extrabold font-mono">Rs. {riderTip}</span>
-                  </div>
-                )}
-                <div className="flex justify-between text-zinc-900 dark:text-zinc-100 text-sm font-black border-t border-zinc-200 dark:border-zinc-800 pt-2.5">
-                  <span>Grand Total ({paymentMethod}):</span>
-                  <span className="text-[#D70F64] text-base font-bold font-mono">
-                    <RollingPrice value={grandTotal} prefix="Rs. " />
-                  </span>
-                </div>
-              </div>
-            </div>
-          )}
-          </motion.div>
-        </div>
-
+          </motion.div></div>
         {/* Sticky wizard footer — Back / Next / Submit always visible, never scrolled away */}
         {cartItems.length > 0 && (
           <div className="p-4 bg-white dark:bg-zinc-950 border-t border-zinc-200 dark:border-zinc-800 space-y-3 shrink-0">
@@ -2075,64 +1378,14 @@ export default function CartDrawer({
                 </button>
                 <button
                   type="button"
-                  onClick={handleNextFromDelivery}
+                  onClick={handleSubmitOrder} disabled={submitting}
                   className="flex-1 min-h-[48px] btn-pink relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100 text-white py-3.5 rounded-2xl font-black uppercase text-xs tracking-wider shadow-md transition-all duration-300 flex items-center justify-center gap-2 cursor-pointer active:scale-[0.97] active:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E21B70]"
                 >
-                  Proceed to Payment →
+                  اڳتي وڌو • Aage barhein → WhatsApp order (COD)
                 </button>
               </div>
             )}
-            {wizardStep === 3 && (
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={handleBackToDelivery}
-                  aria-label="Back to delivery details"
-                  className="min-h-[48px] px-5 rounded-2xl border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 font-black uppercase text-xs tracking-wider bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all duration-300 active:scale-[0.97] active:brightness-110 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E21B70]"
-                >
-                  ← Back
-                </button>
-                <button
-                  onClick={handleSubmitOrder}
-                  disabled={submitting || !orderingEnabled}
-                  aria-busy={submitting}
-                  className="flex-1 min-h-[48px] btn-pink relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100 text-white py-3.5 rounded-2xl font-black uppercase text-xs tracking-wider shadow-md transition-all duration-300 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-75 active:scale-[0.97] active:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E21B70]"
-                >
-                  {submitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Placing Order...
-                    </>
-                  ) : !orderingEnabled ? (
-                    <>
-                      <ShieldCheck className="w-4 h-4" />
-                      Ordering Band Hai
-                    </>
-                  ) : paymentMethod === "Easypaisa" ? (
-                    <>
-                      <ShieldCheck className="w-4 h-4" />
-                      <span>Submit Easypaisa Order • <RollingPrice value={grandTotal} prefix="Rs. " /></span>
-                    </>
-                  ) : isScheduled ? (
-                    <>
-                      <ShieldCheck className="w-4 h-4" />
-                      <span>Schedule Order • <RollingPrice value={grandTotal} prefix="Rs. " /></span>
-                    </>
-                  ) : (
-                    <>
-                      <ShieldCheck className="w-4 h-4" />
-                      <span>Place Order • <RollingPrice value={grandTotal} prefix="Rs. " /></span>
-                    </>
-                  )}
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
-      </motion.div>
-
-      {/* USER VOUCHERS MODAL */}
+            </div>)}</motion.div>{/* USER VOUCHERS MODAL */}
       <UserVouchersModal
         isOpen={isVouchersModalOpen}
         onClose={() => setIsVouchersModalOpen(false)}
