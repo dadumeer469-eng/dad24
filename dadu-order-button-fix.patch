@@ -1,0 +1,56 @@
+diff --git a/src/components/CartDrawer.tsx b/src/components/CartDrawer.tsx
+--- a/src/components/CartDrawer.tsx
++++ b/src/components/CartDrawer.tsx
+@@
+-  const handleSubmitOrder = async (e: React.FormEvent) => { setDeliveryTried(true); setVoiceGuideOn(false); try { window.speechSynthesis.cancel(); } catch {}
++  const handleSubmitOrder = async (e: React.FormEvent) => { setDeliveryTried(true); try { voiceAudioRef.current?.pause(); } catch {}
+     e.preventDefault();
+     setCheckoutError(null);
+     if (cartItems.length === 0) return;
+@@
+     const trimmedName = (nameInput.trim() || currentUser?.name || "").trim();
+     if (!trimmedName) {
+-      setCheckoutError("نالو لکو / Naam likhein — khali hai.");
++      setCheckoutError("Naam likhein — khali hai.");
+       setWizardStep(2);
+       return;
+     }
+ 
+     const currentAddr = (addressInput.trim() || currentUser?.address || "").trim();
+     if (!currentAddr || currentAddr.length < 4) {
+       setIsEditingAddress(true);
+-      setCheckoutError("گھر جو پورو پتو لکو / Ghar ka poora pata likhein — khali hai.");
++      setCheckoutError("Ghar ka poora pata likhein — khali hai.");
+       setWizardStep(2);
+       return;
+     }
+@@
+     const cleanPhoneInput = (phoneInput || currentUser?.phone || "").replace(/\D/g, "");
+     if (!/^03\d{9}$/.test(cleanPhoneInput)) {
+-      setCheckoutError("صحيح موبائل نمبر لکو / Sahi 11 digit mobile number likhein, masalan 03XXXXXXXXX.");
++      setCheckoutError("Sahi 11 digit mobile number likhein, masalan 03XXXXXXXXX.");
+       setSubmitting(false);
+       setWizardStep(2);
+       return;
+     }
+@@
+     const orderTypeValue = hasService && !hasFood ? "service" : "food";
+-      orderTypeValue === "service" && paymentMethod === "COD" ? "Pay on Appointment" : paymentMethod;
++    const paymentMethodValue =
++      orderTypeValue === "service" && paymentMethod === "COD" ? "Pay on Appointment" : "Cash on Delivery";
+ 
+     // Strict location requirement: must have GPS coords OR valid entered/saved address
+     const hasManualAddress = currentAddr.length >= 6;
+     if (!userCoords && !hasManualAddress) {
+-      setCheckoutError("گھر جو پورو پتو لکو / Ghar ka poora pata likhein.");
++      setCheckoutError("Ghar ka poora pata likhein.");
+       setSubmitting(false);
+         setWizardStep(2);
+       return;
+     }
+@@
+-                  Aage barhein → WhatsApp order (COD)
++                  Order complete karo
+                 </button>
+               </div>
+             )}
