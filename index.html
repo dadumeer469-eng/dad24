@@ -1,6 +1,14 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <script>
+      try {
+        const savedTheme = localStorage.getItem("dadu_theme");
+        document.documentElement.classList.toggle("dark", savedTheme !== "light");
+      } catch {
+        document.documentElement.classList.add("dark");
+      }
+    </script>
     <!-- Google Search Console verification: the 4 meta tags below are the EXISTING
          verification tags already on the site -- do not remove them.
          If Search Console ever asks for a NEW verification code, add it here as an

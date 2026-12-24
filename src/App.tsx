@@ -609,21 +609,19 @@ export default function App() {
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser?.uid]);
-  const [theme, setTheme] = useState<"light" | "dark">("light");
-
-  // Load saved theme on mount (Defaults to normal light mode unless user turned on dark mode)
-  useEffect(() => {
-    const saved = localStorage.getItem("dadu_theme");
-    if (saved === "dark") {
-      setTheme("dark");
-      document.documentElement.classList.add("dark");
-      document.body.classList.add("dark");
-    } else {
-      setTheme("light");
-      document.documentElement.classList.remove("dark");
-      document.body.classList.remove("dark");
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    try {
+      return localStorage.getItem("dadu_theme") === "light" ? "light" : "dark";
+    } catch {
+      return "dark";
     }
-  }, []);
+  });
+
+  useEffect(() => {
+    const isDark = theme === "dark";
+    document.documentElement.classList.toggle("dark", isDark);
+    document.body.classList.toggle("dark", isDark);
+  }, [theme]);
 
   const handleToggleTheme = () => {
     const nextTheme = theme === "dark" ? "light" : "dark";
