@@ -10,14 +10,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Apply order fix, voices and big cart button
+      - name: Order fix, male voices har jagah, big cart button
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          grep -rn -i "welcome" src index.html | head -40 || true
-          grep -rn "handleAddToCart" src/App.tsx | head -20 || true
+          grep -rn "\.mp3" src index.html | head -60 || true
           python3 - <<'PY'
           import pathlib, sys, re
+          def play(f):
+              return "try { const v = new Audio('/" + f + "'); void v.play().catch(() => {}); } catch {}"
           patch = pathlib.Path('dadu-order-button-fix.patch').read_text().splitlines()
           target = None
           hunks = []
@@ -46,57 +47,72 @@ jobs:
                   print('FAIL hunk', i, repr(minus))
                   sys.exit(1)
           min_marker = 'if (hasFood && totalFoodItemsPrice < MIN_ORDER_RS) {'
-          min_voice = min_marker + "\n        try { const minVoice = new Audio('/dadu-voice-minimum-order-sindhi-fast.mp3'); void minVoice.play().catch(() => {}); } catch {}"
-          if 'dadu-voice-minimum-order-sindhi-fast' not in text:
+          if 'dadu-voice-minimum-order.mp3' not in text:
               count = text.count(min_marker)
               print('minimum blocks', count)
               if count == 0:
-                  print('FAIL minimum block not found')
-                  sys.exit(1)
-              text = text.replace(min_marker, min_voice)
-          if 'cart-open-voice-rasta' not in text:
-              anchor = 'const [voiceGuideNonce'
-              idx = text.find(anchor)
-              if idx >= 0:
-                  line_end = text.find('\n', idx)
-                  effect = "\n  // cart-open-voice-rasta: cart khulte hi voice guide dobara shuru\n  useEffect(() => { if (isOpen) { lastVoicePromptRef.current = ''; setVoiceGuideNonce((n) => n + 1); } }, [isOpen]);"
-                  text = text[:line_end] + effect + text[line_end:]
-                  print('cart open voice effect added')
-              else:
-                  print('WARN voiceGuideNonce anchor not found')
+                  sys.exit('FAIL minimum block')
+              text = text.replace(min_marker, min_marker + '\n        ' + play('dadu-voice-minimum-order.mp3'))
+          if 'dadu-voice-06-galat-number' not in text:
+              lines = text.splitlines(True)
+              done = False
+              for idx, line in enumerate(lines):
+                  if ('mobile number' in line.lower() or '11-digit' in line or 'sahi number' in line.lower()) and ('setError' in line or 'toast' in line or 'msg' in line):
+                      indent = line[:len(line) - len(line.lstrip())]
+                      lines.insert(idx + 1, indent + play('dadu-voice-06-galat-number.mp3') + '\n')
+                      done = True
+                      print('galat number voice after line', idx + 1, line.strip()[:120])
+                      break
+              print('galat number placed', done)
+              text = ''.join(lines)
           pathlib.Path(target).write_text(text)
-          print('applied', len(hunks), 'hunks to', target)
+          print('applied', len(hunks), 'hunks')
+          mapping = [
+              ('dadu-voice-welcome.mp3', 'dadu-voice-01-welcome.mp3'),
+              ('voice-welcome.mp3', 'dadu-voice-01-welcome.mp3'),
+              ('dadu-voice-naam.mp3', 'dadu-voice-03-naam.mp3'),
+              ('voice-naam.mp3', 'dadu-voice-03-naam.mp3'),
+              ('dadu-voice-address.mp3', 'dadu-voice-04-address.mp3'),
+              ('voice-address.mp3', 'dadu-voice-04-address.mp3'),
+              ('dadu-voice-number.mp3', 'dadu-voice-05-number.mp3'),
+              ('voice-number.mp3', 'dadu-voice-05-number.mp3'),
+              ('dadu-voice-ready.mp3', 'dadu-voice-07-order-whatsapp.mp3'),
+              ('voice-ready.mp3', 'dadu-voice-07-order-whatsapp.mp3'),
+              ('dadu-voice-munshi.mp3', 'dadu-voice-08-munshi.mp3'),
+              ('voice-munshi.mp3', 'dadu-voice-08-munshi.mp3'),
+              ('dadu-voice-order-baad.mp3', 'dadu-voice-09-order-baad.mp3'),
+              ('voice-order-baad.mp3', 'dadu-voice-09-order-baad.mp3'),
+              ('dadu-voice-item-add-v3.mp3', 'dadu-voice-item-add.mp3'),
+              ('dadu-voice-item-add-sindhi.mp3', 'dadu-voice-item-add.mp3'),
+              ('dadu-voice-minimum-order-sindhi-fast.mp3', 'dadu-voice-minimum-order.mp3'),
+              ('dadu-voice-minimum-order-sindhi.mp3', 'dadu-voice-minimum-order.mp3'),
+          ]
+          for p in list(pathlib.Path('src').rglob('*.tsx')) + list(pathlib.Path('src').rglob('*.ts')) + [pathlib.Path('index.html')]:
+              s = p.read_text(errors='ignore')
+              orig = s
+              for a, b in mapping:
+                  s = s.replace(a, b)
+              if s != orig:
+                  p.write_text(s)
+                  print('male mapping in', p)
           app_path = pathlib.Path('src/App.tsx')
           app = app_path.read_text()
-          cart_match = re.search(r'const \[(\w*[Cc]art\w*),\s*set\w+\]\s*=\s*useState', app)
-          cart_var = cart_match.group(1) if cart_match else None
-          print('cart var', cart_var)
-          if 'dadu-voice-item-add-v3' not in app:
-              item_code = " try { if (!sessionStorage.getItem('dadu-item-voice-played')) { sessionStorage.setItem('dadu-item-voice-played', '1'); const itemVoice = new Audio('/dadu-voice-item-add-v3.mp3'); void itemVoice.play().catch(() => {}); } } catch {}"
-              added = 0
-              for name in ['handleAddToCart', 'handleAddGroceryToCart', 'handleAddGroceryItem', 'addGroceryToCart', 'handleGroceryAdd']:
-                  pat = re.compile(r'(const ' + name + r'\s*=\s*(?:async\s*)?\([^)]*\)\s*(?::[^=]+)?=>\s*\{)')
-                  app, n = pat.subn(lambda m: m.group(1) + item_code, app, count=1)
-                  print(name, n)
-                  added += n
-              if added == 0:
-                  print('FAIL item add handler not found in App.tsx')
-                  for line in app.splitlines():
-                      if 'ddToCart' in line or 'addItem' in line:
-                          print('ADD-LINE', line.strip()[:200])
-                  sys.exit(1)
-              print('item v3 voice added once-only')
+          if 'dadu-voice-02-band-restaurant' not in app:
+              anchor = 'if (isDishClosedNow(dish)) {'
+              print('band anchor', app.count(anchor))
+              app = app.replace(anchor, anchor + '\n        ' + play('dadu-voice-02-band-restaurant.mp3'), 1)
           if 'dadu-voice-dusra-restaurant' not in app:
-              m = re.search(r'const handleAddToCart\s*=\s*(?:async\s*)?\(\s*(\w+)', app)
-              param = m.group(1) if m else None
-              print('add param', param)
-              if param and cart_var:
-                  dusra = (" try { const __items: any[] = Array.isArray(" + cart_var + " as any) ? (" + cart_var + " as any) : []; const __p: any = " + param + " as any; const __rid = __p?.restaurantId ?? __p?.restaurant_id ?? __p?.restaurantName ?? __p?.restaurant; const __other = __items.some((c: any) => { const it = c?.item ?? c?.product ?? c; const r = it?.restaurantId ?? it?.restaurant_id ?? it?.restaurantName ?? it?.restaurant; return __rid && r && String(r) !== String(__rid); }); if (__other) { const dusraVoice = new Audio('/dadu-voice-dusra-restaurant.mp3'); void dusraVoice.play().catch(() => {}); } } catch {}")
-                  pat = re.compile(r'(const handleAddToCart\s*=\s*(?:async\s*)?\([^)]*\)\s*(?::[^=]+)?=>\s*\{)')
-                  app, n = pat.subn(lambda mm: mm.group(1) + dusra, app, count=1)
-                  print('dusra restaurant voice', n)
-              else:
-                  print('WARN dusra not placed: param/cart not found')
+              anchor = '// Ek waqt me sirf ek restaurant'
+              print('dusra anchor', app.count(anchor))
+              app = app.replace(anchor, play('dadu-voice-dusra-restaurant.mp3') + '\n        ' + anchor, 1)
+          item_once = "try { if (!sessionStorage.getItem('dadu-item-voice-played')) { sessionStorage.setItem('dadu-item-voice-played', '1'); const itemVoice = new Audio('/dadu-voice-item-add.mp3'); void itemVoice.play().catch(() => {}); } } catch {}"
+          if 'dadu-item-voice-played' not in app:
+              anchor = 'if (quantityToAdd > 0) {'
+              print('item anchor', app.count(anchor))
+              app = app.replace(anchor, anchor + '\n        ' + item_once, 1)
+              anchor2 = 'triggerFlyToCart(event?.currentTarget ?? null);'
+              print('grocery anchor', app.count(anchor2))
+              app = app.replace(anchor2, anchor2 + '\n        ' + item_once, 1)
           app_path.write_text(app)
           nav_path = pathlib.Path('src/components/BottomNavBar.tsx')
           nav = nav_path.read_text()
@@ -116,15 +132,17 @@ jobs:
           nav_path.write_text(nav)
           print('big cart button done')
           PY
+          grep -rn "\.mp3" src index.html | head -80 || true
           grep -n "Order complete karo" src/components/CartDrawer.tsx
           grep -n "const paymentMethodValue" src/components/CartDrawer.tsx
-          grep -n "dadu-voice-minimum-order-sindhi-fast" src/components/CartDrawer.tsx
-          grep -n "dadu-voice-item-add-v3" src/App.tsx
-          grep -n "dadu-voice-dusra-restaurant" src/App.tsx || echo "DUSRA NOT PLACED"
+          grep -n "dadu-voice-minimum-order.mp3" src/components/CartDrawer.tsx
+          grep -n "dadu-voice-item-add.mp3" src/App.tsx
+          grep -n "dadu-voice-dusra-restaurant" src/App.tsx
+          grep -n "dadu-voice-02-band-restaurant" src/App.tsx
           grep -n "min-h-\[68px\]" src/components/BottomNavBar.tsx
-          ls -l public/dadu-voice-minimum-order-sindhi-fast.mp3 public/dadu-voice-item-add-v3.mp3 public/dadu-voice-dusra-restaurant.mp3
+          ls -l public/dadu-voice-*.mp3
           git diff --stat
-          rm dadu-order-button-fix.patch .github/workflows/apply-patch.yml public/dadu-voice-minimum-order-sindhi.mp3 public/dadu-voice-item-add-sindhi.mp3
+          rm -f dadu-order-button-fix.patch .github/workflows/apply-patch.yml public/dadu-voice-minimum-order-sindhi.mp3 public/dadu-voice-minimum-order-sindhi-fast.mp3 public/dadu-voice-item-add-sindhi.mp3 public/dadu-voice-item-add-v3.mp3 public/dadu-voice-naam.mp3 public/dadu-voice-address.mp3 public/dadu-voice-number.mp3 public/dadu-voice-ready.mp3
           git add -A
-          git commit -m "Order button fix, fast Sindhi voices, big cart button"
+          git commit -m "Order button fix, male voices har jagah, big cart button"
           git push origin main
