@@ -81,7 +81,7 @@ export default function RestaurantItemCard({
             <button
               type="button"
               onClick={() => onToggleFavorite(dish.id)}
-              className="absolute right-4 top-4 z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur transition hover:bg-[#7a0030]/50 hover:text-[#ff0f6b] focus-visible:outline-2 focus-visible:outline-[#ff0f6b]"
+              className="absolute right-4 top-4 z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#e21b70] text-white backdrop-blur transition hover:bg-[#7a0030]/50 hover:text-[#ff0f6b] focus-visible:outline-2 focus-visible:outline-[#ff0f6b]"
               aria-label={isFavorite ? `Remove ${dish.name} from favorites` : `Add ${dish.name} to favorites`}
               aria-pressed={isFavorite}
             >
