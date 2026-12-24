@@ -258,11 +258,11 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   );
 
   return (
-    <div className="min-h-screen bg-[#0d0d12] pb-40 text-white lg:pb-24">
+    <div className="min-h-screen pb-40 text-white lg:pb-24" style={{ background: "radial-gradient(120% 55% at 0% 0%, rgba(255,122,24,0.55), transparent 55%), radial-gradient(120% 50% at 100% 16%, rgba(255,46,125,0.60), transparent 55%), radial-gradient(140% 65% at 50% 112%, rgba(255,80,40,0.45), transparent 60%), linear-gradient(160deg, #2b0714 0%, #4a0e24 38%, #6d1230 65%, #2b0714 100%)", backgroundAttachment: "fixed" }}><header className="bg-gradient-to-r from-[#6d0f32] via-[#9d174d] to-[#c2184f] text-white shadow-[0_8px_24px_rgba(157,23,77,0.35)]"><div className="max-w-5xl mx-auto flex items-center gap-3 px-4 py-3"><button type="button" onClick={onBack} aria-label="Back" className="shrink-0 inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white active:scale-95 cursor-pointer"><ArrowLeft className="h-5 w-5" /></button><div className="min-w-0 flex-1"><h1 className="truncate text-[19px] font-black leading-tight tracking-tight">{restaurantName}</h1><p className="truncate text-[11px] font-semibold text-white/85">{deliveryTime} - Paisay khana milne par (COD)</p></div>{openBadge(true)}</div></header>
       {/* Restaurant Hero Banner — scroll par tasveer dheere sikudti/parallax
           hoti hai, back+naam+Band badge upar hat jate hain aur neeche wali
           search+category patti sab se upar chipak jati hai. */}
-      <div ref={heroRef} className="relative h-52 sm:h-64 w-full overflow-hidden bg-slate-900">
+      <div ref={heroRef} className="relative h-44 sm:h-60 w-full overflow-hidden bg-slate-900">
         <motion.div
           style={reducedMotion ? undefined : { y: heroImgY, scale: heroImgScale }}
           className="absolute inset-0 will-change-transform"
@@ -270,16 +270,16 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
           <LazyImage
             src={heroImage}
             alt={restaurantName}
-            className="w-full h-full"
+            className="w-full h-full object-cover object-[78%_center] scale-[1.55] origin-[78%_center]"
             loading="eager"
           />
         </motion.div>
         {/* Gradient sirf neeche gehra hai jahan naam/chips hain — banner
             ka darmiyan wala hissa saaf dikhta hai, text tasveer ko
             nahi dhakta. */}
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/15 to-black/25" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#2b0714]/45 via-transparent to-black/10" />
 
-        <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+        <div className="hidden">
           <button
             type="button"
             onClick={onBack}
@@ -293,7 +293,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
 
         <motion.div
           style={reducedMotion ? undefined : { opacity: heroTextOpacity, y: heroTextY }}
-          className="absolute bottom-3 left-3 right-3 text-white will-change-transform"
+          className="hidden"
         >
           <h1 className="text-xl sm:text-2xl font-black tracking-tight leading-tight truncate drop-shadow">
             {restaurantName}
@@ -350,7 +350,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
             aa jata hai taake wapas jane ka rasta na khoye. */}
         <div
           id="restaurant-menu-top"
-          className="sticky top-2 z-30 mx-1.5 space-y-1.5 rounded-[20px] border border-[#7a0030]/70 bg-[#17171f]/95 p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md scroll-mt-2"
+          className="sticky top-2 z-30 mx-1.5 space-y-1.5 rounded-[20px] border border-[#7a0030]/70 bg-[#3a0a1e]/95 p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md scroll-mt-2"
         >
           <div className="flex items-center">
             <div
@@ -503,7 +503,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               aria-label={section.category}
               className="scroll-mt-[112px]"
             >
-              <h2 className="pt-2 pb-2.5 text-sm font-black tracking-tight text-white sm:text-base">
+              <h2 className="mt-2 flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-3 py-2.5 text-[16px] font-black tracking-tight text-white backdrop-blur sm:text-base">
                 {section.category}
                 <span className="ml-2 text-[11px] font-bold tabular-nums text-white/45">
                   {section.dishes.length} items
@@ -527,7 +527,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
           <button
             type="button"
             onClick={onViewCart}
-            className="flex min-h-[52px] w-full items-center justify-between rounded-2xl border border-white/20 bg-[#ff0f6b]/95 px-5 py-3.5 text-sm font-black text-white shadow-xl shadow-[#7a0030]/50 backdrop-blur-md transition-[background-color,transform] duration-180 hover:bg-[#e6005f] active:scale-[0.98] cursor-pointer"
+            className="flex min-h-[52px] w-full items-center justify-between rounded-2xl border border-white/20 bg-gradient-to-r from-[#ff0f6b] to-[#ff6a00] px-5 py-3.5 text-sm font-black text-white shadow-xl shadow-[#7a0030]/50 backdrop-blur-md transition-[background-color,transform] duration-180 hover:bg-[#e6005f] active:scale-[0.98] cursor-pointer"
           >
             <span className="inline-flex items-center gap-2 min-w-0">
               <span
