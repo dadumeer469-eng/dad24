@@ -102,12 +102,12 @@ function queueWelcomeOnFirstTap() {
 
 export function playVoice(src: string) {
   if (typeof window === 'undefined') return;
-  if (current && !current.paused && !current.ended) return;
+  if (current && !current.paused && !current.ended) { try { current.pause(); } catch { /* ignore */ } } // direction voice har dafa aaye
   const token = ++playToken;
   void (async () => {
     const url = await cacheVoice(src);
     if (token !== playToken) return;
-    if (current && !current.paused && !current.ended) return;
+    if (current && !current.paused && !current.ended) { try { current.pause(); } catch { /* ignore */ } } // direction voice har dafa aaye
     try {
       const a = new Audio(url || src);
       a.preload = 'auto';
