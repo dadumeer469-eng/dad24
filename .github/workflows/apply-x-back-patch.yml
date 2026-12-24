@@ -1,0 +1,21 @@
+name: Apply X BACK patch
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply patch and clean up
+        run: |
+          set -e
+          git apply --whitespace=fix dadu-cart-x-back-fix.patch || patch -p1 --fuzz=3 < dadu-cart-x-back-fix.patch
+          rm dadu-cart-x-back-fix.patch .github/workflows/apply-x-back-patch.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --stat
+          git commit -m "Fix cart X BACK touch: z-9000, drag false, header/footer z-20, X/BACK z-30, mp3 denylist"
+          git push
