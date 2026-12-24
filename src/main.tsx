@@ -17,12 +17,12 @@ installAlertToastBridge(); preloadVoices(); if(window.location.pathname.startsWi
 
 // Register PWA service worker with auto-update checks
 try {
-  const updateSW = registerSW({
+  registerSW({ // FIX: naya deploy = khud reload NAHI; naya version agli visit par lagega, cart/checkout safe
     immediate: true,
     // Naya deploy aate hi page khud fresh ho jaye — purana cached version
     // (purane checkout sections waghera) user ko na dikhe.
-    onNeedRefresh() {
-      if (/^\/(admin|restaurant|rider)(\/|$)/.test(window.location.pathname)) return; updateSW(true).catch(() => { if (!/^\/(admin|restaurant|rider)(\/|$)/.test(window.location.pathname)) window.location.reload(); });
+    onNeedRefresh() { return; // reload nahi — naya version agli visit par
+      if (/^\/(admin|restaurant|rider)(\/|$)/.test(window.location.pathname)) return; Promise.resolve().catch(() => { if (!/^\/(admin|restaurant|rider)(\/|$)/.test(window.location.pathname)) window.location.reload(); });
     },
     onRegisteredSW(_swUrl, registration) {
       if (!registration) return;
@@ -33,7 +33,7 @@ try {
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) checkUpdate();
       });
-      window.setInterval(checkUpdate, 60 * 1000);
+      window.setInterval(checkUpdate, 30 * 60 * 1000);
     },
   });
 } catch {

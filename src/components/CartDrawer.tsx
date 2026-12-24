@@ -487,7 +487,7 @@ export default function CartDrawer({
     }
   }, [wizardStep]);
 
-  const totalFoodItemsPrice = cartItems.reduce((acc, item) => acc + item.price * item.quantity, 0);
+  const totalFoodItemsPrice = cartItems.reduce((acc, item) => acc + item.price * item.quantity, 0); useEffect(() => { if (totalFoodItemsPrice >= MIN_ORDER_RS) setCheckoutError((e) => (e && e.includes(MIN_ORDER_TEXT) ? null : e)); }, [totalFoodItemsPrice]); // FIX: minimum poora hote hi purani warning khud hat jaye
   
   // Checking if there are only services or foods in the cart
   const hasFood = cartItems.some((item) => item.type === "food");

@@ -991,7 +991,7 @@ export function TrendingNow({
 }: TrendingNowProps) {
   const vendorImages = useVendorImageByName(dishes);
   const visibleRestaurants = DIRECTORY_RESTAURANTS.filter(
-    (r) => !hiddenRestaurantKeys?.has(restaurantNameKey(r.name)),
+    (r) => !hiddenRestaurantKeys?.has(restaurantNameKey(r.name)) && (!dishCounts || (dishCountFor(dishCounts, r.name) ?? 0) > 0), // FIX: khali menu wala restaurant (Foodpanda) Trending me na dikhe
   );
   if (visibleRestaurants.length === 0) return null;
 
