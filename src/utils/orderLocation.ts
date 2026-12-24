@@ -83,42 +83,8 @@ async function permissionState(): Promise<string | null> {
  * saath order aage barhaye, order roke nahi.
  */
 export async function getCurrentOrderCoords(): Promise<OrderCoords | null> {
-  try {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      return null;
-    }
-    const perm = await permissionState();
-    if (perm === "denied") return null;
-    // In-app browser me prompt nahi aayega; pehle se granted na ho to
-    // intezaar kiye baghair order aage barhao.
-    if (isInAppBrowser() && perm !== "granted") return null;
-
-    return await new Promise<OrderCoords | null>((resolve) => {
-      let settled = false;
-      const finish = (coords: OrderCoords | null) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(watchdog);
-        resolve(coords);
-      };
-      const watchdog = setTimeout(() => finish(null), GPS_WATCHDOG_MS);
-      try {
-        navigator.geolocation.getCurrentPosition(
-          (pos) => finish(validCoords(pos.coords.latitude, pos.coords.longitude)),
-          () => finish(null),
-          {
-            enableHighAccuracy: false,
-            timeout: GPS_TIMEOUT_MS,
-            // Ek minute tak ki cached current location chalegi; is se
-            // purani pin current nahi kehlayegi.
-            maximumAge: 60000,
-          },
-        );
-      } catch {
-        finish(null);
-      }
-    });
-  } catch {
-    return null;
-  }
+  // User hukm 24 Dec 2026: kisi bhi customer se current location nahi
+  // mangni, kisi bhi step par. Order sirf naam/number/likhe address se
+  // jata hai, WhatsApp me pin nahi jati.
+  return null;
 }

@@ -1225,18 +1225,7 @@ export default function App() {
   // if location is already on, the prompt/modal goes away instantly.
   // The location is saved ONCE when the site opens and reused for 2 hours
   // — it is NOT re-fetched on every visit, so Firebase stays within limits.
-  const [globalCoords, setGlobalCoords] = useState<{ latitude: number; longitude: number } | null>(() => {
-    try {
-      const raw = typeof window !== "undefined" ? localStorage.getItem("dadu_coords") : null;
-      if (!raw) return null;
-      const saved = JSON.parse(raw) as { latitude: number; longitude: number; at?: number };
-      if (!saved || typeof saved.latitude !== "number" || typeof saved.longitude !== "number") return null;
-      if (saved.at && Date.now() - saved.at > 24 * 60 * 60 * 1000) return null;
-      return { latitude: saved.latitude, longitude: saved.longitude };
-    } catch {
-      return null;
-    }
-  });
+  const [globalCoords, setGlobalCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [showLocationPrompt, setShowLocationPrompt] = useState(false);
   const [locationPromptDismissed, setLocationPromptDismissed] = useState(false);
   const [locationRequiredForOrder, setLocationRequiredForOrder] = useState(false);
@@ -1274,13 +1263,12 @@ export default function App() {
         localStorage.setItem("dadu_guest_checkout", JSON.stringify(payload.guest));
       } catch {}
     }
-    setLocationRequiredForOrder(restoredCart.length > 0);
-    setShowLocationPrompt(true);
+    setLocationRequiredForOrder(false);
     setToastNotification({
       title: "Chrome me khul gaya",
       message: payload.cartDropped
         ? "Cart boht bara tha, link me nahi aaya — khana dobara add kar dein. Naam/number/address aa gaya hai."
-        : "Aapka cart aur detail waisa hi aa gaya hai. Ab GPS location dabayein.",
+        : "Aapka cart aur detail waisa hi aa gaya hai. Address likh kar order kar dein.",
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1593,88 +1581,20 @@ export default function App() {
     return userDistanceFromBase > deliverySettings.riderRangeKm;
   }, [userDistanceFromBase, deliverySettings]);
 
-  // Save coords to state + localStorage (2-hour freshness) in one place
-  const saveCoords = (coords: { latitude: number; longitude: number }) => {
-    setGlobalCoords(coords);
-    try {
-      localStorage.setItem(
-        "dadu_coords",
-        JSON.stringify({ ...coords, at: Date.now() }),
-      );
-    } catch {}
-  };
-
-  // Hydrate GPS silently from the user's saved profile location (no browser popup).
-  useEffect(() => {
-    if (globalCoords) return;
-    const savedLat = currentUser?.savedLocation?.lat;
-    const savedLng = currentUser?.savedLocation?.lng;
-    if (typeof savedLat === "number" && typeof savedLng === "number" && savedLat !== 0 && savedLng !== 0) {
-      saveCoords({ latitude: savedLat, longitude: savedLng });
-    }
-  }, [currentUser?.savedLocation?.lat, currentUser?.savedLocation?.lng, globalCoords]);
-
-  // ORDER-TIME GPS: Do NOT prompt GPS on homepage load. Basket se
-  // delivery step par jate hi peeche (background me) ek baar location
-  // le lo taake order dabane par intezaar na ho. Helper
-  // (utils/orderLocation) me sakht watchdog hai aur Facebook in-app
-  // browser me permission pehle se granted na ho to prompt ka intezaar
-  // hi nahi hota — pehle yahan permissions.query() par koi timeout
-  // nahi tha, FB WebView me wo callback wapas aata hi nahi tha aur
-  // location par click karne se kuch hota hi nahi tha.
+  // Customer ki current location kabhi nahi mangni (user, 24 Dec 2026).
+  // saveCoords jaan-boojh kar khaali hai: purani saved pin bhi istemal
+  // nahi hogi, order sirf likhe address se jayega.
+  const saveCoords = (_coords: { latitude: number; longitude: number }) => {};
   const orderLocationTriedRef = useRef(false);
-  const requestOrderLocationOnce = () => {
-    if (globalCoords || orderLocationTriedRef.current) return;
-    orderLocationTriedRef.current = true;
-    void getCurrentOrderCoords().then((coords) => {
-      if (coords) {
-        saveCoords(coords);
-        setShowLocationPrompt(false);
-        setLocationRequiredForOrder(false);
-      }
-    });
-  };
+  const requestOrderLocationOnce = () => {};
 
   // Location sheet ka GPS button (aur voice/chat ka location button).
   // Kuch second me faisla: location mile to sheet band, na mile to
   // false — sheet khud address likhne par le jati hai. Sheet ke bahir
   // se bulaya jaye to nakami par sheet khul jati hai taake tap bekaar
   // na jaye.
-  const requestLocation = async (fromModal = false): Promise<boolean> => {
-    // Facebook in-app me GPS prompt aata hi nahi: location dabaye to
-    // Chrome kholo, cart/naam/number/address link ke saath le jao.
-    // Chrome na khule to sheet waisi hi rahegi, address likh kar order
-    // ho sakta hai — order rukta nahi.
-    let guestDetail = { name: "", phone: "", address: "" };
-    try {
-      const rawGuest = localStorage.getItem("dadu_guest_checkout");
-      if (rawGuest) guestDetail = { ...guestDetail, ...JSON.parse(rawGuest) };
-    } catch {}
-    if (
-      openInChromeFromInApp({
-        v: 1,
-        cart: slimCartForTransfer(cartItems as Array<Record<string, any>>),
-        guest: guestDetail,
-        manual: manualAddress,
-      })
-    ) {
-      setToastNotification({
-        title: "Chrome khul raha hai",
-        message:
-          "GPS Facebook me nahi chalta, is liye Chrome khol rahe hain. Cart aur detail waisa hi milega. Chrome na khule to yahin address likh dein.",
-      });
-      return true;
-    }
-    const coords = await getCurrentOrderCoords();
-    if (coords) {
-      saveCoords(coords);
-      setShowLocationPrompt(false);
-      setLocationRequiredForOrder(false);
-      return true;
-    }
-    if (!fromModal) {
-      setShowLocationPrompt(true);
-    }
+  const requestLocation = async (_fromModal = false): Promise<boolean> => {
+    // Current location mangna band hai — address likhna hi rasta hai.
     return false;
   };
 
@@ -7332,7 +7252,7 @@ export default function App() {
                     street: currentUser.savedLocation.street || "",
                   }
                 : manualAddress ||
-                  (globalCoords ? { area: "GPS Live Location · Dadu", street: "" } : undefined)
+                  undefined
             }
           />
         </Suspense>
@@ -7371,7 +7291,7 @@ export default function App() {
                     street: currentUser.savedLocation.street || "",
                   }
                 : manualAddress ||
-                  (globalCoords ? { area: "GPS Live Location · Dadu", street: "" } : undefined)
+                  undefined
             }
           />
         </Suspense>
@@ -7437,9 +7357,9 @@ export default function App() {
             manualAddress
               ? `${manualAddress.area}, ${manualAddress.street}`
               : currentUser?.address ||
-                (globalCoords ? "GPS Live Location · Dadu" : undefined)
+                undefined
           }
-          hasLocation={Boolean(globalCoords || manualAddress || (currentUser?.address && currentUser.address.trim().length >= 6))}
+          hasLocation={Boolean(manualAddress || (currentUser?.address && currentUser.address.trim().length >= 6))}
         />
       )}
 

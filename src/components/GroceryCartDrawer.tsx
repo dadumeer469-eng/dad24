@@ -442,7 +442,7 @@ export default function GroceryCartDrawer({
     if (!userCoords && !hasManualAddress) {
       setIsEditingAddress(true);
       onRequireLocation?.();
-      return "Aapka order sahi address par pahunche, is liye location zaroori hai. Apni location on karein ya complete Dadu address enter karein.";
+      return "Complete Dadu address enter karein taake order sahi jagah pahunche.";
     }
     const cleanPhone = (phoneInput || currentUser.phone || "").replace(/\D/g, "");
     if (!/^03\d{9}$/.test(cleanPhone)) return "Please enter a valid 11-digit mobile number (03XXXXXXXXX).";
@@ -501,7 +501,7 @@ export default function GroceryCartDrawer({
     const hasManualAddress = currentAddr.length >= 6;
     if (!userCoords && !hasManualAddress) {
       setIsEditingAddress(true);
-      setCheckoutError("Aapka order sahi address par pahunche, is liye location zaroori hai. Apni location on karein ya complete Dadu address enter karein.");
+      setCheckoutError("Complete Dadu address enter karein taake order sahi jagah pahunche.");
       onRequireLocation?.();
       setWizardStep(2);
       return;
@@ -545,56 +545,7 @@ export default function GroceryCartDrawer({
     const finalArea = parts[0]?.trim() || currentAddr || "Dadu City";
     const finalStreet = parts.slice(1).join(",")?.trim() || "Dadu";
 
-    let activeCoords = userCoords;
-    if (!activeCoords && currentUser?.savedLocation?.lat && currentUser?.savedLocation?.lng) {
-      activeCoords = { latitude: currentUser.savedLocation.lat, longitude: currentUser.savedLocation.lng };
-    }
-
-    if (!activeCoords && typeof navigator !== "undefined" && navigator.geolocation) {
-      let canSilentlyReadGps = false;
-      try {
-        const perm = await (navigator as any).permissions?.query({ name: "geolocation" });
-        if (perm?.state === "granted") {
-          canSilentlyReadGps = true;
-        } else if (perm?.state !== "denied" && localStorage.getItem("dadu_order_gps_prompted_once") !== "1") {
-          localStorage.setItem("dadu_order_gps_prompted_once", "1");
-          canSilentlyReadGps = true;
-        }
-      } catch {
-        try {
-          if (localStorage.getItem("dadu_order_gps_prompted_once") !== "1") {
-            localStorage.setItem("dadu_order_gps_prompted_once", "1");
-            canSilentlyReadGps = true;
-          }
-        } catch {}
-      }
-
-      if (canSilentlyReadGps) {
-        try {
-          const coords = await new Promise<{ latitude: number; longitude: number }>((resolve, reject) => {
-            const timer = setTimeout(() => reject(new Error("GPS timeout")), 700);
-            navigator.geolocation.getCurrentPosition(
-              (pos) => {
-                clearTimeout(timer);
-                resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
-              },
-              (err) => {
-                clearTimeout(timer);
-                reject(err);
-              },
-              { enableHighAccuracy: false, timeout: 650, maximumAge: 300000 }
-            );
-          });
-          activeCoords = coords;
-        } catch {
-          // Proceed with verified manual Dadu address
-        }
-      }
-    }
-
-    if (!activeCoords && hasManualAddress) {
-      activeCoords = { latitude: 26.7322, longitude: 67.7771 };
-    }
+    const activeCoords: { latitude: number; longitude: number } | undefined = undefined;
 
     try {
       await onPlaceGroceryOrder({
@@ -994,9 +945,7 @@ export default function GroceryCartDrawer({
                   <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3.5 rounded-xl flex flex-col items-center text-center gap-2">
                     <MapPin className={`w-5 h-5 ${locationTimedOut ? "text-[#E21B70]" : "text-zinc-500 dark:text-zinc-400 animate-pulse"}`} />
                     <p className="text-zinc-800 dark:text-zinc-200 text-xs font-bold">
-                      {locationTimedOut
-                        ? "GPS unavailable — proceed smoothly with your manual Dadu address!"
-                        : "Checking optional GPS signal..."}
+                      "Apna delivery address likhein, order usi par aayega."
                     </p>
                     <button
                       type="button"

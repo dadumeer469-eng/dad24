@@ -31,7 +31,7 @@ const LocationPermissionModal: React.FC<LocationPermissionModalProps> = ({
   onPickOnMap,
   requireForOrder = false,
 }) => {
-  const [showManual, setShowManual] = useState(false);
+  const [showManual, setShowManual] = useState(true);
   const [area, setArea] = useState(DADU_AREAS[0]);
   const [street, setStreet] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -92,10 +92,10 @@ const LocationPermissionModal: React.FC<LocationPermissionModalProps> = ({
             <MapPin className="w-6 h-6 text-white" />
           </div>
           <h3 className="text-lg font-black leading-snug">
-            {requireForOrder ? "Delivery Location Required" : "Set Your Delivery Location"}
+            {requireForOrder ? "Delivery Address Required" : "Set Your Delivery Address"}
           </h3>
           <p className="text-xs font-medium text-pink-100 mt-1">
-            Write your address or share your GPS location so our rider reaches your door quickly.
+            Write your address so our rider reaches your door quickly.
           </p>
         </div>
 
@@ -111,30 +111,6 @@ const LocationPermissionModal: React.FC<LocationPermissionModalProps> = ({
                 Enter Address Manually
               </button>
 
-              <button
-                type="button"
-                onClick={handleGps}
-                disabled={gpsBusy}
-                className="w-full py-3 px-4 rounded-2xl bg-pink-50 hover:bg-pink-100 text-[#D70F64] font-black text-sm flex items-center justify-center gap-2 border border-pink-200 transition-colors disabled:opacity-70"
-              >
-                {gpsBusy ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Navigation className="w-4 h-4" />
-                )}
-                {gpsBusy
-                  ? "Location dhoond rahe hain..."
-                  : "Use My Current GPS Location"}
-              </button>
-
-              <button
-                type="button"
-                onClick={onPickOnMap}
-                className="w-full py-3 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm flex items-center justify-center gap-2 transition-colors"
-              >
-                <Map className="w-4 h-4" />
-                Pin Location on Map
-              </button>
 
               {!requireForOrder && (
                 <button

@@ -282,7 +282,7 @@ export default function FoodpandaHeader({
   const resolvedLocationText =
     (locationLabel && locationLabel.trim()) ||
     (user?.address && user.address.trim()) ||
-    "Set location";
+    "Address likhein";
 
   return (
     <>
@@ -344,12 +344,12 @@ export default function FoodpandaHeader({
               type="button"
               onClick={() => onOpenLocation?.()}
               className="min-h-[44px] flex items-center gap-1 px-2 py-1.5 rounded-full bg-white/20 hover:bg-white/25 transition-[color,background-color,border-color,transform,opacity] duration-180 active:scale-[0.97] active:brightness-110 text-left min-w-0 max-w-[280px] sm:max-w-[320px] cursor-pointer"
-              title="Change delivery location"
+              title="Change delivery address"
             >
               <MapPin className="w-3.5 h-3.5 text-white shrink-0" />
               <div className="min-w-0 flex-1">
                 <span className="block text-[11px] font-semibold text-white/90 leading-none">
-                  {hasLocation ? "Delivering to" : "Location required"}
+                  {hasLocation ? "Delivering to" : "Delivery address"}
                 </span>
                 <span className="flex items-center gap-1 text-[13px] font-semibold text-white truncate mt-0.5">
                   <span className="truncate">{resolvedLocationText}</span>

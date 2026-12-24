@@ -164,21 +164,9 @@ export function resolveRestaurantWhatsAppNumber(
   return "";
 }
 
-function resolveGoogleMapsLocationUrl(order: any): string {
-  const directLink = order?.location?.googleMapsLink;
-  if (typeof directLink === "string" && directLink.trim()) {
-    return directLink.trim();
-  }
-  const lat = order?.location?.lat ?? order?.userCoords?.latitude;
-  const lng = order?.location?.lng ?? order?.userCoords?.longitude;
-  if (
-    typeof lat === "number" &&
-    typeof lng === "number" &&
-    Number.isFinite(lat) &&
-    Number.isFinite(lng)
-  ) {
-    return `https://maps.google.com/?q=${lat},${lng}`;
-  }
+function resolveGoogleMapsLocationUrl(_order: any): string {
+  // User hukm 24 Dec 2026: WhatsApp order me pin location nahi jayegi,
+  // sirf naam, number aur likha hua pata.
   return "";
 }
 

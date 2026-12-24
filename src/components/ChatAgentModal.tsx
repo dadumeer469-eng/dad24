@@ -364,7 +364,7 @@ export default function ChatAgentModal({
         ) {
           locationPromptFiredRef.current = true;
           action = "location";
-          onRequestLocation();
+          /* location mangna band hai */
         } else if (!userPhone && !enteredPhone && /نمبر|number/i.test(say)) {
           // Phone missing and the agent asked for the number — inline input.
           action = "phone";
@@ -540,17 +540,7 @@ export default function ChatAgentModal({
                   {m.text}
                 </div>
                 {/* Inline actions under an agent message */}
-                {m.role === "assistant" && m.action === "location" && (
-                  <button
-                    type="button"
-                    onClick={onRequestLocation}
-                    className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-[#E21B70] px-3.5 py-2 text-[13px] font-bold text-white shadow active:scale-95"
-                  >
-                    <MapPin className="h-4 w-4" />
-                    Apni Location On Karein
-                  </button>
-                )}
-                {m.role === "assistant" && m.action === "signin" && (
+                                {m.role === "assistant" && m.action === "signin" && (
                   <button
                     type="button"
                     onClick={() => {

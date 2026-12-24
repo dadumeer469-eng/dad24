@@ -686,7 +686,7 @@ export default function CartDrawer({
     if (!userCoords && !hasManualAddress) {
       setIsEditingAddress(true);
       onRequireLocation?.();
-      return "Aapka order sahi address par pahunche, is liye location zaroori hai. Apni location on karein ya complete Dadu address enter karein.";
+      return "Complete Dadu address enter karein taake order sahi jagah pahunche.";
     }
     const cleanPhone = (phoneInput || currentUser?.phone || "").replace(/\D/g, "");
     if (!/^03\d{9}$/.test(cleanPhone)) return "Mobile number sahi nahi hai — 11 digit ka number likhein, masalan 03XXXXXXXXX.";
@@ -811,7 +811,7 @@ export default function CartDrawer({
     // Strict location requirement: must have GPS coords OR valid entered/saved address
     const hasManualAddress = currentAddr.length >= 6;
     if (!userCoords && !hasManualAddress) {
-      setCheckoutError("Aapka order sahi address par pahunche, is liye location zaroori hai. Apni location on karein ya complete Dadu address enter karein.");
+      setCheckoutError("Complete Dadu address enter karein taake order sahi jagah pahunche.");
       setSubmitting(false);
       onRequireLocation?.();
       setWizardStep(2);
@@ -880,23 +880,7 @@ export default function CartDrawer({
     // WhatsApp 2-3 second baad khulta tha. Pin na ho to likha hua
     // pata jata hai, order nahi rukta. Sheher ke center ki nakli pin
     // kabhi nahi bhejte, warna rider ghalat jagah pahunchega.
-    let activeCoords: { latitude: number; longitude: number } | undefined =
-      userCoords || undefined;
-    if (
-      !activeCoords &&
-      typeof currentUser?.savedLocation?.lat === "number" &&
-      typeof currentUser?.savedLocation?.lng === "number" &&
-      // Purane code ki save ki hui nakli default pin asal ghar nahi hai.
-      !(
-        currentUser.savedLocation.lat === 26.7341 &&
-        currentUser.savedLocation.lng === 67.7795
-      )
-    ) {
-      activeCoords = {
-        latitude: currentUser.savedLocation.lat,
-        longitude: currentUser.savedLocation.lng,
-      };
-    }
+    const activeCoords: { latitude: number; longitude: number } | undefined = undefined;
 
     try {
       await onPlaceOrder({
@@ -1612,9 +1596,7 @@ export default function CartDrawer({
                   <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3.5 rounded-xl flex flex-col items-center text-center gap-2">
                     <MapPin className={`w-5 h-5 ${locationTimedOut ? "text-[#E21B70]" : "text-zinc-500 dark:text-zinc-400 animate-pulse"}`} />
                     <p className="text-zinc-800 dark:text-zinc-200 text-xs font-bold">
-                      {locationTimedOut
-                        ? "GPS unavailable — proceed smoothly with your manual Dadu address!"
-                        : "Checking optional GPS signal..."}
+                      "Apna delivery address likhein, order usi par aayega."
                     </p>
                     <button
                       type="button"

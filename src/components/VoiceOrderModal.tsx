@@ -892,7 +892,7 @@ export default function VoiceOrderModal({
             say.includes("لوکیشن آن"))
         ) {
           locationPromptFiredRef.current = true;
-          onRequestLocation();
+          /* location mangna band hai */
         }
         // Phone missing and the agent just asked for the number — show the
         // stylish number popup right here in the call.
