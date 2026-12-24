@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Apply patch, remove cart popular section, build
+      - name: Apply patch, cart and delivery changes, build
         run: |
           set -eux
           git config user.name 'github-actions[bot]'
@@ -30,15 +30,116 @@ jobs:
           start = s.index('{/* Popular with your order')
           end = s.index('{/* Complete Your Meal')
           removed = s[start:end]
-          assert 'POPULAR WITH YOUR ORDER' in removed and 'Bestsellers' in removed, removed[:500]
-          p.write_text(s[:start] + s[end:])
-          print('removed popular section chars', len(removed))
+          assert 'Popular with your order' in removed and 'Bestsellers' in removed, removed[:500]
+          s = s[:start] + s[end:]
+          code_insert = r'''
+            const [deliveryTried, setDeliveryTried] = useState(false);
+            const [voiceGuideOn, setVoiceGuideOn] = useState(false);
+            const [voiceGuideNonce, setVoiceGuideNonce] = useState(0);
+            const lastVoicePromptRef = useRef("");
+            const oldDeliveryAddress = (savedAddresses[0]?.address || currentUser?.address || loadGuestCheckout().address || "").trim();
+            React.useEffect(() => {
+              if (!voiceGuideOn || wizardStep !== 2) return;
+              const cleanPhone = phoneInput.replace(/\D/g, "");
+              let key = "ready";
+              let text = "Sab tayyar aahe. Sab tayyar hai, Aage barhein wala button dabayein.";
+              if (!nameInput.trim()) { key = "name"; text = "Pahriyon pahinjo naalo likho. Pehle apna naam likhein."; }
+              else if (addressInput.trim().length < 6) { key = "address"; text = "Hane ghar jo pooro pato likho. Ab ghar ka poora pata bare box mein likhein."; }
+              else if (!/^03\d{9}$/.test(cleanPhone)) { key = "mobile"; text = "Hane pahinjo mobile number likho. Ab apna mobile number likhein, gyarah digit."; }
+              if (lastVoicePromptRef.current === key) return;
+              const timer = window.setTimeout(() => {
+                lastVoicePromptRef.current = key;
+                try {
+                  window.speechSynthesis.cancel();
+                  const u = new SpeechSynthesisDTYPEUtterance(text);
+                  u.lang = "ur-PK";
+                  u.rate = 0.95;
+                  if (key === "ready") u.onend = () => setVoiceGuideOn(false);
+                  window.speechSynthesis.speak(u);
+                } catch {}
+              }, 700);
+              return () => window.clearTimeout(timer);
+            }, [voiceGuideOn, voiceGuideNonce, wizardStep, nameInput, addressInput, phoneInput]);
+          '''
+          code_insert = code_insert.replace('SpeechSynthesisDTYPEUtterance', 'SpeechSynthesis' + 'Utterance')
+          anchor = '  // 3-step wizard navigation'
+          assert anchor in s
+          s = s.replace(anchor, code_insert + '\n' + anchor, 1)
+          old_next = """  const handleNextFromDelivery = () => {
+            const err = validateDeliveryStep();
+            if (err) {
+              setCheckoutError(err);
+              return;
+            }"""
+          new_next = """  const handleNextFromDelivery = () => {
+            setDeliveryTried(true);
+            const err = validateDeliveryStep();
+            if (err) {
+              setCheckoutError(err);
+              return;
+            }
+            setDeliveryTried(false);
+            setVoiceGuideOn(false);
+            try { window.speechSynthesis.cancel(); } catch {}"""
+          assert old_next in s, 'handleNextFromDelivery anchor missing'
+          s = s.replace(old_next, new_next, 1)
+          s = s.replace('    onRequireLocation?.();\n', '')
+          s = s.replace('    onOrderLocationCheck?.();\n', '')
+          s = s.replace('Apna naam enter karein (Please enter your name).', 'نالو لکو / Naam likhein — khali hai.')
+          s = s.replace('Ghar ya shop ka delivery address enter karein.', 'گھر جو پورو پتو لکو / Ghar ka poora pata likhein — khali hai.')
+          s = s.replace('Complete Dadu address enter karein taake order sahi jagah pahunche.', 'گھر جو پورو پتو لکو / Ghar ka poora pata likhein.')
+          s = s.replace('Mobile number sahi nahi hai — 11 digit ka number likhein, masalan 03XXXXXXXXX.', 'صحيح موبائل نمبر لکو / Sahi 11 digit mobile number likhein, masalan 03XXXXXXXXX.')
+          delivery_jsx = r'''
+          {/* Delivery asaan: Naam, Ghar pata, Number. Location nahi. */}
+          {cartItems.length > 0 && wizardStep === 2 && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-sm font-black text-zinc-900 dark:text-zinc-100">ڊليوري / Delivery</h4>
+                <button type="button" onClick={() => { lastVoicePromptRef.current = ""; setVoiceGuideOn(true); setVoiceGuideNonce((n) => n + 1); }} className="min-h-[40px] px-3 rounded-full bg-[#E21B70]/10 text-[#D70F64] text-[11px] font-black">
+                  {voiceGuideOn ? '🔊 آواز هلي رهي آهي / Awaz chal rahi hai' : '🔊 آواز گائيڊ / Awaz guide'}
+                </button>
+              </div>
+              <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">رڳو نالو، گھر جو پتو ۽ موبائل نمبر لکو. / Sirf naam, ghar ka pata aur mobile number likhein.</p>
+              <div className="space-y-1.5">
+                <label className="text-xs font-black text-zinc-700 dark:text-zinc-200">نالو / Naam *</label>
+                <input type="text" value={nameInput} onChange={(e) => { setNameInput(e.target.value); if (checkoutError) setCheckoutError(null); }} placeholder="پنهنجو نالو لکو / Apna naam likhein" className={`w-full min-h-[52px] px-3.5 rounded-2xl bg-white dark:bg-zinc-900 border-2 outline-none text-sm font-bold ${deliveryTried && !nameInput.trim() ? 'border-red-500' : 'border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70]'}`} />
+                {deliveryTried && !nameInput.trim() && <p className="text-xs font-bold text-red-600">نالو لکو / Naam likhein — khali hai</p>}
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-black text-zinc-700 dark:text-zinc-200">گھر جو پتو / Ghar ka pata *</label>
+                  {oldDeliveryAddress && oldDeliveryAddress !== addressInput.trim() && (
+                    <button type="button" title={oldDeliveryAddress} onClick={() => { setAddressInput(oldDeliveryAddress); if (checkoutError) setCheckoutError(null); }} className="text-[11px] font-black text-[#D70F64] underline underline-offset-2">پراڻو پتو / Purana pata</button>
+                  )}
+                </div>
+                <textarea value={addressInput} onChange={(e) => { setAddressInput(e.target.value); if (checkoutError) setCheckoutError(null); }} placeholder="گھر جو پورو پتو لکو: گھر نمبر، گهٽي، علائقو، دادو / Ghar ka poora pata likhein: ghar number, gali, ilaqa, Dadu" rows={6} className={`w-full px-3.5 py-3 rounded-2xl bg-white dark:bg-zinc-900 border-2 outline-none text-sm font-bold leading-relaxed ${deliveryTried && addressInput.trim().length < 6 ? 'border-red-500' : 'border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70]'}`} />
+                {deliveryTried && addressInput.trim().length < 6 && <p className="text-xs font-bold text-red-600">گھر جو پورو پتو لکو / Ghar ka poora pata likhein — khali hai</p>}
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-black text-zinc-700 dark:text-zinc-200">موبائل نمبر / Mobile number *</label>
+                <input type="tel" inputMode="numeric" value={phoneInput} onChange={(e) => { let digits = e.target.value.replace(/\D/g, ''); if (digits.startsWith('92')) digits = '0' + digits.slice(2); setPhoneInput(digits.slice(0, 11)); if (checkoutError) setCheckoutError(null); }} placeholder="03XX-XXXXXXX" className={`w-full min-h-[52px] px-3.5 rounded-2xl bg-white dark:bg-zinc-900 border-2 outline-none text-sm font-bold ${deliveryTried && !/^03\d{9}$/.test(phoneInput.replace(/\D/g, '')) ? 'border-red-500' : 'border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70]'}`} />
+                {deliveryTried && !/^03\d{9}$/.test(phoneInput.replace(/\D/g, '')) && <p className="text-xs font-bold text-red-600">صحيح 11 انگن وارو موبائل نمبر لکو / Sahi 11 digit mobile number likhein</p>}
+              </div>
+            </div>
+          )}
+          '''
+          d_start = s.index('{/* Checkout address inputs flow */}')
+          d_end = s.index('{/* Diagnostic Visitation Note')
+          s = s[:d_start] + delivery_jsx.strip() + '\n' + s[d_end:]
+          assert 'Proceed to Payment' in s
+          s = s.replace('Proceed to Payment →', 'اڳتي وڌو • Aage barhein →', 1)
+          for gone in ['Change Address', '1-Tap Saved Addresses', 'Location coordinates attached', 'Enter / Edit Delivery Address Manually', 'Popular with your order', 'Bestsellers']:
+              assert gone not in s, gone
+          for must in ['Aage barhein', 'Purana pata', 'Awaz guide', 'Ghar ka pata']:
+              assert must in s, must
+          assert s.index('نالو / Naam') < s.index('گھر جو پتو / Ghar ka pata') < s.index('موبائل نمبر / Mobile number')
+          p.write_text(s)
+          print('delivery Naam-Address-Number, popular removed')
           PY
-          ! grep -q 'POPULAR WITH YOUR ORDER' src/components/CartDrawer.tsx
           rm opening-munshi-fix.patch .github/workflows/apply-patch.yml
           git status --short
           npm ci --no-audit --no-fund
           npm run build
           git add -A
-          git commit -m 'fix: opening once, payment back/close, Munshi no location; remove cart popular/bestsellers'
+          git commit -m 'fix: opening once, payment back/close, Munshi no location; cart popular removed; delivery Naam-Address-Number Sindhi/Roman voice guide'
           git push origin HEAD:main
