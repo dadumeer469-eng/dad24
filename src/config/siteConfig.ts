@@ -31,7 +31,7 @@ export interface RestaurantDeliveryFees {
 export const RESTAURANT_DELIVERY_FEES: Record<string, RestaurantDeliveryFees> = {
   "puff & stuff cafe": { smallOrderFee: 200, standardFee: 150 },
   "the zavii's cafe": { smallOrderFee: 100, standardFee: 50 },
-  "d pizza food": { smallOrderFee: 120, standardFee: 70 },
+  "d pizza food": { smallOrderFee: 120, standardFee: 70 }, "foodpanda": { smallOrderFee: 120, standardFee: 70 },
 };
 export const DEFAULT_DELIVERY_FEES: RestaurantDeliveryFees = {
   smallOrderFee: SMALL_ORDER_DELIVERY_FEE_RS,
@@ -148,7 +148,7 @@ export const ORDERING_HOURS_TEXT = "4:00 PM – 12:00 AM";
  */
 export const RESTAURANT_HOURS_PKT: Record<string, { open: string; close: string; text: string }> = {
   "d pizza food": { open: "16:00", close: "00:00", text: "4:00 PM – 12:00 AM" },
-  "puff & stuff cafe": { open: "15:00", close: "01:00", text: "3:00 PM – 1:00 AM" },
+  "foodpanda": { open: "16:00", close: "00:00", text: "4:00 PM - 12:00 AM" }, "puff & stuff cafe": { open: "15:00", close: "01:00", text: "3:00 PM – 1:00 AM" },
   "the zavii's cafe": { open: "18:00", close: "03:00", text: "6:00 PM – 3:00 AM" },
 };
 
