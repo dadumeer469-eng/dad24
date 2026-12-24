@@ -13,7 +13,7 @@ const App = lazy(() => import('./App.tsx'));
 import AppToastBridge, { installAlertToastBridge } from './components/AppToastBridge.tsx';
 import './index.css';import { preloadVoices } from './utils/voiceGuide';
 
-installAlertToastBridge(); preloadVoices();
+installAlertToastBridge(); preloadVoices(); if(window.location.pathname.startsWith('/admin')){ document.title='Dadu Food Admin'; const m=document.querySelector('link[rel="manifest"]') as HTMLLinkElement|null; if(m) m.href='/manifest-admin.webmanifest'; }
 
 // Register PWA service worker with auto-update checks
 try {
