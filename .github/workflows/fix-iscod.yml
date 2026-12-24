@@ -10,12 +10,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Fix isCOD and male cart voices, build check
+      - name: Fix isCOD, male voices, small cart button, build check
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           grep -rnw "isCOD" src || echo "no isCOD found by grep"
-          grep -rn "voice-" src/components/CartDrawer.tsx | head -20 || true
           python3 - <<'PY'
           import pathlib, re
           for p in list(pathlib.Path('src').rglob('*.tsx')) + list(pathlib.Path('src').rglob('*.ts')):
@@ -27,24 +26,37 @@ jobs:
                       if 'isCOD' in line:
                           print('  ', line.strip()[:200])
                   if not defined:
-                      s2 = re.sub(r'\bisCOD\b', 'true /* COD */', s)
-                      p.write_text(s2)
+                      p.write_text(re.sub(r'\bisCOD\b', 'true /* COD */', s))
                       print('  replaced isCOD with true in', p)
           cart = pathlib.Path('src/components/CartDrawer.tsx')
           s = cart.read_text()
           old = "new Audio(`/voice-${key}.mp3`)"
           new = "new Audio(({ naam: '/dadu-voice-03-naam.mp3', address: '/dadu-voice-04-address.mp3', number: '/dadu-voice-05-number.mp3', ready: '/dadu-voice-07-order-whatsapp.mp3' } as Record<string, string>)[key] || `/voice-${key}.mp3`)"
           print('voice template count', s.count(old))
-          s = s.replace(old, new)
-          cart.write_text(s)
-          print('male cart voices mapped')
+          cart.write_text(s.replace(old, new))
+          nav_path = pathlib.Path('src/components/BottomNavBar.tsx')
+          nav = nav_path.read_text()
+          reps = [
+              ('fixed left-3 right-3 z-40 lg:left-1/2 lg:right-auto lg:w-[560px] lg:-translate-x-1/2', 'fixed left-3 right-3 z-40 lg:hidden'),
+              ('min-h-[68px]', 'min-h-[48px]'),
+              ('rounded-2xl px-5 py-3.5', 'rounded-2xl px-4 py-2.5'),
+              ('text-lg font-extrabold leading-tight', 'text-sm font-extrabold leading-tight'),
+              ('text-base font-bold text-white', 'text-xs font-semibold text-white/90'),
+              ('flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-lg font-black', 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-sm font-black'),
+          ]
+          for a, b in reps:
+              print('nav revert', a[:40], nav.count(a))
+              nav = nav.replace(a, b)
+          nav_path.write_text(nav)
+          print('small cart button restored')
           PY
           grep -rnw "isCOD" src || echo "isCOD gone"
+          grep -n "min-h-\[48px\]" src/components/BottomNavBar.tsx
           npm ci --ignore-scripts
           npx tsc --noEmit || echo "TSC ERRORS ABOVE (non-blocking)"
           npm run build
           git diff --stat
           rm -f .github/workflows/fix-iscod.yml
           git add -A
-          git commit -m "Fix isCOD not defined, male cart voices"
+          git commit -m "Fix isCOD, male cart voices, small cart button"
           git push origin main
