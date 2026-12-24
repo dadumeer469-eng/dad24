@@ -1,0 +1,76 @@
+name: Foodpanda pics one-time
+on:
+  push:
+    paths: [".github/workflows/foodpanda-pics.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract pics and rewire dishes
+        run: |
+          python3 - <<'PY'
+          import zipfile, os, re, pathlib
+          mapping = {f"fp_deal_{i:02d}": f"deal-{i:02d}" for i in range(1, 25)}
+          mapping.update({
+            "fp_pizza_small":"small-pizza","fp_pizza_regular":"regular-pizza","fp_pizza_large":"large-pizza","fp_pizza_xl":"xl-pizza","fp_pizza_jumbo":"jumbo-family-pizza",
+            "fp_burger_zinger":"zinger-burger","fp_burger_zinger_cheese":"zinger-cheese-burger","fp_burger_tower":"zinger-tower-burger","fp_burger_patty":"patty-burger",
+            "fp_broast_quarter":"chicken-broast-quarter","fp_broast_half":"chicken-broast-half","fp_broast_full":"chicken-broast-full",
+            "fp_nuggets":"chicken-nuggets","fp_wings":"hot-wings","fp_hot_shots":"hot-shot","fp_sandwich_cheese":"cheese-sandwich",
+            "fp_al_baik":"al-baik","fp_sandwich_chicken":"chicken-sandwich","fp_pizza_fries":"pizza-fries","fp_mayo_roll":"mayo-roll",
+            "fp_roll_zinger":"zinger-roll","fp_roll_tikka":"tikka-roll","fp_shawarma":"shawarma-roll","fp_roll_cheese":"cheese-roll",
+            "fp_roll_afghani":"afghani-roll","fp_roll_reshami":"reshami-kabab-roll","fp_pasta":"pasta","fp_chowmein":"chowmein",
+            "fp_macaroni":"macaroni","fp_lasagna":"lasagna"})
+          assert len(mapping) == 54, len(mapping)
+          expected = {v + ".jpg" for v in mapping.values()} | {"foodpanda-banner.jpg"}
+          dest = pathlib.Path("public/images/foodpanda")
+          dest.mkdir(parents=True, exist_ok=True)
+          found = {}
+          with zipfile.ZipFile("foodpanda-new-pics.zip") as z:
+              for n in z.namelist():
+                  base = os.path.basename(n)
+                  if base.lower().endswith(".jpg"):
+                      assert base not in found, base
+                      found[base] = n
+              assert set(found) == expected, (sorted(expected - set(found)), sorted(set(found) - expected))
+              for base, n in found.items():
+                  (dest / base).write_bytes(z.read(n))
+          print("extracted", len(found))
+          p = pathlib.Path("src/data/localDishes.ts")
+          s = p.read_text()
+          entries = ",".join(f'{k}:"{v}"' for k, v in mapping.items())
+          new_fp = 'const FP_IMG:Record<string,string>={' + entries + '};\nconst fp=(id:string,name:string,desc:string,price:number,cat:string):DishTuple=>[id,name,desc,price,cat,`/images/foodpanda/${FP_IMG[id]}.jpg`,"Foodpanda",true,{openingTime:"16:00",closingTime:"00:00"}];\n'
+          s2, n = re.subn(r'const fp=\(id:string.*?const FOODPANDA_DISHES', lambda m: new_fp + 'const FOODPANDA_DISHES', s, count=1, flags=re.S)
+          assert n == 1
+          start = s2.index("const FOODPANDA_DISHES")
+          end = s2.index("export const LOCAL_DISHES", start)
+          seg = s2[start:end]
+          seg, c1 = re.subn(r',(?:PIZ|BUR|BRO|ROL)\)', ')', seg)
+          seg, c2 = re.subn(r',"/images/[^"]+"\)', ')', seg)
+          print("removed old img args", c1, c2)
+          assert c1 + c2 == 54, (c1, c2)
+          assert "puff-stuff" not in seg and "d-pizza" not in seg
+          s2 = s2[:start] + seg + s2[end:]
+          s2, n = re.subn(r'LOCAL_DISHES_SYNCED_AT = \d+', 'LOCAL_DISHES_SYNCED_AT = 1798128000000', s2, count=1)
+          assert n == 1
+          p.write_text(s2)
+          p2 = pathlib.Path("src/components/DirectoryView.tsx")
+          t = p2.read_text()
+          old = 'imageUrl: "/images/puff-stuff/puff_pizza_tikka.webp"'
+          assert t.count(old) == 1, t.count(old)
+          p2.write_text(t.replace(old, 'imageUrl: "/images/foodpanda/foodpanda-banner.jpg"'))
+          os.remove("foodpanda-new-pics.zip")
+          os.remove(".github/workflows/foodpanda-pics.yml")
+          print("done")
+          PY
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Foodpanda: 54 nayi pics + banner, purani reused pics hata di"
+          git push
