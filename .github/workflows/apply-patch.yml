@@ -128,6 +128,7 @@ jobs:
           s = s[:f3] + '</div>' + s[f3_end:]
           s = re.sub(r'if \(paymentMethod === "Easypaisa"[^}]*\}', '', s, flags=re.S)
           s = '\n'.join(l for l in s.splitlines() if 'easypaisa' not in l.lower()) + '\n'
+          s=re.sub(r'const saved[^\n]*\n\s*\}\);\n','',s)
           assert s.count('const [paymentMethod, setPaymentMethod]') == 1, s.count('const [paymentMethod, setPaymentMethod]')
           assert 'Proceed to Payment' in s
           s = s.replace('Proceed to Payment →', 'اڳتي وڌو • Aage barhein → WhatsApp order (COD)', 1)
