@@ -3645,7 +3645,7 @@ export default function App() {
       lastPushedScreenRef.current = "exit_confirm";
     };
 
-    window.addEventListener("popstate", handlePopState);
+    window.addEventListener("popstate", handlePopState); const onOrderReturn=()=>{ try{ if(sessionStorage.getItem('dadu_order_placed')){ sessionStorage.removeItem('dadu_order_placed'); setIsCartOpen(false); setIsSuccessAnimationOpen(false); if(window.location.hash==='#cart') window.history.replaceState(null,'',window.location.pathname+window.location.search); } }catch{} }; window.addEventListener("pageshow", onOrderReturn); window.addEventListener("focus", onOrderReturn);
     return () => {
       window.removeEventListener("popstate", handlePopState);
     };
@@ -4390,7 +4390,7 @@ export default function App() {
 
       // Trigger success animation modal overlay
       setSuccessAnimationOrder(orderDoc as any);
-      if (window.location.hash === '#cart') window.history.replaceState(null, '', window.location.pathname + window.location.search); setIsSuccessAnimationOpen(true);
+      if (window.location.hash === '#cart') window.history.replaceState(null, '', window.location.pathname + window.location.search); setIsSuccessAnimationOpen(false); setIsCartOpen(false); try { sessionStorage.setItem('dadu_order_placed','1'); } catch {}
     } catch (err) {
       console.error(err);
       setToastNotification({
@@ -4731,7 +4731,7 @@ export default function App() {
     setCartItems([]);
     setIsCartOpen(false);
     setSuccessAnimationOrder(orderModel);
-    if (window.location.hash === '#cart') window.history.replaceState(null, '', window.location.pathname + window.location.search); setIsSuccessAnimationOpen(true);
+    if (window.location.hash === '#cart') window.history.replaceState(null, '', window.location.pathname + window.location.search); setIsSuccessAnimationOpen(false); setIsCartOpen(false); try { sessionStorage.setItem('dadu_order_placed','1'); } catch {}
 
     // Order record Firestore me peeche save hota hai — WhatsApp
     // khulne se pehle shuru kar dete hain taake page badalne par
