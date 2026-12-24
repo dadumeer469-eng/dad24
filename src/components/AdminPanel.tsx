@@ -565,7 +565,7 @@ export default function AdminPanel({
     | "settings"
   >("analytics");
   const [selectedRiderStatsId, setSelectedRiderStatsId] = useState<string | null>(null);
-  // Easypaisa verification in flight (order id) — disables the Verify /
+  // COD verification in flight (order id) — disables the Verify /
   // Reject buttons while a verification is running so a double-click
   // cannot double-verify or double-reject the same order.
   const [verifyingOrderId, setVerifyingOrderId] = useState<string | null>(null);
@@ -1526,7 +1526,7 @@ export default function AdminPanel({
 
   // Count unapproved pending orders and locked new users
   // Orders waiting for admin approval: grocery COD ("pending"), food COD ("placed") and
-  // Easypaisa orders awaiting receipt verification ("payment_verification_pending").
+  // COD orders awaiting receipt verification ("payment_verification_pending").
   const unapprovedOrdersCount = orders.filter((o) =>
     ["pending", "placed", "payment_verification_pending"].includes(o.status)
   ).length;
@@ -3754,8 +3754,8 @@ export default function AdminPanel({
   ) => {
     try {
       // Status machine guard: only the listed transitions are allowed.
-      // In particular an Easypaisa order awaiting verification can ONLY
-      // become confirmed via handleVerifyEasypaisaPayment (receipt
+      // In particular an COD order awaiting verification can ONLY
+      // become confirmed via handleVerifyCODPayment (receipt
       // checked) — the generic Confirmed button must never confirm it.
       const currentOrder = orders.find((o) => o.id === orderId);
       const fromStatus = currentOrder?.status;
@@ -3773,7 +3773,7 @@ export default function AdminPanel({
         !ALLOWED_TRANSITIONS[fromStatus].includes(nextStatus)
       ) {
         if (fromStatus === "payment_verification_pending" && nextStatus === "confirmed") {
-          alert("Easypaisa receipt verify kiye baghair order confirm nahi ho sakta. Pehle receipt verify karein.");
+          alert("COD receipt verify kiye baghair order confirm nahi ho sakta. Pehle receipt verify karein.");
         } else {
           alert(`Order ${fromStatus} se ${nextStatus} nahi ho sakta.`);
         }
@@ -3826,7 +3826,7 @@ export default function AdminPanel({
     }
   };
 
-  // Easypaisa payment verification: receipt confirmed -> order becomes confirmed
+  // COD payment verification: receipt confirmed -> order becomes confirmed
   const handleVerifyEasypaisaPayment = async (orderId: string) => {
     if (verifyingOrderId === orderId) return; // double-tap guard
     const targetOrder = orders.find((o) => o.id === orderId);
@@ -3845,7 +3845,7 @@ export default function AdminPanel({
         await addDoc(collection(db, "notifications"), {
           userId: targetOrder.userId,
           title: `Order Update ${formatOrderId(orderId)}`,
-          message: "Your Easypaisa payment was verified. Order confirmed!",
+          message: "Your COD payment was verified. Order confirmed!",
           createdAt: { seconds: Date.now() / 1000 },
           read: false,
         });
@@ -3858,7 +3858,7 @@ export default function AdminPanel({
     }
   };
 
-  // Easypaisa payment rejection: ask reason -> order cancelled + customer notified
+  // COD payment rejection: ask reason -> order cancelled + customer notified
   const handleRejectEasypaisaPayment = async (orderId: string) => {
     if (verifyingOrderId === orderId) return; // double-tap guard
     const reason = prompt(
@@ -3873,7 +3873,7 @@ export default function AdminPanel({
         paymentRejected: true,
         paymentRejectionReason:
           reason || "Payment receipt could not be verified.",
-        cancelReason: reason || "Easypaisa payment could not be verified.",
+        cancelReason: reason || "COD payment could not be verified.",
       });
       const targetOrder = orders.find((o) => o.id === orderId);
       if (targetOrder) {
@@ -3881,7 +3881,7 @@ export default function AdminPanel({
           userId: targetOrder.userId,
           title: `Order Update ${formatOrderId(orderId)}`,
           message:
-            "Your Easypaisa payment could not be verified. Order cancelled.",
+            "Your COD payment could not be verified. Order cancelled.",
           createdAt: { seconds: Date.now() / 1000 },
           read: false,
         });
@@ -4687,11 +4687,11 @@ export default function AdminPanel({
                       </p>
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Easypaisa Account Title</span>
+                          <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">COD Account Title</span>
                           <input type="text" value={easypaisaTitleInput} onChange={(e) => setEasypaisaTitleInput(e.target.value)} placeholder="Ghulam Murtaza" className="w-full p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] transition text-xs" />
                         </div>
                         <div>
-                          <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Easypaisa Number</span>
+                          <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">COD Number</span>
                           <input type="text" value={easypaisaNumberInput} onChange={(e) => setEasypaisaNumberInput(e.target.value)} placeholder="03277004471" className="w-full p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] transition text-xs" />
                         </div>
                       </div>
@@ -8050,12 +8050,12 @@ export default function AdminPanel({
                             </div>
                           </div>
 
-                          {/* Easypaisa payment verification (receipt) */}
-                          {order.paymentMethod === "Easypaisa" && (
+                          {/* COD payment verification (receipt) */}
+                          {order.paymentMethod === "COD" && (
                             <div className="bg-amber-500/10 border border-amber-400/30 rounded-2xl p-4 space-y-3">
                               <div className="flex items-center justify-between gap-2 flex-wrap">
                                 <span className="text-[11px] font-black uppercase tracking-widest text-amber-400">
-                                  📱 Easypaisa Payment —{" "}
+                                  📱 COD Payment —{" "}
                                   {order.paymentVerified
                                     ? "Verified ✅"
                                     : order.paymentRejected
@@ -8076,7 +8076,7 @@ export default function AdminPanel({
                                 >
                                   <img
                                     src={order.paymentReceiptUrl}
-                                    alt="Easypaisa payment receipt"
+                                    alt="COD payment receipt"
                                     className="max-h-64 w-auto rounded-xl border border-white/10 shadow-sm"
                                   />
                                 </a>
@@ -8093,7 +8093,7 @@ export default function AdminPanel({
                                       type="button"
                                       disabled={verifyingOrderId === order.id}
                                       onClick={() =>
-                                        handleVerifyEasypaisaPayment(order.id)
+                                        handleVerifyCODPayment(order.id)
                                       }
                                       className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider cursor-pointer transition hover:scale-[1.02] active:scale-95 disabled:opacity-50 disabled:cursor-wait disabled:hover:scale-100"
                                     >
@@ -8103,7 +8103,7 @@ export default function AdminPanel({
                                       type="button"
                                       disabled={verifyingOrderId === order.id}
                                       onClick={() =>
-                                        handleRejectEasypaisaPayment(order.id)
+                                        handleRejectCODPayment(order.id)
                                       }
                                       className="bg-rose-600 hover:bg-rose-700 text-white px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider cursor-pointer transition hover:scale-[1.02] active:scale-95 disabled:opacity-50 disabled:cursor-wait disabled:hover:scale-100"
                                     >

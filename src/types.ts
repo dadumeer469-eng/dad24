@@ -162,7 +162,7 @@ export interface Order {
     | "completed"
     | "cancelled"
     | string;
-  paymentMethod?: "COD" | "Easypaisa" | string;
+  paymentMethod?: "COD" | "COD" | string;
   paymentReceiptUrl?: string;
   paymentVerified?: boolean;
   speed?: "standard" | "express" | string;

@@ -43,9 +43,9 @@ const PAYMENT_OPTIONS = [
     desc: "Pay cash at your doorstep when your order arrives.",
   },
   {
-    id: "Easypaisa",
-    label: "Easypaisa (Ghulam Murtaza · 03277004471)",
-    desc: "Transfer via Easypaisa and upload your receipt at checkout.",
+    id: "COD",
+    label: "COD (Ghulam Murtaza · 03277004471)",
+    desc: "Transfer via COD and upload your receipt at checkout.",
   },
 ];
 
@@ -70,13 +70,13 @@ export const CustomerSettingsModal: React.FC<CustomerSettingsModalProps> = ({
   const [newAddress, setNewAddress] = useState("");
   const [newLandmark, setNewLandmark] = useState("");
 
-  // Payment methods state (strictly COD or Easypaisa)
+  // Payment methods state (strictly COD or COD)
   const [preferredPayment, setPreferredPayment] = useState<string>(() => {
     const saved =
       localStorage.getItem("dadu_preferred_payment") ||
       user?.preferredPayment ||
       "COD";
-    return saved === "Easypaisa" ? "Easypaisa" : "COD";
+    return saved === "COD" ? "COD" : "COD";
   });
   const [walletAccount, setWalletAccount] = useState<string>(
     () => localStorage.getItem("dadu_wallet_number") || user?.phone || ""
@@ -502,14 +502,14 @@ export const CustomerSettingsModal: React.FC<CustomerSettingsModalProps> = ({
                           );
                         })}
                       </div>
-                      {preferredPayment === "Easypaisa" && (
+                      {preferredPayment === "COD" && (
                         <div className="space-y-2.5 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 p-4">
                           <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                            Easypaisa Account: Ghulam Murtaza ·{" "}
+                            COD Account: Ghulam Murtaza ·{" "}
                             <span className="font-mono">03277004471</span>
                           </p>
                           <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                            Your Easypaisa Sender Number (Optional)
+                            Your COD Sender Number (Optional)
                           </label>
                           <input
                             type="tel"

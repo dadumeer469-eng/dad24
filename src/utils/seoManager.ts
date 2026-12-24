@@ -56,7 +56,7 @@ export function syncPageSeo(input: SyncSeoInput): void {
   let title = input.adminSeoOverride?.siteTitle || "Food Delivery in Dadu | Dadu Food — 25–35 Min";
   let description =
     input.adminSeoOverride?.siteDescription ||
-    "Food delivery in Dadu, Sindh — pizza, zinger burgers, BBQ, rolls & groceries delivered in 25–35 min. Cash on Delivery & Easypaisa.";
+    "Food delivery in Dadu, Sindh — pizza, zinger burgers, BBQ, rolls & groceries delivered in 25–35 min. Cash on Delivery (COD).";
 
   if (input.pageType === "shop" && input.shopName) {
     title = `${input.shopName} Menu & Delivery in Dadu | Dadu Food`;

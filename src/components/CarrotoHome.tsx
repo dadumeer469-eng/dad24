@@ -841,7 +841,7 @@ export function PromoBannerCarousel({
       dish: heroDish,
       kicker: "Delivery charge",
       title: DELIVERY_FEE_RULE_SHORT,
-      sub: `Har order par delivery charge lagega, free delivery nahi hai · Cash on Delivery & Easypaisa · ${deliveryTimeText}`,
+      sub: `Har order par delivery charge lagega, free delivery nahi hai · Cash on Delivery (COD) · ${deliveryTimeText}`,
     });
     return out;
   }, [dishes, foodDeliveryFee, deliveryTimeText]);

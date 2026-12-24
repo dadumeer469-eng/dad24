@@ -4151,7 +4151,7 @@ export default function App() {
     totalPrice: number;
     deliveryFee: number;
     grandTotal: number;
-    paymentMethod?: "COD" | "Easypaisa";
+    paymentMethod?: "COD" | "COD";
     paymentReceiptUrl?: string;
     userCoords?: { latitude: number; longitude: number };
     voucher?: { code: string; discountAmount: number };
@@ -4260,12 +4260,12 @@ export default function App() {
         siteTax: siteTaxAmount,
         nightSurcharge: groceryNightSurcharge,
         grandTotal: computedGrandTotal,
-        paymentMethod: isEasypaisa ? "Easypaisa" : "COD",
-        status: isEasypaisa ? "payment_verification_pending" : "pending",
-        paymentReceiptUrl: isEasypaisa ? details.paymentReceiptUrl : undefined,
-        paymentVerified: isEasypaisa ? false : undefined,
-        paymentAccountTitle: isEasypaisa ? "Ghulam Murtaza" : undefined,
-        paymentAccountNumber: isEasypaisa ? "03277004471" : undefined,
+        paymentMethod: isCOD ? "COD" : "COD",
+        status: isCOD ? "payment_verification_pending" : "pending",
+        paymentReceiptUrl: isCOD ? details.paymentReceiptUrl : undefined,
+        paymentVerified: isCOD ? false : undefined,
+        paymentAccountTitle: isCOD ? "Ghulam Murtaza" : undefined,
+        paymentAccountNumber: isCOD ? "03277004471" : undefined,
         orderType: "grocery",
         deviceId: deviceId,
         createdAt: { seconds: Math.floor(Date.now() / 1000) },
@@ -4474,7 +4474,7 @@ export default function App() {
     name: string;
     phone: string;
     location: { area: string; street: string; lat?: number; lng?: number; googleMapsLink?: string };
-    paymentMethod: "COD" | "Easypaisa" | "Pay on Appointment";
+    paymentMethod: "COD" | "COD" | "Pay on Appointment";
     paymentReceiptUrl?: string;
     orderType: "food" | "service";
     userCoords?: { latitude: number; longitude: number };
@@ -4686,16 +4686,16 @@ export default function App() {
       messageUponArrival: details.messageUponArrival || undefined,
       cutlery: details.cutlery || undefined,
       grandTotal: finalGrandTotal,
-      status: isEasypaisa
+      status: isCOD
         ? "payment_verification_pending"
         : details.orderType === "service"
         ? "booked"
         : "placed",
       paymentMethod: details.paymentMethod || "COD",
-      paymentReceiptUrl: isEasypaisa ? details.paymentReceiptUrl : undefined,
-      paymentVerified: isEasypaisa ? false : undefined,
-      paymentAccountTitle: isEasypaisa ? "Ghulam Murtaza" : undefined,
-      paymentAccountNumber: isEasypaisa ? "03277004471" : undefined,
+      paymentReceiptUrl: isCOD ? details.paymentReceiptUrl : undefined,
+      paymentVerified: isCOD ? false : undefined,
+      paymentAccountTitle: isCOD ? "Ghulam Murtaza" : undefined,
+      paymentAccountNumber: isCOD ? "03277004471" : undefined,
       orderType: details.orderType,
       deviceId: deviceId,
       serviceTiming: computedServiceTiming,
@@ -5136,12 +5136,12 @@ export default function App() {
         street: order.address.street || "",
       };
       const paymentMethod: "COD" | "Easypaisa" =
-        order.payment === "Easypaisa" ? "Easypaisa" : "COD";
+        order.payment === "COD" ? "COD" : "COD";
 
-      // Easypaisa on a voice call cannot take a receipt screenshot, so the
+      // COD on a voice call cannot take a receipt screenshot, so the
       // order would sit unverifiable forever. Block it and let the agent
-      // offer COD (or Easypaisa in the app with a receipt upload).
-      if (paymentMethod === "Easypaisa") {
+      // offer COD (or COD in the app with a receipt upload).
+      if (paymentMethod === "COD") {
         return { ok: false, message: "ایزی پیسہ کے لیے رسید کی ضرورت ہے، اور کال پر رسید اپ لوڈ نہیں ہو سکتی۔ کیش آن ڈیلیوری پر آرڈر کر لیں، یا ایپ میں ایزی پیسہ سے پے کر کے رسید اپ لوڈ کریں۔" };
       }
 
@@ -7547,7 +7547,7 @@ export default function App() {
                   {/* Hero banner: Ken Burns zoom + scroll parallax */}
                   <HeroParallaxBanner
                     src="/images/home/hero-banner.webp"
-                    alt="Dadu Food — Fast Delivery, 25–35 min, COD & EasyPaisa"
+                    alt="Dadu Food — Fast Delivery, 25–35 min, COD"
                   />
                     {/* MUNCHI — heavy, prominent chat agent card (user 28 Nov 13:39:
                         call agent ke badle chat agent). Tap to chat with Munchi
@@ -7664,7 +7664,7 @@ export default function App() {
                             {DELIVERY_FEE_RULE_SHORT}
                           </p>
                           <p className="text-[10.5px] text-pink-100 font-medium mt-0.5">
-                            Har order par delivery charge lagega · Cash on Delivery &amp; Easypaisa
+                            Har order par delivery charge lagega · Cash on Delivery &amp; COD
                           </p>
                         </div>
                       </div>
@@ -7757,7 +7757,7 @@ export default function App() {
                       items={[
                         DELIVERY_FEE_RULE_SHORT,
                         `${deliveryTimeTextSetting || "25–35 min"} delivery`,
-                        "Cash on Delivery & Easypaisa",
+                        "Cash on Delivery (COD)",
                         `${groceryProducts.length} groceries in Dadu (locked)`,
                         `${homeDishes.length} dishes • ${homeRestaurants.length} ${homeRestaurants.length === 1 ? "restaurant" : "restaurants"}`,
                         "Station Road • College Road • Shahani Paro",
@@ -7986,8 +7986,8 @@ export default function App() {
                                 <span className="text-[10px] text-zinc-600 dark:text-zinc-300 font-bold block mt-0.5 truncate">
                                   {activeOrderForBanner.status === "payment_verification_pending"
                                     ? activeOrderForBanner.paymentReceiptUrl
-                                      ? "Easypaisa receipt received — admin verification in progress"
-                                      : "Easypaisa payment pending — receipt abhi upload nahi hui"
+                                      ? "COD receipt received — admin verification in progress"
+                                      : "COD payment pending — receipt abhi upload nahi hui"
                                     : activeOrderForBanner.status === "out_for_delivery"
                                     ? "Rider aapka order pick kar chuka hai aur raste me hai!"
                                     : activeOrderForBanner.status === "preparing"
@@ -8656,7 +8656,7 @@ export default function App() {
                     <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                       Dadu Food is Dadu city&apos;s own food delivery in Dadu Sindh. Order zinger burgers,
                       pizza, lava pizza, broast, BBQ and rolls from D Pizza Food, and get it delivered hot to your door in {deliveryTimeTextSetting || "25–35 minutes"}. When you place an online food order Dadu residents can trust, the delivery charge depends on the restaurant — The Zavii's Cafe charges Rs 100 for orders below Rs 500 and Rs 50 for Rs 500 or more, D Pizza Food charges Rs 120 below Rs 500 and Rs 70 at Rs 500 or more, and Puff & Stuff Cafe charges Rs 200 below Rs 500 and Rs 150 at Rs 500 or more, with a minimum order of Rs 400, and you choose Cash on Delivery
-                      or Easypaisa — no hidden charges.
+                      or COD — no hidden charges.
                     </p>
                     <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                       It is not just food. Our grocery delivery Dadu service brings everyday grocery items in
@@ -8700,7 +8700,7 @@ export default function App() {
                     <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                       Our food delivery in Dadu reaches every part of the city — Dadu Food home delivery brings hot
                       meals, groceries and medicines to your door in {deliveryTimeTextSetting || "25–35 minutes"}. Dadu mein khana order karein —
-                      choose your meal, pay by Cash on Delivery or Easypaisa, and track it live until it arrives.
+                      choose your meal, pay by Cash on Delivery or COD, and track it live until it arrives.
                       That is why families across the city call Dadu Food the best food delivery in Dadu.
                     </p>
                     <div className="grid grid-cols-4 gap-2 rounded-2xl bg-[#FFF0F5] dark:bg-[#2A101B] border border-[#E21B70]/15 px-2 py-3">
@@ -8746,7 +8746,7 @@ export default function App() {
                     Order from Dadu Food for grocery delivery Dadu families trust — 297 grocery items in 13 categories, including
                     atta, rice, cooking oil, tea, milk, spices, snacks, personal care, cleaning products and
                     household items. Grocery orders can be placed from the morning. Delivery charge on every order, minimum order Rs 400:
-                    Rs 120 if the order is below Rs 500, Rs 70 if it is Rs 500 or more — no free delivery, across Dadu city, and you can pay by Cash on Delivery or Easypaisa. Need medicines instead?{" "}
+                    Rs 120 if the order is below Rs 500, Rs 70 if it is Rs 500 or more — no free delivery, across Dadu city, and you can pay by Cash on Delivery or COD. Need medicines instead?{" "}
                     <a
                       href="/pharmacy"
                       onClick={(e) => {
@@ -8772,7 +8772,7 @@ export default function App() {
                     Order from Dadu Food for medicine delivery Dadu families trust — 11 essential medicines in our Medicine &amp;
                     Pharmacy category, delivered to your home across Dadu city. Delivery charge on every order, minimum order Rs 400:
                     Rs 120 if the order is below Rs 500, Rs 70 if it is Rs 500 or more — no free delivery.
-                    You can pay by Cash on Delivery or Easypaisa. Medicine orders can be
+                    You can pay by Cash on Delivery or COD. Medicine orders can be
                     placed from the morning. For everyday household shopping, see our{" "}
                     <a
                       href="/grocery"
@@ -9043,7 +9043,7 @@ export default function App() {
               <p>
                 Dadu Food food delivery is Dadu City&apos;s own online food delivery
                 service. Browse the menu, place your order and pay Cash on Delivery
-                or Easypaisa — Dadu Food delivery brings hot food to your door in
+                or COD — Dadu Food delivery brings hot food to your door in
                 25–35 minutes, minimum order Rs. 400.
               </p>
             </div>

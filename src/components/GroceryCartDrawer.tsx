@@ -57,7 +57,7 @@ interface GroceryCartDrawerProps {
     totalPrice: number;
     deliveryFee: number;
     grandTotal: number;
-    paymentMethod?: "COD" | "Easypaisa";
+    paymentMethod?: "COD" | "COD";
     paymentReceiptUrl?: string;
     userCoords?: { latitude: number; longitude: number };
     coinsUsed?: number;
@@ -108,7 +108,7 @@ export default function GroceryCartDrawer({
   const [phoneInput, setPhoneInput] = useState(currentUser?.phone || "");
   const [paymentMethod, setPaymentMethod] = useState<"COD" | "Easypaisa">(() => {
     const saved = localStorage.getItem("dadu_preferred_payment");
-    return saved === "Easypaisa" ? "Easypaisa" : "COD";
+    return saved === "COD" ? "COD" : "COD";
   });
   const [paymentReceiptUrl, setPaymentReceiptUrl] = useState<string | null>(null);
   const [riderTip, setRiderTip] = useState<number>(0);
@@ -507,8 +507,8 @@ export default function GroceryCartDrawer({
       return;
     }
 
-    if (paymentMethod === "Easypaisa" && !paymentReceiptUrl) {
-      setCheckoutError("Easypaisa payment receipt screenshot/photo upload karna zaroori hai.");
+    if (paymentMethod === "COD" && !paymentReceiptUrl) {
+      setCheckoutError("COD payment receipt screenshot/photo upload karna zaroori hai.");
       return;
     }
 
@@ -569,7 +569,7 @@ export default function GroceryCartDrawer({
         deliveryFee: finalDeliveryFee + nightSurcharge,
         grandTotal: grandTotal,
         paymentMethod,
-        paymentReceiptUrl: paymentMethod === "Easypaisa" ? (paymentReceiptUrl || undefined) : undefined,
+        paymentReceiptUrl: paymentMethod === "COD" ? (paymentReceiptUrl || undefined) : undefined,
         userCoords: activeCoords || undefined,
         coinsUsed: useCoins ? coinsDeducted : undefined,
         voucher: appliedVoucher ? {
@@ -981,13 +981,13 @@ export default function GroceryCartDrawer({
           {/* Step 3 — Payment: method + receipt, offers, pricing summary */}
           {cartItems.length > 0 && wizardStep === 3 && (
             <div className="space-y-4 mt-6 animate-fade-in">
-                {/* Payment Method Selector (ONLY Cash on Delivery & Easypaisa) */}
+                {/* Payment Method Selector (ONLY Cash on Delivery (COD)) */}
                 <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3.5 rounded-xl space-y-2">
                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">
                     Payment Method
                   </span>
                   <div className="grid grid-cols-2 gap-2">
-                    {(["COD", "Easypaisa"] as const).map((method) => (
+                    {(["COD", "COD"] as const).map((method) => (
                       <button
                         key={method}
                         type="button"
@@ -1002,11 +1002,11 @@ export default function GroceryCartDrawer({
                             : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-zinc-600"
                         }`}
                       >
-                        {method === "COD" ? "💵 Cash on Delivery" : "📱 Easypaisa"}
+                        {method === "COD" ? "💵 Cash on Delivery" : "📱 COD"}
                       </button>
                     ))}
                   </div>
-                  {paymentMethod === "Easypaisa" && (
+                  {paymentMethod === "COD" && (
                     <EasypaisaPaymentBox
                       receiptUrl={paymentReceiptUrl}
                       onReceiptChange={setPaymentReceiptUrl}
@@ -1416,10 +1416,10 @@ export default function GroceryCartDrawer({
             >
               {submitting ? (
                 <>Placing Grocery Order...</>
-              ) : paymentMethod === "Easypaisa" ? (
+              ) : paymentMethod === "COD" ? (
                 <>
                   <ShieldCheck className="w-4 h-4" />
-                  Submit Easypaisa Order • Rs. {grandTotal}
+                  Submit COD Order • Rs. {grandTotal}
                 </>
               ) : isScheduled ? (
                 <>

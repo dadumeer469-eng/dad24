@@ -95,7 +95,7 @@ export function getActiveOrder(): LocalOrder | null {
 // ---- Munchi context (built entirely from on-device data) ----
 
 const STATUS_URDU: Record<string, string> = {
-  payment_verification_pending: "Easypaisa receipt ki tasdeeq ho rahi hai (admin check kar raha hai)",
+  payment_verification_pending: "COD receipt ki tasdeeq ho rahi hai (admin check kar raha hai)",
   placed: "order mil gaya hai, admin approval ka intezar hai",
   pending: "order mil gaya hai, admin approval ka intezar hai",
   confirmed: "admin ne approve kar diya hai, restaurant tayyar kar raha hai",

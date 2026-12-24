@@ -132,7 +132,7 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
                   <ShieldCheck className="w-5 h-5 text-emerald-600 mb-2" />
                   <p className="text-sm font-black text-slate-900">Trusted Local Riders</p>
                   <p className="text-xs text-slate-600 mt-1">
-                    Live GPS tracking, in-app rider calling, and cash or Easypaisa payment.
+                    Live GPS tracking, in-app rider calling, and cash or COD payment.
                   </p>
                 </div>
                 <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-100">
@@ -210,7 +210,7 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
                 <p>
                   If an item is missing, spilled, or incorrect, report it immediately via our
                   Contact page within 30 minutes of delivery for
-                  a quick replacement or Easypaisa / wallet refund.
+                  a quick replacement or COD / wallet refund.
                 </p>
               </div>
             </>

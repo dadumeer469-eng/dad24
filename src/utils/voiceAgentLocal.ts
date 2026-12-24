@@ -30,7 +30,7 @@ export interface LocalOrder {
 export interface LocalVoiceOrder {
   items: { name: string; qty: number; type: "food" | "grocery" }[];
   address: { area: string; street: string };
-  payment: "COD" | "Easypaisa";
+  payment: "COD" | "COD";
 }
 
 export interface LocalAgentReply {
@@ -268,7 +268,7 @@ export function createLocalVoiceAgent(menu: LocalMenuItem[], orders: LocalOrder[
   let cart: { item: LocalMenuItem; qty: number }[] = [];
   let area = "";
   let street = "";
-  let payment: "COD" | "Easypaisa" | null = null;
+  let payment: "COD" | "COD" | null = null;
   let greetCount = 0;
   let addedCount = 0;
   let scopeCount = 0;
@@ -279,7 +279,7 @@ export function createLocalVoiceAgent(menu: LocalMenuItem[], orders: LocalOrder[
     cart.map((c) => `${c.qty} ${c.item.name} — ${c.item.price * c.qty} روپے`).join("، ");
 
   const readBack = () =>
-    `آپ کا آرڈر: ${cartSummary()}۔ کل ${cartTotal()} روپے۔ پتہ: ${area}، ${street}۔ پیمنٹ: ${payment === "Easypaisa" ? "ایزی پیسہ" : "کیش آن ڈیلیوری"}۔ کنفرم کروں؟`;
+    `آپ کا آرڈر: ${cartSummary()}۔ کل ${cartTotal()} روپے۔ پتہ: ${area}، ${street}۔ پیمنٹ: ${payment === "COD" ? "ایزی پیسہ" : "کیش آن ڈیلیوری"}۔ کنفرم کروں؟`;
 
   function statusAnswer(): string | null {
     if (orders.length === 0) return "آپ کا کوئی آرڈر نہیں ہے۔ پہلے کچھ آرڈر کریں، پھر میں اس کی خبر بتا سکوں گی۔";
@@ -418,7 +418,7 @@ export function createLocalVoiceAgent(menu: LocalMenuItem[], orders: LocalOrder[
 
     if (stage === "payment") {
       if (hasAny(tokens, ["easypaisa", "ایزی", "پیسہ", "online"])) {
-        payment = "Easypaisa";
+        payment = "COD";
       } else if (hasAny(tokens, ["cash", "cod", "naqad", "نقد", "کیش", "delivery"])) {
         payment = "COD";
       } else {

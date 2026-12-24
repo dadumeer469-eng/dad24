@@ -351,7 +351,7 @@ export default function FoodDeliveryTracker({
   const isPaymentPending = normalizedStatus === "payment_verification_pending";
   let statusTitle = isPaymentPending ? "Payment verification pending" : "Order Received";
   let statusSubtitle = isPaymentPending
-    ? "Admin is verifying your Easypaisa receipt (03277004471)"
+    ? "Admin is verifying your COD receipt (03277004471)"
     : "Waiting for restaurant confirmation";
   let gaugePercent = isPaymentPending ? "12" : "18";
 

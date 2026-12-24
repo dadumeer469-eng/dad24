@@ -26,7 +26,7 @@ export interface VoiceOrderItem {
 export interface VoiceOrder {
   items: VoiceOrderItem[];
   address: { area: string; street: string };
-  payment: "COD" | "Easypaisa";
+  payment: "COD" | "COD";
   phone?: string;
 }
 
@@ -762,7 +762,7 @@ export default function VoiceOrderModal({
         });
       } else {
         // Speak the real reason when the order handler gave one (e.g. the
-        // Easypaisa receipt error), not just the generic retry line.
+        // COD receipt error), not just the generic retry line.
         speak(result.message || "Maaf kijiye, order place nahi hua. Dobara koshish karein.", () => {
           if (openRef.current) setStatusBoth("idle");
         });
