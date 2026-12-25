@@ -30,7 +30,7 @@ const inFlight = new Map<string, Promise<string | null>>();
 let current: HTMLAudioElement | null = null;
 let started = false;
 let playToken = 0;
-let welcomeQueued = false; let itemAddVoicePlayed = false; const voiceQueue: string[] = []; let voicePlaying = false;
+let welcomeQueued = false; const voiceQueue: string[] = []; let voicePlaying = false;
 
 // File cache me hai to wahi se, warna ek dafa download karke save.
 // Return: blob URL (play ke liye) ya null (fail, direct src fallback).
@@ -100,7 +100,8 @@ function queueWelcomeOnFirstTap() {
   window.addEventListener('keydown', go, { capture: true });
 }
 
-export function playVoice(src: string) { if (typeof window === 'undefined') return; if (src.includes('item-add')) { if (itemAddVoicePlayed) return; try { if (sessionStorage.getItem('dadu-item-add-voice') === '1') { itemAddVoicePlayed = true; return; } sessionStorage.setItem('dadu-item-add-voice', '1'); } catch {} itemAddVoicePlayed = true; } if (voicePlaying || (current && !current.paused && !current.ended)) { if (!voiceQueue.includes(src)) voiceQueue.push(src); return; } voicePlaying = true; playVoiceNow(src); } function playVoiceNow(src: string) {
+export function playItemAddVoice() { playVoice('/dadu-voice-item-add.mp3'); }
+export function playVoice(src: string) { if (typeof window === 'undefined') return; if (src.includes('item-add') && voiceQueue.some((q) => q.includes('item-add'))) return; if (voicePlaying || (current && !current.paused && !current.ended)) { if (!voiceQueue.includes(src)) voiceQueue.push(src); return; } voicePlaying = true; playVoiceNow(src); } function playVoiceNow(src: string) {
   if (typeof window === 'undefined') return;
   if (current && !current.paused && !current.ended) { try { current.pause(); } catch { /* ignore */ } } // direction voice har dafa aaye
   const token = ++playToken;

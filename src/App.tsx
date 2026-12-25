@@ -1,4 +1,4 @@
-import LocationPermissionModal from "./components/LocationPermissionModal"; import { playVoiceOnce } from "./utils/voiceGuide";
+import LocationPermissionModal from "./components/LocationPermissionModal"; import { playItemAddVoice, playVoiceOnce } from "./utils/voiceGuide";
 import {
   openInChromeFromInApp,
   slimCartForTransfer,
@@ -3431,6 +3431,8 @@ export default function App() {
   groceryDeliveryConfigRef.current = groceryDeliveryConfig;
   const isCartOpenRef = useRef(isCartOpen);
   isCartOpenRef.current = isCartOpen;
+  const prevCartCountRef = useRef(cartItems.length + groceryCartItems.length);
+  useEffect(() => { const c = cartItems.length + groceryCartItems.length; const p = prevCartCountRef.current; prevCartCountRef.current = c; if (p === 0 && c > 0) playItemAddVoice(); }, [cartItems.length, groceryCartItems.length]);
   const handleAddToCart = useCallback((
     dish: Dish,
     quantityToAdd: number = 1,
