@@ -348,7 +348,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
             aa jata hai taake wapas jane ka rasta na khoye. */}
         <div
           id="restaurant-menu-top"
-          className="sticky top-[72px] z-30 mx-1.5 space-y-1.5 rounded-[20px] border border-pink-100 bg-[#3a0a1e]/95 p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md scroll-mt-2"
+          className="sticky top-[72px] z-30 mx-1.5 space-y-1.5 rounded-[20px] border border-pink-100 bg-white/95 shadow-sm p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md scroll-mt-2"
         >
           <div className="flex items-center">
             <div
