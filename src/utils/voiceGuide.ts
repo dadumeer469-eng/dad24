@@ -100,7 +100,7 @@ function queueWelcomeOnFirstTap() {
   window.addEventListener('keydown', go, { capture: true });
 }
 
-export function playVoice(src: string) { if (typeof window === 'undefined') return; if (src.includes('item-add')) { if (itemAddVoicePlayed) return; itemAddVoicePlayed = true; } if (voicePlaying || (current && !current.paused && !current.ended)) { if (!voiceQueue.includes(src)) voiceQueue.push(src); return; } voicePlaying = true; playVoiceNow(src); } function playVoiceNow(src: string) {
+export function playVoice(src: string) { if (typeof window === 'undefined') return; if (src.includes('item-add')) { if (itemAddVoicePlayed) return; try { if (sessionStorage.getItem('dadu-item-add-voice') === '1') { itemAddVoicePlayed = true; return; } sessionStorage.setItem('dadu-item-add-voice', '1'); } catch {} itemAddVoicePlayed = true; } if (voicePlaying || (current && !current.paused && !current.ended)) { if (!voiceQueue.includes(src)) voiceQueue.push(src); return; } voicePlaying = true; playVoiceNow(src); } function playVoiceNow(src: string) {
   if (typeof window === 'undefined') return;
   if (current && !current.paused && !current.ended) { try { current.pause(); } catch { /* ignore */ } } // direction voice har dafa aaye
   const token = ++playToken;
