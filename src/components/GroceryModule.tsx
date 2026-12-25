@@ -2,8 +2,8 @@ import React, { useMemo, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { springSnappy } from "../utils/motion";
 import { GroceryCategory, GroceryProduct, GroceryOrderItem } from "../types";
-import { Check, Package, Plus, Minus, ChevronDown, ChevronRight, Lock } from "lucide-react";
-import { GROCERY_LOCKED, GROCERY_LOCK_TEXT } from "../config/siteConfig";
+import { Check, Package, Plus, Minus, ChevronDown, ChevronRight, Lock, UtensilsCrossed } from "lucide-react";
+import { GROCERY_LOCKED, HIDE_GROCERY_FROM_USERS } from "../config/siteConfig";
 import useLazyBatchLoad from "../hooks/useLazyBatchLoad";
 import { useBackStackLayer } from "../hooks/useBackStack";
 import GroceryProductDetailModal from "./GroceryProductDetailModal";
@@ -35,6 +35,7 @@ interface GroceryModuleProps {
   // shops exist — a grocery category name sent to setSelectedRestaurant
   // would open an empty food-restaurant page (see GROCERY_NOTES.md).
   onOpenShop?: (shopName: string) => void;
+  onBackToFood?: () => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -157,6 +158,7 @@ export default function GroceryModule({
   showAllCatalog,
   onSetShowAllCatalog,
   onOpenShop,
+  onBackToFood,
 }: GroceryModuleProps) {
   // Batch limit for the product grid (24 vs all). Kept internal: it is a
   // display concern (e.g. "Show all N items" while searching), not a
@@ -464,22 +466,42 @@ export default function GroceryModule({
 
   const roninCount = countByCategory["gcat_ronin"] || 0;
 
+  // When Admin has Grocery turned OFF / locked, do NOT render or request ANY
+  // grocery item photos, promo banners, category thumbnails, or product grids
+  // so zero bytes load on user devices until Grocery is turned back ON.
+  if (HIDE_GROCERY_FROM_USERS || GROCERY_LOCKED) {
+    return (
+      <div className="bg-[#F7F4EE] dark:bg-[#0B0B0F] text-[#1F1B16] dark:text-[#F5F5F8] min-h-[65vh] px-4 py-12 flex items-center justify-center">
+        <div className="w-full max-w-md rounded-3xl border border-[#E8E2D6] dark:border-[#272733] bg-[#FDFBF7] dark:bg-[#14141A] p-7 text-center shadow-sm space-y-4">
+          <div className="mx-auto w-14 h-14 rounded-2xl bg-[#FFF0F5] dark:bg-[#2A101B] text-[#D70F64] dark:text-[#FF4D94] flex items-center justify-center">
+            <Lock className="w-7 h-7" strokeWidth={2.2} aria-hidden="true" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-xl font-extrabold tracking-tight text-[#1F1B16] dark:text-[#F5F5F8]">
+              {isPharmacy ? "Pharmacy abhi band hai" : "Groceries abhi band hain"}
+            </h2>
+            <p className="text-sm font-medium leading-relaxed text-[#5E554A] dark:text-[#A1A1B2]">
+              Admin ne filhal grocery section band rakha hai. Jab dobara ON hoga, saare items aur photos yahan nazar aa jayenge.
+            </p>
+          </div>
+          {onBackToFood && (
+            <button
+              type="button"
+              onClick={onBackToFood}
+              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full bg-[#D70F64] hover:bg-[#B80C54] px-6 py-2.5 text-sm font-extrabold text-white shadow-sm transition-transform duration-150 active:scale-95 cursor-pointer"
+            >
+              <UtensilsCrossed className="w-4 h-4" aria-hidden="true" />
+              Food Delivery dekhein
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="bg-transparent dark:bg-[#0B0B0F] text-[#14141A] dark:text-[#F5F5F8] min-h-screen py-3 sm:py-4 transition-colors duration-200 animate-slide-screen">
       <div className="max-w-7xl mx-auto space-y-4 sm:space-y-5">
-        {GROCERY_LOCKED && (
-          <div className="px-4">
-            <div className="flex items-center gap-3 rounded-3xl bg-zinc-900 dark:bg-zinc-800 text-white px-4 py-3.5 shadow-md" role="status">
-              <span className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center shrink-0">
-                <Lock className="w-5 h-5" strokeWidth={2.5} />
-              </span>
-              <div className="min-w-0">
-                <p className="text-sm font-black leading-tight">Grocery abhi Locked hai</p>
-                <p className="text-xs text-white/75 font-medium leading-snug">Items dekh sakte hain, lekin order filhal band hai — {GROCERY_LOCK_TEXT}.</p>
-              </div>
-            </div>
-          </div>
-        )}
         {/* Banner carousel (grocery) / single banner (pharmacy).
             Existing site images only — no dailymartdadu.com images.
             No-clip pattern: outer overflow-x-auto, inner flex w-max px-4. */}

@@ -85,16 +85,16 @@ const MapLocationPickerModal: React.FC<MapLocationPickerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[10120] bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+    <div className="fixed inset-0 z-[10120] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-[#FDFBF7] dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+        <div className="px-5 py-4 border-b border-[#E8E2D6] dark:border-[#272733] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-pink-50 text-[#D70F64] flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-pink-50 dark:bg-[#D70F64]/15 text-[#D70F64] dark:text-[#FF4D94] flex items-center justify-center">
               <MapPin className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-black text-slate-900">{title}</h3>
-              <p className="text-[11px] font-semibold text-slate-500">
+              <h3 className="text-base font-black text-[#1F1B16] dark:text-[#F5F5F8]">{title}</h3>
+              <p className="text-[11px] font-semibold text-[#5E554A] dark:text-[#A1A1B2]">
                 Tap anywhere on the map to move the delivery pin
               </p>
             </div>
@@ -103,13 +103,13 @@ const MapLocationPickerModal: React.FC<MapLocationPickerModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close map picker"
-            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center"
+            className="w-8 h-8 rounded-full bg-[#EFE9DF] hover:bg-[#E8E2D6] dark:bg-[#1D1D26] dark:hover:bg-[#272733] text-[#5E554A] dark:text-[#A1A1B2] flex items-center justify-center"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="relative h-[52vh] min-h-[300px] w-full bg-slate-100">
+        <div className="relative h-[52vh] min-h-[300px] w-full bg-[#EFE9DF] dark:bg-[#0B0B0F]">
           <MapContainer
             center={coords}
             zoom={15}
@@ -129,27 +129,27 @@ const MapLocationPickerModal: React.FC<MapLocationPickerModalProps> = ({
             type="button"
             onClick={handleUseCurrentGps}
             disabled={locating}
-            className="absolute bottom-4 right-4 z-[400] px-3.5 py-2.5 rounded-xl bg-white text-slate-900 font-black text-xs shadow-lg border border-slate-200 flex items-center gap-1.5 hover:bg-slate-50 active:scale-95"
+            className="absolute bottom-4 right-4 z-[400] px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#14141A] text-[#1F1B16] dark:text-[#F5F5F8] font-black text-xs shadow-lg border border-[#E8E2D6] dark:border-[#272733] flex items-center gap-1.5 hover:bg-[#F7F4EE] dark:hover:bg-[#1D1D26] active:scale-95"
           >
             {locating ? (
-              <Loader2 className="w-4 h-4 text-[#D70F64] animate-spin" />
+              <Loader2 className="w-4 h-4 text-[#D70F64] dark:text-[#FF4D94] animate-spin" />
             ) : (
-              <Crosshair className="w-4 h-4 text-[#D70F64]" />
+              <Crosshair className="w-4 h-4 text-[#D70F64] dark:text-[#FF4D94]" />
             )}
             My GPS
           </button>
         </div>
 
-        <div className="p-4 space-y-3 bg-white border-t border-slate-100">
-          <div className="flex items-center justify-between text-xs bg-slate-50 rounded-xl px-3 py-2 border border-slate-200/70">
-            <span className="font-bold text-slate-500">Pinned Coordinates</span>
-            <span className="font-mono font-bold text-slate-800">
+        <div className="p-4 space-y-3 bg-[#FDFBF7] dark:bg-[#14141A] border-t border-[#E8E2D6] dark:border-[#272733]">
+          <div className="flex items-center justify-between text-xs bg-[#F7F4EE] dark:bg-[#1D1D26] rounded-xl px-3 py-2 border border-[#E8E2D6] dark:border-[#272733]">
+            <span className="font-bold text-[#5E554A] dark:text-[#A1A1B2]">Pinned Coordinates</span>
+            <span className="font-mono tabular-nums font-bold text-[#1F1B16] dark:text-[#F5F5F8]">
               {coords[0].toFixed(5)}, {coords[1].toFixed(5)}
             </span>
           </div>
 
           {gpsError && (
-            <p className="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+            <p className="text-xs font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/60 rounded-xl px-3 py-2">
               {gpsError}
             </p>
           )}
@@ -158,7 +158,7 @@ const MapLocationPickerModal: React.FC<MapLocationPickerModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-3 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs"
+              className="flex-1 py-3 rounded-xl border border-[#E8E2D6] dark:border-[#272733] text-[#1F1B16] dark:text-[#F5F5F8] hover:bg-[#EFE9DF] dark:hover:bg-[#1D1D26] font-bold text-xs"
             >
               Cancel
             </button>
@@ -168,7 +168,7 @@ const MapLocationPickerModal: React.FC<MapLocationPickerModalProps> = ({
                 onSaveLocation(coords[0], coords[1]);
                 onClose();
               }}
-              className="flex-[2] py-3 rounded-xl bg-[#D70F64] hover:bg-[#b80c55] text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-md active:scale-[0.98]"
+              className="flex-[2] py-3 rounded-xl bg-[#D70F64] hover:bg-[#B80C54] text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-md active:scale-[0.98]"
             >
               <Check className="w-4 h-4" />
               Confirm Pinned Location

@@ -7,6 +7,7 @@ import { formatOrderId } from "../utils/catalogNormalizer";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useBackStackLayer } from "../hooks/useBackStack";
 import { PWAInstallButton } from "./PWAInstallButton";
+import { HIDE_GROCERY_FROM_USERS } from "../config/siteConfig";
 
 interface FoodpandaHeaderProps {
   user: UserProfile | null;
@@ -211,13 +212,15 @@ export default function FoodpandaHeader({
   // The pink pill is a shared-layout element (layoutId) so it SLIDES between
   // Food Delivery and Groceries instead of snapping. pillId is distinct per
   // instance (mobile + desktop headers both mount it) so the two never fight.
-  const renderModuleSwitch = (pillId: string) => (
-    <div className="bg-white rounded-full p-1 flex shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
+  const renderModuleSwitch = (pillId: string) => {
+    if (HIDE_GROCERY_FROM_USERS && !isPharmacy) return null;
+    return (
+    <div className="bg-[#FDFBF7] dark:bg-[#1D1D26] rounded-full p-1 flex shadow-[0_1px_2px_rgba(0,0,0,0.08)] border border-white/20 dark:border-[#272733]">
       <button
         type="button"
         onClick={() => switchModule("food")}
         aria-pressed={activeModule === "food"}
-        className={`relative flex-1 min-h-[44px] rounded-full text-[13px] sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-[color,transform,opacity] duration-180 active:scale-[0.97] active:brightness-110 cursor-pointer ${activeModule === "food" ? "text-white" : "text-[#5e554a]"}`}
+        className={`relative flex-1 min-h-[44px] rounded-full text-[13px] sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-[color,transform,opacity] duration-180 active:scale-[0.97] active:brightness-110 cursor-pointer ${activeModule === "food" ? "text-white" : "text-[#5E554A] dark:text-[#A1A1B2]"}`}
       >
         {activeModule === "food" && (
           <motion.span
@@ -250,7 +253,7 @@ export default function FoodpandaHeader({
         }}
         aria-pressed={activeModule === "grocery"}
         aria-label={isPharmacy ? "Pharmacy — current section" : "Groceries"}
-        className={`relative flex-1 min-h-[44px] rounded-full text-[13px] sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-[color,transform,opacity] duration-180 active:scale-[0.97] active:brightness-110 cursor-pointer ${activeModule === "grocery" ? "text-white" : "text-[#5e554a]"}`}
+        className={`relative flex-1 min-h-[44px] rounded-full text-[13px] sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-[color,transform,opacity] duration-180 active:scale-[0.97] active:brightness-110 cursor-pointer ${activeModule === "grocery" ? "text-white" : "text-[#5E554A] dark:text-[#A1A1B2]"}`}
       >
         {activeModule === "grocery" && (
           <motion.span
@@ -280,7 +283,8 @@ export default function FoodpandaHeader({
         </span>
       </button>
     </div>
-  );
+    );
+  };
 
   const unreadNotifications = notifications.filter(n => !n.read);
   const resolvedLocationText =
@@ -460,10 +464,10 @@ export default function FoodpandaHeader({
               </button>
 
               {showNotifications && (
-                <div className="absolute right-0 mt-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-100 rounded-2xl shadow-xl w-80 max-sm:fixed max-sm:top-16 max-sm:left-4 max-sm:right-4 max-sm:w-auto overflow-hidden z-50 animate-fade-in">
-                  <div className="p-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50 dark:bg-zinc-950">
+                <div className="absolute right-0 mt-2 bg-[#FDFBF7] dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] text-[#1F1B16] dark:text-[#F5F5F8] rounded-2xl shadow-xl w-80 max-sm:fixed max-sm:top-16 max-sm:left-4 max-sm:right-4 max-sm:w-auto overflow-hidden z-50 animate-fade-in">
+                  <div className="p-3.5 border-b border-[#E8E2D6] dark:border-[#272733] flex items-center justify-between bg-[#F7F4EE] dark:bg-[#0B0B0F]">
                     <div className="flex items-center gap-2">
-                      <span className="font-medium text-xs text-zinc-600 dark:text-zinc-300">Notifications</span>
+                      <span className="font-medium text-xs text-[#5E554A] dark:text-[#A1A1B2]">Notifications</span>
                       {unreadNotifications.length > 0 && (
                         <span className="bg-[#D70F64] text-white text-[9px] font-semibold px-2 py-0.5 rounded-full">
                           {unreadNotifications.length} unread
@@ -474,7 +478,7 @@ export default function FoodpandaHeader({
                       {unreadNotifications.length > 0 && onMarkAllNotificationsAsRead && (
                         <button
                           onClick={() => onMarkAllNotificationsAsRead()}
-                          className="text-[10px] text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 font-semibold cursor-pointer"
+                          className="text-[10px] text-[#5E554A] hover:text-[#1F1B16] dark:text-[#A1A1B2] dark:hover:text-[#F5F5F8] font-semibold cursor-pointer"
                           title="Mark all as read"
                         >
                           Mark all read
@@ -486,7 +490,7 @@ export default function FoodpandaHeader({
                             onClearNotifications();
                             setShowNotifications(false);
                           }}
-                          className="text-[10px] text-[#D70F64] font-bold hover:underline cursor-pointer"
+                          className="text-[10px] text-[#D70F64] dark:text-[#FF4D94] font-bold hover:underline cursor-pointer"
                         >
                           Clear All
                         </button>
@@ -494,9 +498,9 @@ export default function FoodpandaHeader({
                     </div>
                   </div>
 
-                  <div className="max-h-72 overflow-y-auto divide-y divide-zinc-100 dark:divide-zinc-800 bg-white dark:bg-zinc-900">
+                  <div className="max-h-72 overflow-y-auto divide-y divide-[#E8E2D6]/70 dark:divide-[#272733] bg-[#FDFBF7] dark:bg-[#14141A]">
                     {notifications.length === 0 ? (
-                      <div className="p-6 text-center text-xs text-zinc-400 dark:text-zinc-500">
+                      <div className="p-6 text-center text-xs text-[#5E554A] dark:text-[#A1A1B2]">
                         No updates yet. Order progress notifications will appear here.
                       </div>
                     ) : (
@@ -646,10 +650,10 @@ export default function FoodpandaHeader({
               )}
 
               {user && showUserMenu && (
-                <div className="absolute right-0 mt-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-100 rounded-2xl shadow-xl w-72 sm:w-80 max-sm:fixed max-sm:top-16 max-sm:left-4 max-sm:right-4 max-sm:w-auto overflow-hidden z-50 animate-fade-in">
-                  <div className="p-3 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 flex flex-col items-start">
+                <div className="absolute right-0 mt-2 bg-[#FDFBF7] dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] text-[#1F1B16] dark:text-[#F5F5F8] rounded-2xl shadow-xl w-72 sm:w-80 max-sm:fixed max-sm:top-16 max-sm:left-4 max-sm:right-4 max-sm:w-auto overflow-hidden z-50 animate-fade-in">
+                  <div className="p-3 border-b border-[#E8E2D6] dark:border-[#272733] bg-[#F7F4EE] dark:bg-[#0B0B0F] flex flex-col items-start">
                     <div className="flex items-center justify-between w-full">
-                      <div className="flex items-center gap-1 font-bold text-sm text-zinc-900 dark:text-white">
+                      <div className="flex items-center gap-1 font-bold text-sm text-[#1F1B16] dark:text-[#F5F5F8]">
                         {user.name}
                         {user.role === "admin" && (
                           <BadgeCheck className="w-4 h-4 text-[#D70F64] shrink-0" />
@@ -902,15 +906,19 @@ export default function FoodpandaHeader({
           )}
         </div>
         {/* Food / Groceries segmented switch */}
-        <div className="mt-2.5">{renderModuleSwitch("module-pill-mobile")}</div>
+        {!(HIDE_GROCERY_FROM_USERS && !isPharmacy) && (
+          <div className="mt-2.5">{renderModuleSwitch("module-pill-mobile")}</div>
+        )}
       </div>
 
       {/* Desktop Food / Groceries segmented switch */}
-      <div className="hidden sm:block bg-[#E21B70] px-4 pb-3">
-        <div className="max-w-7xl mx-auto">
-          <div className="mx-auto max-w-lg">{renderModuleSwitch("module-pill-desktop")}</div>
+      {!(HIDE_GROCERY_FROM_USERS && !isPharmacy) && (
+        <div className="hidden sm:block bg-[#E21B70] px-4 pb-3">
+          <div className="max-w-7xl mx-auto">
+            <div className="mx-auto max-w-lg">{renderModuleSwitch("module-pill-desktop")}</div>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Notification Detail View Modal */}
       {selectedNotification && (
@@ -922,15 +930,15 @@ export default function FoodpandaHeader({
           aria-labelledby="notification-heading"
           tabIndex={-1}
         >
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl max-w-md w-full p-6 shadow-2xl relative overflow-hidden animate-scale-up">
-            <div className="flex items-center justify-between pb-4 border-b border-zinc-100 dark:border-zinc-800">
+          <div className="bg-[#FDFBF7] dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] rounded-3xl max-w-md w-full p-6 shadow-2xl relative overflow-hidden animate-scale-up">
+            <div className="flex items-center justify-between pb-4 border-b border-[#E8E2D6] dark:border-[#272733]">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-full bg-pink-100 dark:bg-pink-950/50 flex items-center justify-center text-[#D70F64] shrink-0">
+                <div className="w-9 h-9 rounded-full bg-[#FFF0F5] dark:bg-[#2A101B] flex items-center justify-center text-[#D70F64] dark:text-[#FF4D94] shrink-0">
                   <Bell className="w-5 h-5" />
                 </div>
                 <div>
-                  <span className="text-[10px] font-medium text-zinc-400 dark:text-zinc-500 block">Message Detail</span>
-                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  <span className="text-[10px] font-medium text-[#5E554A] dark:text-[#A1A1B2] block">Message Detail</span>
+                  <span className="text-[11px] font-medium text-[#5E554A] dark:text-[#A1A1B2]">
                     {selectedNotification.createdAt?.seconds
                       ? new Date(selectedNotification.createdAt.seconds * 1000).toLocaleString([], {
                           dateStyle: "medium",
@@ -943,17 +951,17 @@ export default function FoodpandaHeader({
               <button
                 onClick={() => setSelectedNotification(null)}
                 aria-label="Close message"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-full bg-zinc-100 dark:bg-zinc-800 transition-[color,background-color] cursor-pointer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 text-[#5E554A] hover:text-[#1F1B16] dark:text-[#A1A1B2] dark:hover:text-[#F5F5F8] rounded-full bg-[#F7F4EE] dark:bg-[#1D1D26] transition-[color,background-color] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="py-4">
-              <h3 id="notification-heading" className="text-base font-semibold text-zinc-900 dark:text-white leading-snug">
+              <h3 id="notification-heading" className="text-base font-semibold text-[#1F1B16] dark:text-[#F5F5F8] leading-snug">
                 {selectedNotification.title}
               </h3>
-              <div className="text-xs sm:text-sm text-zinc-700 dark:text-zinc-200 mt-3 font-normal leading-relaxed whitespace-pre-line bg-zinc-50 dark:bg-zinc-800/60 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-700 max-h-60 overflow-y-auto">
+              <div className="text-xs sm:text-sm text-[#1F1B16] dark:text-[#F5F5F8] mt-3 font-normal leading-relaxed whitespace-pre-line bg-[#F7F4EE] dark:bg-[#1D1D26] p-4 rounded-2xl border border-[#E8E2D6] dark:border-[#272733] max-h-60 overflow-y-auto">
                 {selectedNotification.message}
               </div>
             </div>

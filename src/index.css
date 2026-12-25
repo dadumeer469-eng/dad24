@@ -1,7 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -186,7 +185,11 @@
     @apply bg-background text-foreground;
   }
   html {
+    color-scheme: light;
     @apply font-sans;
+  }
+  html.dark {
+    color-scheme: dark;
   }
 }
 
@@ -933,6 +936,7 @@ body {
   overflow-x: clip;
 }
 
+html.dark body,
 body.dark {
   background-color: #0B0B0F;
   background-image: none;
@@ -970,19 +974,9 @@ body.dark {
   outline-offset: 2px;
 }
 
-/* Respect user motion preferences */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
 @theme inline {
-  --font-heading: var(--font-sans);
-  --font-sans: 'Geist Variable', sans-serif;
+  --font-heading: "Plus Jakarta Sans", "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -1022,6 +1016,26 @@ body.dark {
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
 }
+/* Tactile GPU-only dish card press/hover feel (transform + opacity + border) */
+.dish-card-interactive {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, box-shadow 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) and (pointer: fine) {
+  .dish-card-interactive:hover:not([aria-disabled="true"]) {
+    transform: translate3d(0, -2px, 0);
+  }
+}
+.dish-card-interactive:active:not([aria-disabled="true"]) {
+  transform: scale(0.982);
+}
+
+/* Skip layout/paint cost for off-screen menu sections on low-end phones */
+.cv-section {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 520px;
+}
+
 /* Low-end mobile smooth: chhoti screen par backdrop blur halka, look waisa hi */
 @media (max-width: 768px) {
   .backdrop-blur-sm, .backdrop-blur, .backdrop-blur-md,
@@ -1037,3 +1051,4 @@ body.dark {
     scroll-behavior: auto !important;
   }
 }
+

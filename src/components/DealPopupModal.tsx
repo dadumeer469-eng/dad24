@@ -99,11 +99,11 @@ export default function DealPopupModal({
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: 24, opacity: 0, scale: 0.96 }}
             transition={springSmooth}
-            className="relative w-[92%] max-w-[420px] overflow-hidden rounded-3xl bg-white shadow-2xl will-change-transform"
+            className="relative w-[92%] max-w-[420px] overflow-hidden rounded-3xl bg-[#FDFBF7] dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] shadow-2xl will-change-transform"
           >
             {/* Big food photo, full-bleed, rounded top corners (the card's
                 overflow-hidden supplies the rounding). */}
-            <div className="relative h-52 w-full bg-zinc-100 sm:h-60">
+            <div className="relative h-52 w-full bg-[#EFE9DF] dark:bg-[#1D1D26] sm:h-60">
               <img
                 src={imageUrl}
                 alt={title}
@@ -117,7 +117,7 @@ export default function DealPopupModal({
                 type="button"
                 onClick={onClose}
                 aria-label="Close deal popup"
-                className="absolute right-3 top-3 z-10 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white text-zinc-900 shadow-lg transition-all duration-180 hover:bg-zinc-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D70F64]"
+                className="absolute right-3 top-3 z-10 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white dark:bg-[#14141A] text-[#1F1B16] dark:text-[#F5F5F8] border border-transparent dark:border-[#272733] shadow-lg transition-all duration-180 hover:bg-[#F7F4EE] dark:hover:bg-[#1D1D26] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D70F64]"
               >
                 <X className="h-5 w-5 stroke-[2.5]" />
               </button>
@@ -127,11 +127,11 @@ export default function DealPopupModal({
             <div className="px-6 pb-6 pt-5 text-center">
               <h2
                 id="deal-popup-title"
-                className="text-[22px] font-black leading-tight tracking-tight text-zinc-900"
+                className="text-[22px] font-black leading-tight tracking-tight text-[#1F1B16] dark:text-[#F5F5F8]"
               >
                 {title}
               </h2>
-              <p className="mt-2 line-clamp-3 text-sm font-medium leading-relaxed text-zinc-500">
+              <p className="mt-2 line-clamp-3 text-sm font-medium leading-relaxed text-[#5E554A] dark:text-[#A1A1B2]">
                 {description}
               </p>
               <button

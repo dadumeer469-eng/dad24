@@ -307,7 +307,7 @@ export default function MunchiComplaintChat({
         role="dialog"
         aria-modal="true"
         aria-labelledby="munchi-complaint-title"
-        className="flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-white shadow-2xl outline-none sm:h-[85vh] sm:max-h-[760px] sm:max-w-[480px] sm:rounded-3xl"
+        className="flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-white dark:bg-[#111B21] shadow-2xl outline-none sm:h-[85vh] sm:max-h-[760px] sm:max-w-[480px] sm:rounded-3xl"
       >
         <header className="flex shrink-0 items-center gap-2 bg-[#075E54] px-3 py-2.5 text-white shadow">
           <img
@@ -353,7 +353,7 @@ export default function MunchiComplaintChat({
 
         <div
           ref={scrollRef}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#ECE5DD] px-3 py-3"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#ECE5DD] dark:bg-[#0B141A] px-3 py-3"
           style={{
             backgroundImage: "radial-gradient(rgba(7, 94, 84, 0.045) 1px, transparent 1px)",
             backgroundSize: "16px 16px",
@@ -368,8 +368,8 @@ export default function MunchiComplaintChat({
                 <div
                   className={`max-w-[90%] rounded-2xl px-3 py-2 text-sm leading-snug shadow-sm ${
                     message.role === "user"
-                      ? "rounded-br-md bg-[#D9FDD3] text-zinc-800"
-                      : "rounded-bl-md bg-white text-zinc-800"
+                      ? "rounded-br-md bg-[#D9FDD3] text-zinc-800 dark:bg-[#005C4B] dark:text-[#E9EDEF]"
+                      : "rounded-bl-md bg-white text-zinc-800 dark:bg-[#202C33] dark:text-[#E9EDEF]"
                   }`}
                 >
                   {message.photoDataUrl && (
@@ -380,7 +380,7 @@ export default function MunchiComplaintChat({
                     />
                   )}
                   <p className="whitespace-pre-wrap">{message.text}</p>
-                  <div className="mt-1 flex items-center justify-end gap-1 text-[10px] leading-none text-zinc-500">
+                  <div className="mt-1 flex items-center justify-end gap-1 text-[10px] leading-none text-zinc-500 dark:text-[#8696A0]">
                     <span>{formatTime(message.sentAt)}</span>
                     {message.role === "user" && <CheckCheck className="h-4 w-4 text-[#53BDEB]" aria-label="Sent" />}
                   </div>
@@ -401,13 +401,13 @@ export default function MunchiComplaintChat({
               <button
                 type="button"
                 onClick={() => void sendMessage(QUICK_COMPLAINT[language])}
-                className="self-start rounded-full border border-emerald-200 bg-white px-3.5 py-2 text-left text-xs font-bold text-emerald-900 shadow-sm"
+                className="self-start rounded-full border border-emerald-200 dark:border-emerald-800/60 bg-white dark:bg-[#202C33] px-3.5 py-2 text-left text-xs font-bold text-emerald-900 dark:text-emerald-300 shadow-sm"
               >
                 {QUICK_COMPLAINT[language]}
               </button>
             )}
             {sending && (
-              <div className="flex items-center gap-2 self-start rounded-2xl bg-white px-3.5 py-3 text-xs font-semibold text-zinc-600 shadow-sm">
+              <div className="flex items-center gap-2 self-start rounded-2xl bg-white dark:bg-[#202C33] px-3.5 py-3 text-xs font-semibold text-zinc-600 dark:text-[#E9EDEF] shadow-sm">
                 <LoaderCircle className="h-4 w-4 animate-spin text-[#008069]" />
                 Jawab tayyar ho raha hai…
               </div>
@@ -415,10 +415,10 @@ export default function MunchiComplaintChat({
           </div>
         </div>
 
-        <div className="shrink-0 border-t border-zinc-200 bg-[#F0F2F5] px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        <div className="shrink-0 border-t border-zinc-200 dark:border-[#2A3942] bg-[#F0F2F5] dark:bg-[#1F2C34] px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           {recorded ? (
             <div className="flex items-center justify-between gap-3">
-              <p className="text-xs font-semibold text-emerald-800">Shikayat darj ho chuki hai.</p>
+              <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">Shikayat darj ho chuki hai.</p>
               <button
                 type="button"
                 onClick={startNewComplaint}
@@ -430,20 +430,20 @@ export default function MunchiComplaintChat({
           ) : (
             <>
               {photoDataUrl && (
-                <div className="mb-2 flex items-center gap-2 rounded-xl border border-zinc-200 bg-white p-2">
+                <div className="mb-2 flex items-center gap-2 rounded-xl border border-zinc-200 dark:border-[#2A3942] bg-white dark:bg-[#2A3942] p-2">
                   <img src={photoDataUrl} alt="Complaint evidence preview" className="h-12 w-12 rounded-lg object-cover" />
-                  <span className="min-w-0 flex-1 text-xs font-semibold text-zinc-600">Shikayat ka photo saboot</span>
+                  <span className="min-w-0 flex-1 text-xs font-semibold text-zinc-600 dark:text-[#E9EDEF]">Shikayat ka photo saboot</span>
                   <button
                     type="button"
                     onClick={() => setPhotoDataUrl("")}
-                    className="rounded-full p-1.5 text-zinc-500 hover:bg-zinc-100"
+                    className="rounded-full p-1.5 text-zinc-500 dark:text-[#8696A0] hover:bg-zinc-100 dark:hover:bg-[#1F2C34]"
                     aria-label="Remove attached photo"
                   >
                     <X className="h-4 w-4" />
                   </button>
                 </div>
               )}
-              {photoError && <p role="alert" className="mb-2 text-xs font-semibold text-red-700">{photoError}</p>}
+              {photoError && <p role="alert" className="mb-2 text-xs font-semibold text-red-700 dark:text-red-300">{photoError}</p>}
               <input
                 ref={fileInputRef}
                 type="file"
@@ -463,7 +463,7 @@ export default function MunchiComplaintChat({
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={sending}
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-zinc-300 bg-white text-zinc-700 disabled:opacity-50"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-zinc-300 dark:border-[#374248] bg-white dark:bg-[#2A3942] text-zinc-700 dark:text-[#E9EDEF] disabled:opacity-50"
                   aria-label="Attach complaint photo"
                 >
                   <Camera className="h-5 w-5" />
@@ -474,7 +474,7 @@ export default function MunchiComplaintChat({
                   value={input}
                   onChange={(event) => setInput(event.target.value)}
                   placeholder={language === "sd" ? "Shikayat likho…" : "Apni shikayat likhein…"}
-                  className="min-w-0 flex-1 rounded-full border border-zinc-200 bg-white px-4 py-2.5 text-sm text-zinc-800 outline-none focus:border-[#008069]"
+                  className="min-w-0 flex-1 rounded-full border border-zinc-200 dark:border-[#374248] bg-white dark:bg-[#2A3942] px-4 py-2.5 text-sm text-zinc-800 dark:text-[#E9EDEF] placeholder:text-zinc-400 dark:placeholder:text-[#8696A0] outline-none focus:border-[#008069]"
                   aria-label="Write your complaint"
                   autoComplete="off"
                 />

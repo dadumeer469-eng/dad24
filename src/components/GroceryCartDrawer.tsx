@@ -15,7 +15,7 @@ import { db, handleFirestoreError } from "../firebase";
 import { getSavedAddresses, saveRecentAddress, SavedAddressEntry } from "../utils/savedAddresses";
 import EasypaisaPaymentBox from "./EasypaisaPaymentBox";
 import { OWNER_GROCERY_PRODUCTS } from "../data/ownerGroceryCatalog";
-import { deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, SMALL_ORDER_THRESHOLD_RS } from "../config/siteConfig";
+import { deliveryFeeForSubtotal, DELIVERY_FEE_RULE_TEXT, SMALL_ORDER_THRESHOLD_RS, HIDE_GROCERY_FROM_USERS, GROCERY_LOCKED } from "../config/siteConfig";
 
 const OSM_TILE_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
 const OSM_ATTRIBUTION =
@@ -58,7 +58,7 @@ interface GroceryCartDrawerProps {
     totalPrice: number;
     deliveryFee: number;
     grandTotal: number;
-    paymentMethod?: "COD" | "COD";
+    paymentMethod?: "COD" | "Easypaisa";
     paymentReceiptUrl?: string;
     userCoords?: { latitude: number; longitude: number };
     coinsUsed?: number;
@@ -615,19 +615,19 @@ export default function GroceryCartDrawer({
         initial={{ x: "100%" }}
         animate={{ x: 0 }}
         transition={springSmooth}
-        className="w-full max-w-md bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 h-full h-dvh flex flex-col shadow-2xl border-l border-zinc-200 dark:border-zinc-800"
+        className="w-full max-w-md bg-[#FDFBF7] dark:bg-[#14141A] text-[#1F1B16] dark:text-[#F5F5F8] h-full h-dvh flex flex-col shadow-2xl border-l border-[#E8E2D6] dark:border-[#272733]"
       >
 
         {/* Banner with close */}
-        <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex items-center justify-between shadow-xs">
+        <div className="p-4 border-b border-[#E8E2D6] dark:border-[#272733] bg-[#FDFBF7] dark:bg-[#14141A] flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2">
             <ShoppingBag className="w-5 h-5 text-[#D70F64]" />
-            <h3 id="grocery-cart-drawer-heading" className="font-extrabold text-sm tracking-wide text-zinc-900 dark:text-zinc-100 uppercase">Your Grocery Cart</h3>
+            <h3 id="grocery-cart-drawer-heading" className="font-extrabold text-sm tracking-wide text-[#1F1B16] dark:text-[#F5F5F8] uppercase">Your Grocery Cart</h3>
           </div>
           <button
             onClick={onClose}
             aria-label="Close grocery basket"
-            className="p-2 hover:bg-zinc-100 dark:hover:bg-zinc-850 rounded-full transition-all duration-300 active:scale-[0.97] active:brightness-110 cursor-pointer text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E21B70]"
+            className="p-2 hover:bg-[#F7F4EE] dark:hover:bg-[#1D1D26] rounded-full transition-all duration-300 active:scale-[0.97] active:brightness-110 cursor-pointer text-[#5E554A] dark:text-[#A1A1B2] hover:text-[#1F1B16] dark:hover:text-[#F5F5F8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D70F64]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -636,7 +636,7 @@ export default function GroceryCartDrawer({
         {/* 3-step wizard progress: Basket -> Delivery -> Payment.
             Completed steps are tappable to go back; future steps are locked. */}
         {cartItems.length > 0 && (
-          <div className="px-4 py-2.5 bg-white dark:bg-zinc-950 border-b border-zinc-200/80 dark:border-zinc-800/80">
+          <div className="px-4 py-2.5 bg-[#FDFBF7] dark:bg-[#14141A] border-b border-[#E8E2D6] dark:border-[#272733]">
             <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider">
               {([
                 { n: 1 as const, label: "1. Basket" },
@@ -676,15 +676,15 @@ export default function GroceryCartDrawer({
         )}
 
         {/* List of items inside the drawer */}
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y p-4 space-y-4 bg-white dark:bg-zinc-950">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y p-4 space-y-4 bg-[#F7F4EE] dark:bg-[#0B0B0F]">
 
           {cartItems.length === 0 ? (
             <div className="text-center py-20 space-y-3">
               <span className="text-4xl block animate-bounce">🛒</span>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">Your Grocery Basket is empty!</p>
+              <p className="text-xs text-[#5E554A] dark:text-[#A1A1B2] font-bold uppercase tracking-wider">Your Grocery Basket is empty!</p>
               <button
                 onClick={onClose}
-                className="bg-[#E21B70] hover:bg-[#C2145E] transition-all duration-300 active:scale-[0.97] active:brightness-110 text-white font-black text-xs uppercase tracking-wider py-3 px-6 rounded-xl cursor-pointer shadow-xs relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-all after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100"
+                className="bg-[#D70F64] hover:bg-[#B80C54] transition-all duration-300 active:scale-[0.97] active:brightness-110 text-white font-black text-xs uppercase tracking-wider py-3 px-6 rounded-xl cursor-pointer shadow-xs"
               >
                 Go Add Groceries
               </button>
@@ -692,10 +692,16 @@ export default function GroceryCartDrawer({
           ) : wizardStep === 1 ? (
             <div className="space-y-3 animate-fade-in">
               {cartItems.map((item, idx) => (
-                <div key={`${item.productId}-${idx}`} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3.5 rounded-2xl flex items-center justify-between gap-3 shadow-xs transition-transform duration-300 md:hover:-translate-y-0.5">
-                  <LazyImage src={item.imageUrl} alt={item.name} className="w-12 h-12 rounded-xl overflow-hidden shrink-0" referrerPolicy="no-referrer" />
+                <div key={`${item.productId}-${idx}`} className="bg-[#FDFBF7] dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] p-3.5 rounded-2xl flex items-center justify-between gap-3 shadow-xs transition-transform duration-300 md:hover:-translate-y-0.5">
+                  {!(HIDE_GROCERY_FROM_USERS || GROCERY_LOCKED) && item.imageUrl ? (
+                    <LazyImage src={item.imageUrl} alt={item.name} className="w-12 h-12 rounded-xl overflow-hidden shrink-0" referrerPolicy="no-referrer" />
+                  ) : (
+                    <div className="w-12 h-12 rounded-xl bg-[#EFE9DF] dark:bg-[#1D1D26] flex items-center justify-center shrink-0">
+                      <ShoppingBag className="w-5 h-5 text-[#D70F64] dark:text-[#FF4D94]" aria-hidden="true" />
+                    </div>
+                  )}
                   <div className="flex-1 min-w-0">
-                    <span className="font-extrabold text-sm text-zinc-900 dark:text-zinc-100 block truncate">{item.name}</span>
+                    <span className="font-extrabold text-sm text-[#1F1B16] dark:text-[#F5F5F8] block truncate">{item.name}</span>
                     <span className="text-xs text-zinc-500 dark:text-zinc-400 font-bold block mt-0.5">Unit: {item.unit} • Rs. {effectiveItemPrice(item)} each{effectiveItemPrice(item) < item.price && (<span className="line-through ml-1">Rs. {item.price}</span>)}</span>
                     {isMedicineItem(item) && (
                       <span className="text-[10px] text-[#E21B70] dark:text-[#FF4D94] font-extrabold tracking-wider uppercase flex items-center gap-1 select-none mt-0.5">

@@ -25,8 +25,8 @@ const OrderSuccessAnimation: React.FC<OrderSuccessAnimationProps> = ({
   const whatsappTargets = getRestaurantWhatsAppTargets(order, deliverySettings);
 
   return (
-    <div className="fixed inset-0 z-[10100] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden text-center relative animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-[10100] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-[#FDFBF7] dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden text-center relative animate-in fade-in zoom-in-95 duration-200">
         <button
           type="button"
           onClick={onClose}
@@ -51,25 +51,25 @@ const OrderSuccessAnimation: React.FC<OrderSuccessAnimationProps> = ({
         </div>
 
         <div className="p-5 space-y-4">
-          <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-100 text-left space-y-2">
+          <div className="bg-[#F7F4EE] dark:bg-[#1D1D26] rounded-2xl p-3.5 border border-[#E8E2D6] dark:border-[#272733] text-left space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-slate-500 flex items-center gap-1.5">
-                <ShoppingBag className="w-3.5 h-3.5 text-[#D70F64]" />
+              <span className="font-bold text-[#5E554A] dark:text-[#A1A1B2] flex items-center gap-1.5">
+                <ShoppingBag className="w-3.5 h-3.5 text-[#D70F64] dark:text-[#FF4D94]" />
                 {itemCount} {itemCount === 1 ? "Item" : "Items"}
               </span>
-              <span className="font-black text-slate-900 text-sm">
+              <span className="font-mono tabular-nums font-black text-[#1F1B16] dark:text-[#F5F5F8] text-sm">
                 Rs. {Math.round(total).toLocaleString()}
               </span>
             </div>
             {(order.items || []).map((i, idx) => (
-              <div key={idx} className="flex items-center justify-between text-[11px] text-slate-600">
+              <div key={idx} className="flex items-center justify-between text-[11px] text-[#5E554A] dark:text-[#A1A1B2]">
                 <span className="truncate pr-2 font-medium">{i.quantity}x {i.name}</span>
-                <span className="font-bold shrink-0">Rs. {Math.round(i.price * i.quantity)}</span>
+                <span className="font-mono tabular-nums font-bold shrink-0 text-[#1F1B16] dark:text-[#F5F5F8]">Rs. {Math.round(i.price * i.quantity)}</span>
               </div>
             ))}
             {(order.deliveryAddress || order.userAddress || order.address) && (
-              <div className="flex items-start gap-1.5 text-[11px] text-slate-600 pt-1.5 border-t border-slate-200/70">
-                <MapPin className="w-3.5 h-3.5 text-[#D70F64] shrink-0 mt-0.5" />
+              <div className="flex items-start gap-1.5 text-[11px] text-[#5E554A] dark:text-[#A1A1B2] pt-1.5 border-t border-[#E8E2D6] dark:border-[#272733]">
+                <MapPin className="w-3.5 h-3.5 text-[#D70F64] dark:text-[#FF4D94] shrink-0 mt-0.5" />
                 <span className="line-clamp-2 font-medium">
                   {order.deliveryAddress || order.userAddress || order.address}
                 </span>
@@ -103,7 +103,7 @@ const OrderSuccessAnimation: React.FC<OrderSuccessAnimationProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="w-full py-2.5 rounded-xl text-xs font-bold text-slate-500 hover:text-slate-800"
+              className="w-full py-2.5 rounded-xl text-xs font-bold text-[#5E554A] hover:text-[#1F1B16] dark:text-[#A1A1B2] dark:hover:text-[#F5F5F8]"
             >
               Continue Browsing
             </button>

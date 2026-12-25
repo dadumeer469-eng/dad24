@@ -46,7 +46,7 @@ export function OffersMarquee({ items }: { items: string[] }) {
     <div
       ref={wrapRef}
       aria-hidden="true"
-      className="relative overflow-hidden bg-[#14141A] py-2.5 select-none"
+      className="relative overflow-hidden border-y border-[#E8E2D6] dark:border-[#272733] bg-[#FFF0F5] dark:bg-[#14141A] py-2.5 select-none"
     >
       <div
         className={`flex w-max items-center gap-0 ${reduced ? "" : "animate-marquee"}`}
@@ -59,10 +59,10 @@ export function OffersMarquee({ items }: { items: string[] }) {
         {row.map((item, i) => (
           <span
             key={i}
-            className="flex items-center gap-2 whitespace-nowrap text-[12px] sm:text-[13px] font-bold text-white/90"
+            className="flex items-center gap-2 whitespace-nowrap text-[12px] sm:text-[13px] font-bold text-[#1F1B16] dark:text-white/90"
           >
             <span className="px-3">{item}</span>
-            <Zap className="w-3.5 h-3.5 shrink-0 text-[#E21B70]" />
+            <Zap className="w-3.5 h-3.5 shrink-0 text-[#D70F64] dark:text-[#FF4D94]" />
           </span>
         ))}
       </div>

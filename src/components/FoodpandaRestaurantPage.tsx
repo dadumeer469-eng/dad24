@@ -7,6 +7,16 @@ import {
   ShoppingBag,
   AlertTriangle,
   MapPin,
+  History,
+  X,
+  Flame,
+  Pizza,
+  CupSoda,
+  Utensils,
+  LayoutGrid,
+  Sandwich,
+  Soup,
+  CakeSlice,
 } from "lucide-react";
 import {
   motion,
@@ -24,8 +34,31 @@ import {
   deliveryFeeShortTextForRestaurant,
   restaurantHoursText,
   openingTimeDisplay,
+  minutesUntilRestaurantClose,
 } from "../config/siteConfig";
 import { findRestaurantStatus, matchesFoodSearch } from "../utils/catalogNormalizer";
+
+const RECENT_SEARCHES_KEY = "dadu_recent_searches";
+function readRecentSearches(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_SEARCHES_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string").slice(0, 5) : [];
+  } catch {
+    return [];
+  }
+}
+function saveRecentSearch(q: string): string[] {
+  const clean = q.trim();
+  if (clean.length < 2) return readRecentSearches();
+  const next = [clean, ...readRecentSearches().filter((x) => x.toLowerCase() !== clean.toLowerCase())].slice(0, 5);
+  try {
+    localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+  return next;
+}
 
 interface FoodpandaRestaurantPageProps {
   restaurantName: string;
@@ -38,6 +71,7 @@ interface FoodpandaRestaurantPageProps {
   onBack: () => void;
   onOpenShop: (shopName: string) => void;
   onAddToCart: (dish: Dish, quantity?: number, options?: { size?: string }) => boolean | void;
+  onUpdateQuantity?: (dishId: string, qty: number) => void;
   onSelectDetail?: (dish: Dish) => void;
   /** Catalog abhi sync ho raha hai — khali menu ki jagah skeleton dikhao. */
   isLoading?: boolean;
@@ -54,6 +88,29 @@ interface FoodpandaRestaurantPageProps {
 const categorySectionId = (cat: string) =>
   `restaurant-cat-${cat.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 
+function getCategoryIcon(cat: string) {
+  const c = cat.toLowerCase();
+  const cls = "w-3.5 h-3.5 shrink-0";
+  if (c === "all") return <LayoutGrid className={cls} aria-hidden="true" />;
+  if (c.includes("pizza")) return <Pizza className={cls} aria-hidden="true" />;
+  if (c.includes("burger") || c.includes("zinger") || c.includes("sandwich")) {
+    return <Sandwich className={cls} aria-hidden="true" />;
+  }
+  if (c.includes("bbq") || c.includes("tikka") || c.includes("kabab") || c.includes("karahi") || c.includes("handi") || c.includes("broast") || c.includes("wings") || c.includes("deal")) {
+    return <Flame className={cls} aria-hidden="true" />;
+  }
+  if (c.includes("drink") || c.includes("shake") || c.includes("tea") || c.includes("chai") || c.includes("juice") || c.includes("margarita") || c.includes("beverage") || c.includes("coffee")) {
+    return <CupSoda className={cls} aria-hidden="true" />;
+  }
+  if (c.includes("soup") || c.includes("pasta") || c.includes("chow") || c.includes("rice") || c.includes("biryani")) {
+    return <Soup className={cls} aria-hidden="true" />;
+  }
+  if (c.includes("dessert") || c.includes("sweet") || c.includes("cake") || c.includes("brownie") || c.includes("ice")) {
+    return <CakeSlice className={cls} aria-hidden="true" />;
+  }
+  return <Utensils className={cls} aria-hidden="true" />;
+}
+
 const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   restaurantName,
   dishes,
@@ -63,6 +120,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   bgImageUrl,
   onBack,
   onAddToCart,
+  onUpdateQuantity,
   onSelectDetail,
   isLoading = false,
   cartItems,
@@ -76,6 +134,8 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
 }) => {
   const reducedMotion = usePrefersReducedMotion();
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => readRecentSearches());
   const [activeCategory, setActiveCategory] = useState<string>(initialCategory || "All");
   const chipsScrollerRef = useRef<HTMLDivElement | null>(null);
   const chipRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -118,14 +178,34 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   const visibleCount = sections.reduce((sum, s) => sum + s.dishes.length, 0);
 
   const restaurantConfig = deliverySettings?.restaurantStatuses?.[restaurantName];
-  const heroImage = restaurantConfig?.imageUrl || restaurantConfig?.bgImageUrl ||
-    bgImageUrl ||
+  const heroImage =
     restaurantConfig?.bgImageUrl ||
     restaurantConfig?.imageUrl ||
+    bgImageUrl ||
     restaurantDishes[0]?.imageUrl ||
     getDefaultRestaurantImage(restaurantName);
 
   const deliveryTime = "25–35 min";
+  const minsToClose = useMemo(
+    () => (isRestaurantClosed ? null : minutesUntilRestaurantClose(restaurantName)),
+    [isRestaurantClosed, restaurantName],
+  );
+  const isClosingSoon = minsToClose !== null && minsToClose > 0 && minsToClose <= 60;
+  const popularSuggestions = useMemo(() => {
+    const names = categories.filter((c) => c !== "All").slice(0, 4);
+    return names.length > 0 ? names : ["Zinger", "Pizza", "Roll", "Fries"];
+  }, [categories]);
+
+  const tryTheseDishes = useMemo(() => {
+    return [...restaurantDishes]
+      .filter((d) => d.isAvailable !== false)
+      .sort((a, b) => {
+        const scoreA = (Number(a.rating) || 0) * 10 + Math.min(Number(a.reviewCount) || 0, 50);
+        const scoreB = (Number(b.rating) || 0) * 10 + Math.min(Number(b.reviewCount) || 0, 50);
+        return scoreB - scoreA;
+      })
+      .slice(0, 4);
+  }, [restaurantDishes]);
 
   const getDishQtyInCart = (dishId: string) =>
     (cartItems || [])
@@ -236,10 +316,20 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border text-white font-extrabold shadow-md ${
         compact ? "px-2.5 py-1 text-[10px] border-white/25" : "px-3 py-1.5 text-[11px] backdrop-blur-md border-white/25"
-      } ${isRestaurantClosed ? "bg-[#B91C1C]/95" : "bg-[#15803D]/95"}`}
+      } ${
+        isRestaurantClosed
+          ? "bg-[#B91C1C]/95"
+          : isClosingSoon
+            ? "bg-amber-600/95"
+            : "bg-[#15803D]/95"
+      }`}
     >
       <span className="w-1.5 h-1.5 rounded-full bg-white" aria-hidden="true" />
-      {isRestaurantClosed ? `Band hai · ${openingTimeDisplay(restaurantName)} khulega` : "Khula hai"}
+      {isRestaurantClosed
+        ? `Band hai · ${openingTimeDisplay(restaurantName)} khulega`
+        : isClosingSoon
+          ? `Jald band · ${minsToClose} min`
+          : "Khula hai"}
     </span>
   );
 
@@ -254,15 +344,16 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
       onToggleFavorite={toggleFavorite}
       onSelectDetail={(selectedDish) => onSelectDetail?.(selectedDish)}
       onAddToCart={onAddToCart}
+      onUpdateQuantity={onUpdateQuantity}
     />
   );
 
   return (
-    <div className="min-h-screen pb-40 text-zinc-900 lg:pb-24" style={{ background: "radial-gradient(120% 55% at 0% 0%, rgba(226,27,112,0.10), transparent 55%), radial-gradient(120% 50% at 100% 16%, rgba(255,46,125,0.48), transparent 55%), radial-gradient(140% 65% at 50% 112%, rgba(255,80,40,0.45), transparent 60%), linear-gradient(160deg, #ffffff 0%, #fff7fa 42%, #ffffff 68%, #ffffff 100%)", backgroundAttachment: "fixed" }}><header className="hidden"><div className="max-w-5xl mx-auto flex items-center gap-3 px-4 py-3"><button type="button" onClick={onBack} aria-label="Back" className="shrink-0 inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#e21b70] shadow-[0_8px_20px_rgba(226,27,112,0.45)] text-white active:scale-95 cursor-pointer"><ArrowLeft className="h-5 w-5" /></button><div className="min-w-0 flex-1"><h1 className="truncate text-[19px] font-black leading-tight tracking-tight">{restaurantName}</h1><p className="truncate text-[11px] font-semibold text-white/85">{deliveryTime} - Paisay khana milne par (COD)</p></div>{openBadge(true)}</div></header>
+    <div className="min-h-screen pb-40 bg-[#F7F4EE] dark:bg-[#0B0B0F] text-[#1F1B16] dark:text-[#F5F5F8] lg:pb-24 transition-colors duration-200">
       {/* Restaurant Hero Banner — scroll par tasveer dheere sikudti/parallax
           hoti hai, back+naam+Band badge upar hat jate hain aur neeche wali
           search+category patti sab se upar chipak jati hai. */}
-      <div ref={heroRef} className="relative h-44 sm:h-60 w-full overflow-visible bg-pink-50">
+      <div ref={heroRef} className="relative h-48 sm:h-64 w-full overflow-hidden bg-zinc-900">
         <motion.div
           style={reducedMotion ? undefined : { y: heroImgY, scale: heroImgScale }}
           className="absolute inset-0 overflow-hidden will-change-transform"
@@ -274,18 +365,16 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
             loading="eager"
           />
         </motion.div>
-        {/* Gradient sirf neeche gehra hai jahan naam/chips hain — banner
-            ka darmiyan wala hissa saaf dikhta hai, text tasveer ko
-            nahi dhakta. */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-black/20" />
+        {/* Measured scrim for crisp WCAG AA legibility over any food photo */}
+        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/25" />
 
-        <div className="absolute inset-x-4 top-3 z-10 flex items-center justify-between">
+        <div className="absolute inset-x-4 top-3.5 z-10 flex items-center justify-between max-w-5xl mx-auto">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/95 hover:bg-white text-slate-900 font-black text-[11px] shadow-lg active:scale-95 cursor-pointer"
+            className="inline-flex min-h-[40px] items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/95 dark:bg-[#14141A]/90 hover:bg-white dark:hover:bg-[#1D1D26] text-[#1F1B16] dark:text-white font-bold text-xs shadow-lg active:scale-95 transition cursor-pointer"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
+            <ArrowLeft className="w-4 h-4" />
             Back
           </button>
           {openBadge(true)}
@@ -293,62 +382,60 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
 
         <motion.div
           style={reducedMotion ? undefined : { opacity: heroTextOpacity, y: heroTextY }}
-          className="absolute inset-x-0 top-full z-10 mx-auto max-w-5xl px-4 pt-3"> <h1 className="absolute -top-12 left-4 max-w-[92%] truncate text-[26px] font-black leading-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)] sm:text-3xl">
+          className="absolute inset-x-0 bottom-0 z-10 mx-auto max-w-5xl px-4 pb-4"
+        >
+          <h1 className="max-w-[95%] truncate text-[26px] font-extrabold leading-tight tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.6)] sm:text-3xl">
             {restaurantName}
           </h1>
-          {/* Chhoti chips ek patti me side par — pehle lambi trust patti
-              aur bare chips banner ko dhak dete thay. Bharose wali baat
-              (waqt + COD), delivery charge aur timing, teeno chhote
-              alfaaz me; jagah kam ho to timing chip dusri line par
-              aa jati hai, banner ka darmiyan phir bhi saaf rehta hai. */}
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold text-slate-100">
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#e21b70] shadow-[0_8px_20px_rgba(226,27,112,0.45)] backdrop-blur-md border border-white/25 px-2 py-1 whitespace-nowrap">
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-pink-200" aria-hidden="true" />
-              {deliveryTime} · Paisay khana milne par (COD)
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-white/90">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-emerald-300" aria-hidden="true" />
+              {deliveryTime} · COD
             </span>
-            <span className="inline-flex items-center rounded-full bg-[#e21b70] shadow-[0_8px_20px_rgba(226,27,112,0.45)] backdrop-blur-md border border-white/25 px-2 py-1 whitespace-nowrap tabular-nums">
+            <span aria-hidden="true" className="text-white/40">·</span>
+            <span className="whitespace-nowrap tabular-nums">
               {deliveryFeeShortTextForRestaurant(
                 restaurantName,
                 findRestaurantStatus(deliverySettings?.restaurantStatuses, restaurantName),
               )}
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#e21b70] shadow-[0_8px_20px_rgba(226,27,112,0.45)] backdrop-blur-md border border-white/25 px-2 py-1 whitespace-nowrap">
+            <span aria-hidden="true" className="text-white/40">·</span>
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
               <Clock className="w-3.5 h-3.5 text-pink-300" aria-hidden="true" />
               {restaurantHoursText(restaurantName)}
             </span>
             {distanceDisplay && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#e21b70] shadow-[0_8px_20px_rgba(226,27,112,0.45)] backdrop-blur-md border border-white/25 px-2 py-1 whitespace-nowrap text-pink-200">
-                <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-                {distanceDisplay}
-              </span>
+              <>
+                <span aria-hidden="true" className="text-white/40">·</span>
+                <span className="inline-flex items-center gap-1 whitespace-nowrap text-pink-200">
+                  <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                  {distanceDisplay}
+                </span>
+              </>
             )}
           </div>
         </motion.div>
       </div>
 
-      <div className="max-w-5xl mx-auto px-4 pt-20 sm:pt-14 space-y-3">
-        {/* Alerts — band honay ki baat upar badge me aa gayi hai
-            ("Band hai · 6:00 PM khulega"), yahan wahi dohrana nahi:
-            sirf ye ke menu dekh sakte hain, order khulne par hoga. */}
-        {(isRestaurantClosed || isRiderRangeExceeded) && (
-          <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 flex items-center gap-2 text-amber-900 text-[13px] font-bold leading-snug">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+      <div className="max-w-5xl mx-auto px-4 pt-4 sm:pt-5 space-y-4">
+        {/* Alerts */}
+        {(isRestaurantClosed || isClosingSoon || isRiderRangeExceeded) && (
+          <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/50 px-3.5 py-2.5 flex items-center gap-2.5 text-amber-900 dark:text-amber-200 text-[13px] font-semibold leading-snug">
+            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
             <span>
               {isRestaurantClosed
                 ? "Menu dekh sakte hain — order dukaan khulne par karein."
-                : "Your pinned location is outside our regular delivery range."}
+                : isClosingSoon
+                  ? `Yeh restaurant ${minsToClose} minute mein band hone wala hai — jaldi order kar lein.`
+                  : "Your pinned location is outside our regular delivery range."}
             </span>
           </div>
         )}
 
-        {/* Search + chipki category patti: scroll par sab se upar chipak
-            jati hai (back+naam+Band wali alag patti nahi aati), active chip
-            scrollspy se khud badalta hai, tap par section par smooth le
-            jati hai. Scroll halat me search ke saath chhota back button
-            aa jata hai taake wapas jane ka rasta na khoye. */}
+        {/* Sticky Search + Category Bar */}
         <div
           id="restaurant-menu-top"
-          className="sticky top-2 z-30 mx-1.5 space-y-1.5 rounded-[20px] border border-pink-100 bg-white/95 shadow-sm p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md scroll-mt-2"
+          className="sticky top-2 z-30 space-y-2 rounded-2xl border border-[#E8E2D6] dark:border-[#272733] bg-[#FDFBF7]/98 dark:bg-[#14141A]/98 p-2 shadow-md dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)] scroll-mt-2"
         >
           <div className="flex items-center">
             <div
@@ -369,79 +456,158 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
                 tabIndex={showBackInBar ? 0 : -1}
                 aria-label={`Back — ${restaurantName}`}
                 title={restaurantName}
-                className="relative inline-flex min-h-[40px] w-10 items-center justify-center rounded-full bg-white text-white hover:bg-[#7a0030] active:scale-95 cursor-pointer"
+                className="relative inline-flex min-h-[40px] w-10 items-center justify-center rounded-full bg-[#EFE9DF] dark:bg-[#1D1D26] text-[#1F1B16] dark:text-white hover:bg-[#D70F64] hover:text-white dark:hover:bg-[#D70F64] transition active:scale-95 cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
-                {/* Khula/band ka chhota nishan — poora badge nahi, jagah
-                    nahi leta, lekin halat samajh aa jati hai. */}
                 <span
                   aria-hidden="true"
-                  className={`absolute top-0.5 right-0.5 w-2 h-2 rounded-full border border-white ${
+                  className={`absolute top-0.5 right-0.5 w-2 h-2 rounded-full border border-white dark:border-[#14141A] ${
                     isRestaurantClosed ? "bg-[#B91C1C]" : "bg-[#15803D]"
                   }`}
                 />
               </button>
             </div>
             <div className="relative flex-1 min-w-0">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-            <input
-              id="restaurant-search-input"
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Khana dhoondein — zinger, pizza, roll..."
-              className="h-10 min-h-[40px] w-full rounded-full border border-pink-200 bg-pink-50/60 text-zinc-900 placeholder:text-zinc-400 py-1.5 pl-9 pr-9 text-base font-semibold text-white placeholder:text-white/40 focus:border-[#e21b70] focus:outline-none sm:text-[13px]"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                aria-label="Search saaf karein"
-                className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-white/55 hover:bg-[#7a0030]/50 hover:text-[#e21b70] cursor-pointer active:scale-95 transition-transform"
-              >
-                ×
-              </button>
-            )}
+              <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5E554A] dark:text-[#A1A1B2]" />
+              <input
+                id="restaurant-search-input"
+                type="text"
+                value={searchQuery}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => window.setTimeout(() => setSearchFocused(false), 160)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && searchQuery.trim().length >= 2) {
+                    setRecentSearches(saveRecentSearch(searchQuery));
+                  }
+                }}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Khana dhoondein — zinger, pizza, roll..."
+                className="h-10 min-h-[40px] w-full rounded-full border border-[#E8E2D6] dark:border-[#272733] bg-[#F7F4EE] dark:bg-[#1D1D26] text-[#1F1B16] dark:text-[#F5F5F8] placeholder:text-[#5E554A]/70 dark:placeholder:text-[#A1A1B2]/70 py-1.5 pl-10 pr-9 text-sm font-medium focus:border-[#D70F64] focus:outline-none transition"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label="Search saaf karein"
+                  className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[#5E554A] dark:text-[#A1A1B2] hover:bg-zinc-200 dark:hover:bg-zinc-700 hover:text-[#D70F64] cursor-pointer active:scale-95 transition"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
             </div>
           </div>
 
-          <div
-            ref={chipsScrollerRef}
-            className="relative flex gap-1.5 overflow-x-auto no-scrollbar"
-          >
-            {categories.map((cat) => {
-              const isActive = activeCategory === cat;
-              return (
-                <button
-                  key={cat}
-                  ref={(el) => {
-                    if (el) chipRefs.current.set(cat, el);
-                    else chipRefs.current.delete(cat);
-                  }}
-                  type="button"
-                  onClick={() => scrollToCategory(cat)}
-                  aria-pressed={isActive}
-                  className={`relative shrink-0 min-h-[40px] px-3.5 rounded-full text-[13px] font-black cursor-pointer active:scale-95 transition-transform ${
-                    isActive ? "text-white" : "text-zinc-600 hover:text-[#e21b70]"
-                  }`}
-                >
-                  {isActive ? (
-                    <motion.span
-                      layoutId="restaurant-category-pill"
-                      aria-hidden="true"
-                      transition={reducedMotion ? { duration: 0 } : springSnappy}
-                      className="absolute inset-x-0 inset-y-[3px] rounded-full bg-[#e21b70] shadow-[0_4px_14px_rgba(122,0,48,0.55)]"
-                    />
-                  ) : (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-0 inset-y-[3px] rounded-full border border-pink-100 bg-pink-50"
-                    />
-                  )}
-                  <span className="relative z-10">{cat === "All" ? "Saare" : cat}</span>
-                </button>
-              );
-            })}
+          {/* Smart Search: Recent & Popular Quick Suggestions */}
+          {searchFocused && !searchQuery.trim() && (
+            <div className="flex flex-wrap items-center gap-1.5 px-1 pt-0.5 text-[11px] animate-fade-in">
+              {recentSearches.length > 0 && (
+                <>
+                  <span className="inline-flex items-center gap-1 font-bold text-[#5E554A] dark:text-[#A1A1B2]">
+                    <History className="w-3 h-3" aria-hidden="true" />
+                    Recent:
+                  </span>
+                  {recentSearches.map((term) => (
+                    <button
+                      key={`recent-${term}`}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        setSearchQuery(term);
+                      }}
+                      className="rounded-md border border-[#E8E2D6] dark:border-[#272733] bg-[#F7F4EE] dark:bg-[#1D1D26] px-2 py-0.5 font-semibold text-[#1F1B16] dark:text-[#F5F5F8] hover:border-[#D70F64]/50 cursor-pointer"
+                    >
+                      {term}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      try {
+                        localStorage.removeItem(RECENT_SEARCHES_KEY);
+                      } catch {}
+                      setRecentSearches([]);
+                    }}
+                    className="ml-1 font-bold text-[#D70F64] dark:text-[#FF4D94] cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                </>
+              )}
+              {recentSearches.length === 0 && (
+                <>
+                  <span className="font-bold text-[#5E554A] dark:text-[#A1A1B2]">Popular:</span>
+                  {popularSuggestions.map((term) => (
+                    <button
+                      key={`pop-${term}`}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        setSearchQuery(term);
+                        setRecentSearches(saveRecentSearch(term));
+                      }}
+                      className="rounded-md border border-[#E8E2D6] dark:border-[#272733] bg-[#FFF0F5] dark:bg-[#2A101B] px-2 py-0.5 font-semibold text-[#D70F64] dark:text-[#FF4D94] cursor-pointer"
+                    >
+                      {term}
+                    </button>
+                  ))}
+                </>
+              )}
+            </div>
+          )}
+
+          <div className="relative">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 z-10 w-3 bg-gradient-to-r from-[#FDFBF7] dark:from-[#14141A] to-transparent"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 z-10 w-7 bg-gradient-to-l from-[#FDFBF7] dark:from-[#14141A] to-transparent"
+            />
+            <div
+              ref={chipsScrollerRef}
+              className="relative flex gap-1.5 overflow-x-auto scrollbar-none pb-0.5 pr-4"
+            >
+              {categories.map((cat) => {
+                const isActive = activeCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    ref={(el) => {
+                      if (el) chipRefs.current.set(cat, el);
+                      else chipRefs.current.delete(cat);
+                    }}
+                    type="button"
+                    onClick={() => scrollToCategory(cat)}
+                    aria-pressed={isActive}
+                    className={`relative shrink-0 min-h-[38px] px-3.5 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer active:scale-95 transition ${
+                      isActive
+                        ? "text-white"
+                        : "text-[#5E554A] dark:text-[#A1A1B2] hover:text-[#D70F64] dark:hover:text-[#FF4D94]"
+                    }`}
+                  >
+                    {isActive ? (
+                      <motion.span
+                        layoutId="restaurant-category-pill"
+                        aria-hidden="true"
+                        transition={reducedMotion ? { duration: 0 } : springSnappy}
+                        className="absolute inset-x-0 inset-y-[2px] rounded-full bg-[#D70F64] shadow-[0_4px_14px_rgba(215,15,100,0.34)]"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 inset-y-[2px] rounded-full border border-[#E8E2D6] dark:border-[#272733] bg-[#F7F4EE] dark:bg-[#1D1D26]"
+                      />
+                    )}
+                    <span className="relative z-10 inline-flex items-center gap-1.5">
+                      {getCategoryIcon(cat)}
+                      <span>{cat === "All" ? "Saare" : cat}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -456,7 +622,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               <div
                 key={i}
                 aria-hidden="true"
-                className="flex gap-3 rounded-2xl border border-pink-100 bg-white p-3 shadow-sm"
+                className="flex gap-3 rounded-2xl border border-[#E8E2D6] dark:border-[#272733] bg-[#FDFBF7] dark:bg-[#14141A] p-3 shadow-sm"
               >
                 <div className="flex-1 space-y-2.5 py-1">
                   <div className="skeleton-box h-4 w-3/4 rounded-full" />
@@ -468,46 +634,66 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
             ))}
           </div>
         ) : visibleCount === 0 ? (
-          <div className="rounded-3xl border border-pink-100 bg-white px-6 py-12 text-center">
-            <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full border border-[#7a0030] bg-white">
-              <Search className="h-6 w-6 text-[#e21b70]" aria-hidden="true" />
-            </span>
-            <p className="text-base font-black text-zinc-900">
-              {searchQuery
-                ? `"${searchQuery}" yahan nahi mila`
-                : "Is category me abhi koi item nahi"}
-            </p>
-            <p className="mt-1.5 text-xs font-medium leading-relaxed text-zinc-500">
-              Zinger, pizza, roll ya broast likh kar dekhein, ya saara menu
-              khol lein.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery("");
-                scrollToCategory("All");
-              }}
-              className="mt-4 min-h-[44px] rounded-full bg-[#e21b70] px-6 text-xs font-black text-white transition-transform hover:bg-[#e6005f] active:scale-95"
-            >
-              Saara menu dekhein
-            </button>
+          <div className="space-y-5">
+            <div className="rounded-3xl border border-[#E8E2D6] dark:border-[#272733] bg-[#FDFBF7] dark:bg-[#14141A] px-6 py-10 text-center">
+              <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full border border-[#E8E2D6] dark:border-[#272733] bg-[#FFF0F5] dark:bg-[#2A101B]">
+                <Search className="h-6 w-6 text-[#D70F64] dark:text-[#FF4D94]" aria-hidden="true" />
+              </span>
+              <p className="text-base font-extrabold text-[#1F1B16] dark:text-[#F5F5F8]">
+                {searchQuery
+                  ? `"${searchQuery}" yahan nahi mila`
+                  : "Is category me abhi koi item nahi"}
+              </p>
+              <p className="mt-1.5 text-xs font-medium leading-relaxed text-[#5E554A] dark:text-[#A1A1B2]">
+                Zinger, pizza, roll ya broast likh kar dekhein, ya saara menu
+                khol lein.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("");
+                  scrollToCategory("All");
+                }}
+                className="mt-4 min-h-[44px] rounded-full bg-[#D70F64] hover:bg-[#B80C54] px-6 text-xs font-bold text-white transition active:scale-95 cursor-pointer"
+              >
+                Saara menu dekhein
+              </button>
+            </div>
+
+            {tryTheseDishes.length > 0 && (
+              <section className="space-y-3" aria-label="Yeh try karein">
+                <div className="flex items-baseline justify-between gap-2 pb-1.5 border-b border-[#E8E2D6] dark:border-[#272733]">
+                  <h2 className="text-base font-extrabold tracking-tight text-[#1F1B16] dark:text-[#F5F5F8]">
+                    Yeh try karein
+                  </h2>
+                  <span className="text-xs font-semibold text-[#5E554A] dark:text-[#A1A1B2]">
+                    Popular picks
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 items-stretch gap-3 lg:grid-cols-2 lg:gap-3.5">
+                  {tryTheseDishes.map((dish) => renderDishCard(dish))}
+                </div>
+              </section>
+            )}
           </div>
         ) : (
-          sections.map((section) => (
+          sections.map((section, idx) => (
             <section
               key={section.category}
               id={categorySectionId(section.category)}
               data-category={section.category}
               aria-label={section.category}
-              className="scroll-mt-[112px]"
+              className={`scroll-mt-[124px] space-y-3 pt-2 ${idx > 0 ? "cv-section" : ""}`}
             >
-              <h2 className="mt-2 flex items-center gap-2 rounded-2xl border border-pink-100 bg-white text-zinc-900 px-3 py-2.5 text-[16px] font-black tracking-tight text-white backdrop-blur sm:text-base">
-                {section.category}
-                <span className="ml-2 text-[11px] font-bold tabular-nums text-zinc-400">
+              <div className="flex items-baseline justify-between gap-2 pb-1.5 border-b border-[#E8E2D6] dark:border-[#272733]">
+                <h2 className="text-lg font-extrabold tracking-tight text-[#1F1B16] dark:text-[#F5F5F8]">
+                  {section.category}
+                </h2>
+                <span className="text-xs font-semibold tabular-nums text-[#5E554A] dark:text-[#A1A1B2]">
                   {section.dishes.length} items
                 </span>
-              </h2>
-              <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+              </div>
+              <div className="grid grid-cols-1 items-stretch gap-3 lg:grid-cols-2 lg:gap-3.5">
                 {section.dishes.map((dish) => renderDishCard(dish))}
               </div>
             </section>
@@ -520,12 +706,12 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
       {cartCountTotal > 0 && (
         <div
           data-cart-target="mobile"
-          className="fixed bottom-[calc(94px+env(safe-area-inset-bottom))] lg:bottom-4 right-4 left-auto z-[45] w-fit max-w-[calc(100vw-2rem)] max-w-lg mx-auto"
+          className="fixed bottom-[calc(94px+env(safe-area-inset-bottom))] lg:bottom-5 left-4 right-4 sm:left-auto z-[45] sm:w-auto sm:min-w-[296px] sm:max-w-sm"
         >
           <button
             type="button"
             onClick={onViewCart}
-            className="flex min-h-[44px] w-auto px-4 text-sm items-center justify-between rounded-2xl border border-white/20 bg-[#e21b70] px-5 py-3.5 text-sm font-black text-white shadow-xl shadow-[#7a0030]/50 backdrop-blur-md transition-[background-color,transform] duration-180 hover:bg-[#e6005f] active:scale-[0.98] cursor-pointer"
+            className="flex min-h-[48px] items-center justify-between gap-4 rounded-2xl bg-[#D70F64] hover:bg-[#B80C54] px-5 py-3 text-sm font-extrabold text-white shadow-xl shadow-black/25 transition active:scale-[0.98] cursor-pointer"
           >
             <span className="inline-flex items-center gap-2 min-w-0">
               <span

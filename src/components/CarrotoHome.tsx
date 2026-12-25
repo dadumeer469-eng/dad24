@@ -861,7 +861,7 @@ export function PromoBannerCarousel({
   return (
     <section ref={sectionRef} aria-label="Promotions" className="max-w-7xl mx-auto mt-6 px-4">
       <div
-        className="rounded-3xl overflow-hidden bg-[#14141A] shadow-[0_8px_24px_rgba(0,0,0,0.18)]"
+        className="rounded-3xl overflow-hidden border border-[#E8E2D6] dark:border-[#272733] bg-[#FDFBF7] dark:bg-[#14141A] shadow-sm hover:shadow-md transition-shadow"
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
         onTouchStart={() => setPaused(true)}
@@ -871,9 +871,9 @@ export function PromoBannerCarousel({
           type="button"
           onClick={() => onSelectDish(slide.dish)}
           aria-label={`${slide.title} — view dish`}
-          className="w-full flex items-stretch text-left cursor-pointer"
+          className="w-full flex items-stretch text-left cursor-pointer active:scale-[0.99] transition-transform duration-150"
         >
-          <span className="relative w-[42%] sm:w-[45%] h-44 sm:h-52 shrink-0 overflow-hidden bg-[#1D1D26]">
+          <span className="relative w-[42%] sm:w-[45%] h-44 sm:h-52 shrink-0 overflow-hidden bg-[#EFE9DF] dark:bg-[#1D1D26]">
             <LazyImage
               referrerPolicy="no-referrer"
               src={slide.dish.imageUrl || DISH_PHOTO_FALLBACK}
@@ -883,16 +883,16 @@ export function PromoBannerCarousel({
             />
           </span>
           <span className="flex-1 min-w-0 p-4 sm:p-5 flex flex-col justify-center gap-1.5">
-            <span className="self-start rounded-full bg-[#E21B70] text-white px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide">
+            <span className="self-start rounded-md bg-[#D70F64] text-white px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider">
               {slide.kicker}
             </span>
-            <span className="text-white font-extrabold text-lg sm:text-2xl leading-tight line-clamp-2">
+            <span className="text-[#1F1B16] dark:text-white font-extrabold text-lg sm:text-2xl leading-tight line-clamp-2">
               {slide.title}
             </span>
-            <span className="text-white/75 text-xs sm:text-sm font-medium leading-snug line-clamp-2">
+            <span className="text-[#5E554A] dark:text-white/75 text-xs sm:text-sm font-medium leading-snug line-clamp-2">
               {slide.sub}
             </span>
-            <span className="mt-1 inline-flex self-start items-center gap-1 bg-white text-[#14141A] text-xs font-extrabold px-3 py-2 rounded-full">
+            <span className="mt-1 inline-flex self-start items-center gap-1.5 bg-[#D70F64] hover:bg-[#B80C54] text-white text-xs font-extrabold px-3.5 py-2 rounded-full shadow-sm transition-colors">
               Order now <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </span>
           </span>

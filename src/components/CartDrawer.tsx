@@ -41,8 +41,8 @@ function DeliveryFeeProgress({ subtotal, smallOrderFee, standardFee }: { subtota
     <div
       className={`rounded-2xl border p-3.5 ${
         reached
-          ? "bg-emerald-50/90 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-900/50"
-          : "bg-zinc-50/90 dark:bg-white/[0.04] backdrop-blur-md border-zinc-200 dark:border-white/10"
+          ? "bg-emerald-50/95 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/50"
+          : "bg-[#F7F4EE] dark:bg-[#1D1D26] border-[#E8E2D6] dark:border-[#272733]"
       }`}
       role="status"
       aria-label={
@@ -55,8 +55,8 @@ function DeliveryFeeProgress({ subtotal, smallOrderFee, standardFee }: { subtota
         <span
           className={`mt-0.5 flex w-8 h-8 shrink-0 items-center justify-center rounded-full ${
             reached
-              ? "bg-emerald-500 text-white"
-              : "bg-zinc-900 dark:bg-white text-white dark:text-zinc-900"
+              ? "bg-emerald-600 text-white"
+              : "bg-[#D70F64] text-white"
           }`}
         >
           {reached ? (
@@ -1004,15 +1004,15 @@ export default function CartDrawer({
         onDragEnd={(_, info) => {
           if (info.offset.y > 110 || info.velocity.y > 520) onClose();
         }}
-        className="w-full max-w-md bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 h-[92dvh] md:h-full rounded-t-3xl md:rounded-none flex flex-col shadow-2xl border-t md:border-t-0 md:border-l border-zinc-200 dark:border-zinc-800 will-change-transform overflow-hidden"
+        className="w-full max-w-md bg-[#FDFBF7] dark:bg-[#14141A] text-[#1F1B16] dark:text-[#F5F5F8] h-[92dvh] md:h-full rounded-t-3xl md:rounded-none flex flex-col shadow-2xl border-t md:border-t-0 md:border-l border-[#E8E2D6] dark:border-[#272733] will-change-transform overflow-hidden"
       >
         {/* Kheenchne wala handle (sirf mobile sheet par) */}
         <div
           onPointerDown={(e) => sheetDragControls.start(e)}
-          className="md:hidden pt-2.5 pb-1 flex items-center justify-center touch-none cursor-grab active:cursor-grabbing shrink-0 bg-white dark:bg-zinc-950"
+          className="md:hidden pt-2.5 pb-1 flex items-center justify-center touch-none cursor-grab active:cursor-grabbing shrink-0 bg-[#FDFBF7] dark:bg-[#14141A]"
           aria-hidden="true"
         >
-          <span className="w-11 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+          <span className="w-11 h-1.5 rounded-full bg-[#D8D0C2] dark:bg-[#272733]" />
         </div>
 
         {/* Banner with close — header pakad kar bhi sheet kheench sakte hain */}
@@ -1025,18 +1025,18 @@ export default function CartDrawer({
               sheetDragControls.start(e);
             }
           }}
-          className="relative z-20 pointer-events-auto p-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex items-center justify-between shadow-xs shrink-0"
+          className="relative z-20 pointer-events-auto p-4 border-b border-[#E8E2D6] dark:border-[#272733] bg-[#FDFBF7] dark:bg-[#14141A] flex items-center justify-between shadow-xs shrink-0"
         >
           <div className="flex items-center gap-2">
             <ShoppingBag className="w-5 h-5 text-[#D70F64]" />
-            <h3 id="cart-drawer-heading" className="font-extrabold text-sm tracking-wide text-zinc-900 dark:text-zinc-100 uppercase">Your Food Cart</h3>
+            <h3 id="cart-drawer-heading" className="font-extrabold text-sm tracking-wide text-[#1F1B16] dark:text-[#F5F5F8] uppercase">Your Food Cart</h3>
           </div>
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); onClose(); }}
             onPointerDown={(e) => e.stopPropagation()}
             aria-label="Close cart"
-            className="relative z-30 pointer-events-auto touch-manipulation w-12 h-12 shrink-0 flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-850 rounded-full transition-all duration-300 active:scale-[0.97] active:brightness-110 cursor-pointer text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-[#E21B70]"
+            className="relative z-30 pointer-events-auto touch-manipulation w-12 h-12 shrink-0 flex items-center justify-center hover:bg-[#F7F4EE] dark:hover:bg-[#1D1D26] rounded-full transition-all duration-300 active:scale-[0.97] active:brightness-110 cursor-pointer text-[#5E554A] dark:text-[#A1A1B2] hover:text-[#1F1B16] dark:hover:text-[#F5F5F8] focus-visible:outline-2 focus-visible:outline-[#D70F64]"
           >
             <X className="w-5 h-5" />
           </button>
@@ -1045,7 +1045,7 @@ export default function CartDrawer({
         {/* 3-step wizard progress: Basket -> Delivery -> Payment.
             Completed steps are tappable to go back; future steps are locked. */}
         {cartItems.length > 0 && (
-          <div className="px-4 py-2.5 bg-white dark:bg-zinc-950 border-b border-zinc-200/80 dark:border-zinc-800/80">
+          <div className="px-4 py-2.5 bg-[#FDFBF7] dark:bg-[#14141A] border-b border-[#E8E2D6] dark:border-[#272733]">
             <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider">
               {([
                 { n: 1 as const, label: "1. Basket" },
@@ -1087,7 +1087,7 @@ export default function CartDrawer({
             direction ke hisab se slide hota hai. */}
         <div
           ref={stepScrollRef}
-          className="flex-1 overflow-y-auto overscroll-contain p-4 bg-white dark:bg-zinc-950"
+          className="flex-1 overflow-y-auto overscroll-contain p-4 bg-[#F7F4EE] dark:bg-[#0B0B0F]"
         >
           <motion.div
             key={cartItems.length === 0 ? "empty" : wizardStep}
@@ -1125,7 +1125,7 @@ export default function CartDrawer({
             <div className="space-y-3">
               {hasFood && <DeliveryFeeProgress subtotal={totalFoodItemsPrice} smallOrderFee={cartDeliveryFees.smallOrderFee} standardFee={cartDeliveryFees.standardFee} />}
               {cartItems.filter((item) => item.quantity > 0).map((item, idx) => (
-                <div key={`${item.dishId}-${idx}`} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3.5 rounded-2xl shadow-xs transition-transform duration-300 md:hover:-translate-y-0.5">
+                <div key={`${item.dishId}-${idx}`} className="bg-[#FDFBF7] dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] p-3.5 rounded-2xl shadow-xs transition-transform duration-300 md:hover:-translate-y-0.5">
                   <div className="flex gap-3">
                     {/* Dish thumbnail — bigger, Foodpanda-style. Only renders
                         when the item carries a photo (items added before this
@@ -1302,25 +1302,25 @@ export default function CartDrawer({
     <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Sirf naam, ghar ka pata aur mobile number likhein.</p>
     <div className="space-y-1.5">
       <label className="text-xs font-black text-zinc-700 dark:text-zinc-200">Naam *</label>
-      <input type="text" value={nameInput} onChange={(e) => { setNameInput(e.target.value); if (checkoutError) setCheckoutError(null); }} placeholder="Apna naam likhein" className={`w-full min-h-[52px] px-3.5 rounded-2xl bg-white dark:bg-zinc-900 border-2 outline-none text-sm font-bold ${deliveryTried && !nameInput.trim() ? 'border-red-500' : 'border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70]'}`} />
+      <input type="text" value={nameInput} onChange={(e) => { setNameInput(e.target.value); if (checkoutError) setCheckoutError(null); }} placeholder="Apna naam likhein" className={`w-full min-h-[52px] px-3.5 rounded-2xl bg-[#FDFBF7] dark:bg-[#1D1D26] border-2 outline-none text-sm font-bold text-[#1F1B16] dark:text-[#F5F5F8] ${deliveryTried && !nameInput.trim() ? 'border-red-500' : 'border-[#E8E2D6] dark:border-[#272733] focus:border-[#D70F64]'}`} />
       {deliveryTried && !nameInput.trim() && <p className="text-xs font-bold text-red-600">Naam likhein — khali hai</p>}
     </div>
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <label className="text-xs font-black text-zinc-700 dark:text-zinc-200">Ghar ka pata *</label>
+        <label className="text-xs font-black text-[#5E554A] dark:text-[#A1A1B2]">Ghar ka pata *</label>
         {oldDeliveryAddress && oldDeliveryAddress !== addressInput.trim() && (
-          <button type="button" title={oldDeliveryAddress} onClick={() => { setAddressInput(oldDeliveryAddress); if (checkoutError) setCheckoutError(null); }} className="text-[11px] font-black text-[#D70F64] underline underline-offset-2">Purana pata</button>
+          <button type="button" title={oldDeliveryAddress} onClick={() => { setAddressInput(oldDeliveryAddress); if (checkoutError) setCheckoutError(null); }} className="text-[11px] font-black text-[#D70F64] dark:text-[#FF4D94] underline underline-offset-2">Purana pata</button>
         )}
       </div>
-      <textarea value={addressInput} onChange={(e) => { setAddressInput(e.target.value); if (checkoutError) setCheckoutError(null); }} placeholder="Ghar ka poora pata likhein: ghar number, gali, ilaqa, Dadu" rows={6} className={`w-full px-3.5 py-3 rounded-2xl bg-white dark:bg-zinc-900 border-2 outline-none text-sm font-bold leading-relaxed ${deliveryTried && addressInput.trim().length < 6 ? 'border-red-500' : 'border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70]'}`} />
+      <textarea value={addressInput} onChange={(e) => { setAddressInput(e.target.value); if (checkoutError) setCheckoutError(null); }} placeholder="Ghar ka poora pata likhein: ghar number, gali, ilaqa, Dadu" rows={6} className={`w-full px-3.5 py-3 rounded-2xl bg-[#FDFBF7] dark:bg-[#1D1D26] border-2 outline-none text-sm font-bold text-[#1F1B16] dark:text-[#F5F5F8] leading-relaxed ${deliveryTried && addressInput.trim().length < 6 ? 'border-red-500' : 'border-[#E8E2D6] dark:border-[#272733] focus:border-[#D70F64]'}`} />
       {deliveryTried && addressInput.trim().length < 6 && <p className="text-xs font-bold text-red-600">Ghar ka poora pata likhein — khali hai</p>}
     </div>
     <div className="space-y-1.5">
-      <label className="text-xs font-black text-zinc-700 dark:text-zinc-200">Mobile number *</label>
-      <input type="tel" inputMode="numeric" value={phoneInput} onChange={(e) => { let digits = e.target.value.replace(/\D/g, ''); if (digits.startsWith('92')) digits = '0' + digits.slice(2); setPhoneInput(digits.slice(0, 11)); if (checkoutError) setCheckoutError(null); }} placeholder="03XX-XXXXXXX" className={`w-full min-h-[52px] px-3.5 rounded-2xl bg-white dark:bg-zinc-900 border-2 outline-none text-sm font-bold ${deliveryTried && !/^03\d{9}$/.test(phoneInput.replace(/\D/g, '')) ? 'border-red-500' : 'border-zinc-300 dark:border-zinc-700 focus:border-[#E21B70]'}`} />
+      <label className="text-xs font-black text-[#5E554A] dark:text-[#A1A1B2]">Mobile number *</label>
+      <input type="tel" inputMode="numeric" value={phoneInput} onChange={(e) => { let digits = e.target.value.replace(/\D/g, ''); if (digits.startsWith('92')) digits = '0' + digits.slice(2); setPhoneInput(digits.slice(0, 11)); if (checkoutError) setCheckoutError(null); }} placeholder="03XX-XXXXXXX" className={`w-full min-h-[52px] px-3.5 rounded-2xl bg-[#FDFBF7] dark:bg-[#1D1D26] border-2 outline-none text-sm font-bold text-[#1F1B16] dark:text-[#F5F5F8] ${deliveryTried && !/^03\d{9}$/.test(phoneInput.replace(/\D/g, '')) ? 'border-red-500' : 'border-[#E8E2D6] dark:border-[#272733] focus:border-[#D70F64]'}`} />
       {deliveryTried && !/^03\d{9}$/.test(phoneInput.replace(/\D/g, '')) && <p className="text-xs font-bold text-red-600">Sahi 11 digit mobile number likhein</p>}
     </div>
-    <p className="text-sm font-black text-zinc-800 dark:text-zinc-100">💵 COD — Paisay khana milne par dein · Rs {grandTotal}</p>
+    <p className="text-sm font-black text-[#1F1B16] dark:text-[#F5F5F8]">COD — Paisay khana milne par dein · Rs {grandTotal}</p>
   </div>
 )}
 {/* Diagnostic Visitation Note for Pure Home Services ordered to omit Food terms */}
@@ -1328,8 +1328,8 @@ export default function CartDrawer({
             <div className="bg-amber-100 dark:bg-amber-950/20 border border-amber-300 dark:border-amber-900/40 text-amber-600 dark:text-amber-500 text-xs p-3.5 rounded-3xl mt-4 flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 text-amber-500 mt-0.5" />
               <div>
-                <span className="font-extrabold block">⚠️ Visitation & Checkup Note:</span>
-                <p className="text-[10.5px] text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed font-semibold">
+                <span className="font-extrabold block">Visitation &amp; Checkup Note:</span>
+                <p className="text-[10.5px] text-[#5E554A] dark:text-[#A1A1B2] mt-1 leading-relaxed font-semibold">
                   The Rs. 500 charge is purely the diagnostic/visitation fee (Aane ke charges). Complete material and secondary repair estimates will be evaluated and quoted on-site by the technician once they inspect the job at your home.
                 </p>
               </div>
@@ -1339,7 +1339,7 @@ export default function CartDrawer({
           </motion.div></div>
         {/* Sticky wizard footer — Back / Next / Submit always visible, never scrolled away */}
         {cartItems.length > 0 && (
-          <div className="relative z-20 pointer-events-auto p-4 bg-white dark:bg-zinc-950 border-t border-zinc-200 dark:border-zinc-800 space-y-3 shrink-0">
+          <div className="relative z-20 pointer-events-auto p-4 bg-[#FDFBF7] dark:bg-[#14141A] border-t border-[#E8E2D6] dark:border-[#272733] space-y-3 shrink-0">
             {checkoutError && (
               <div className="p-3 bg-rose-500/15 border border-rose-500/30 rounded-xl text-xs text-rose-500 dark:text-rose-300 font-bold flex items-center gap-2 micro-toast-in">
                 <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />

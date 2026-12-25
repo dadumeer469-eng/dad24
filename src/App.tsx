@@ -90,7 +90,8 @@ import {
   sameRestaurantDrinkDishes,
   sameRestaurantPopularDishes,
 } from "./utils/cartUpsell";
-import { isOrderingOpenPKT, nowMinutesPKT, DELIVERY_FEE_RS, GROCERY_LOCKED, ORDER_TRACKING_ENABLED, deliveryFeeForSubtotal, deliveryFeeShortTextForRestaurant, MIN_ORDER_RS, DELIVERY_FEE_RULE_TEXT, DELIVERY_FEE_RULE_SHORT, openingTimeDisplay, restaurantHoursPKT, restaurantPriorityRank } from "./config/siteConfig";
+import { isOrderingOpenPKT, nowMinutesPKT, DELIVERY_FEE_RS, GROCERY_LOCKED, HIDE_GROCERY_FROM_USERS, ORDER_TRACKING_ENABLED, deliveryFeeForSubtotal, deliveryFeeShortTextForRestaurant, MIN_ORDER_RS, DELIVERY_FEE_RULE_TEXT, DELIVERY_FEE_RULE_SHORT, openingTimeDisplay, restaurantHoursPKT, restaurantPriorityRank } from "./config/siteConfig";
+const GROCERY_OFF = HIDE_GROCERY_FROM_USERS || GROCERY_LOCKED;
 import AeoFaqSection from "./components/AeoFaqSection";
 import {
   clearSettingsCache,
@@ -620,9 +621,9 @@ export default function App() {
   }, [currentUser?.uid]);
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     try {
-      return localStorage.getItem("dadu_theme") === "light" ? "light" : "dark";
+      return localStorage.getItem("dadu_theme") === "dark" ? "dark" : "light";
     } catch {
-      return "dark";
+      return "light";
     }
   });
 
@@ -2106,21 +2107,11 @@ export default function App() {
   useEffect(() => {
     console.log("Trace: Initializing Menu collection listener...");
     let cancelled = false;
+    let appliedInitialMenu = false;
     const fetchMenuInner = async () => {
-      // 24h TTL catalogue cache + granular delta: a fresh cache costs 0
-      // catalogue reads, but the delta doc (1 cheap read, shared across
-      // all 5 collections) patches in only the items the admin changed
-      // since this cache was saved — a price change updates just that
-      // item, a product add inserts just that product. Falls through to
-      // the full fetch only on Refresh, a bulk op, or >20 changes; if the
-      // delta read fails, the cache is used as-is.
-      // Bundled dishes (e.g. a newly added restaurant) must survive every
-      // sync path: a 24h cache or a Firestore full fetch from before the
-      // restaurant was bundled would otherwise hide it until cache expiry.
-      // Admin-deleted bundled dishes (delta tombstones) stay deleted.
-      const deltaForTombstones = await getCatalogDelta();
+      const delta = await getCatalogDelta();
       const tombstoneIds = new Set(
-        Object.values(deltaForTombstones?.changes || {})
+        Object.values(delta?.changes || {})
           .filter((e) => e && e.c === "menu" && e.a === "delete")
           .map((e) => e.id),
       );
@@ -2140,6 +2131,9 @@ export default function App() {
         );
         if (cancelled) return;
         if (patched.mode === "cache") {
+          // Avoid synchronous JSON.stringify + full-App re-render on tab return when unchanged
+          if (appliedInitialMenu) return;
+          appliedInitialMenu = true;
           const list = withBundled(freshEntry.data).sort(
             (a, b) => (a.position || 0) - (b.position || 0),
           );
@@ -2148,6 +2142,7 @@ export default function App() {
           return;
         }
         if (patched.mode === "patched") {
+          appliedInitialMenu = true;
           const list = withBundled(patched.list).sort(
             (a, b) => (a.position || 0) - (b.position || 0),
           );
@@ -2158,31 +2153,18 @@ export default function App() {
         }
         // mode "full" — fall through to the full fetch below.
       }
-      // No fresh cache: build from the BUNDLED local dishes (0 reads)
-      // instead of a full Firestore fetch (~145 reads). The delta (1
-      // memoized read) applies only admin changes made after the bundle
-      // was exported (LOCAL_DISHES_SYNCED_AT); a full fetch only happens
-      // when the delta says a Refresh / bulk op / >20 changes needs it.
-      // Tombstones (admin-deleted dishes) are filtered out first so a
-      // deleted dish never resurrects from the bundle.
+      // No fresh cache: build from the BUNDLED local dishes (0 reads) reusing delta.
       {
-        const delta = await getCatalogDelta();
-        const tombstones = new Set(
-          Object.values(delta?.changes || {})
-            .filter((e) => e && e.c === "menu" && e.a === "delete")
-            .map((e) => e.id),
-        );
-        const base = LOCAL_DISHES.filter(
-          (dish) => !tombstones.has(dish.id),
-        );
         const patched = await applyCatalogDelta<Dish>(
           "menu",
-          base,
+          bundledDishes,
           LOCAL_DISHES_SYNCED_AT,
         );
         if (cancelled) return;
         if (patched.mode === "cache" || patched.mode === "patched") {
-          const list = dedupeById([...(patched.mode === "patched" ? patched.list : base)]).sort(
+          if (patched.mode === "cache" && appliedInitialMenu) return;
+          appliedInitialMenu = true;
+          const list = dedupeById([...(patched.mode === "patched" ? patched.list : bundledDishes)]).sort(
             (a, b) => (a.position || 0) - (b.position || 0),
           );
           setDishes(list);
@@ -2291,12 +2273,15 @@ export default function App() {
   useEffect(() => {
     console.log("Trace: Initializing Delivery Settings collection listener...");
     let cancelled = false;
+    let appliedCachedDelivery = false;
     const fetchDeliverySettings = async () => {
-      // Settings cache (1h TTL): skip the Firestore read when the cached
-      // copy is fresh — this fetch also runs on every tab-visible event.
+      // Settings cache (6h TTL): skip the Firestore read and redundant state set on tab return.
       const cached = readSettingsCache<SystemSettings>("delivery_config");
       if (cached) {
-        if (!cancelled) setDeliverySettings(cached);
+        if (!cancelled && !appliedCachedDelivery) {
+          appliedCachedDelivery = true;
+          setDeliverySettings(cached);
+        }
         return;
       }
       try {
@@ -2308,11 +2293,12 @@ export default function App() {
         );
         if (docSnap.exists()) {
           const data = docSnap.data() as SystemSettings;
+          appliedCachedDelivery = true;
           setDeliverySettings(data);
           setCachedData("dadu_cached_delivery_settings", data);
           writeSettingsCache("delivery_config", data);
-        } else {
-          // Seed default safely with merge: true so existing statuses/pictures are never wiped
+        } else if (currentUserRef.current?.role === "admin") {
+          // Seed default only from an admin session to avoid wasted guest writes
           const defaultCfg = {
             deliveryFee: 70,
             foodDeliveryFee: 70,
@@ -2501,13 +2487,15 @@ export default function App() {
             },
           ];
 
-          try {
-            const seedPromises = defaultCats.map((c) =>
-              setDoc(doc(db, "foodCategories", c.id), c),
-            );
-            await Promise.all(seedPromises);
-          } catch (err) {
-            console.error("Failed to seed food categories", err);
+          if (currentUserRef.current?.role === "admin") {
+            try {
+              const seedPromises = defaultCats.map((c) =>
+                setDoc(doc(db, "foodCategories", c.id), c),
+              );
+              await Promise.all(seedPromises);
+            } catch (err) {
+              console.error("Failed to seed food categories", err);
+            }
           }
         } else {
           list.sort((a, b) => (a.position || 0) - (b.position || 0));
@@ -2544,6 +2532,7 @@ export default function App() {
   // hardcoded hai) — sirf grocery module khulne par, groceryProducts ki
   // tarah. Pehli visit par bekaar full collection read bach gaya.
   useEffect(() => {
+    if (GROCERY_OFF && currentUserRef.current?.role !== "admin") return;
     if (activeModule !== "grocery") return;
     console.log("Trace: Initializing GroceryCategories collection listener...");
     let cancelled = false;
@@ -2642,6 +2631,7 @@ export default function App() {
   // grocery products (the Dadu Mart tile count is hardcoded, food search
   // only searches dishes). Switching to Groceries re-runs the effect.
   useEffect(() => {
+    if (GROCERY_OFF && currentUserRef.current?.role !== "admin") return;
     if (activeModule !== "grocery") return;
     console.log("Trace: Initializing GroceryProducts collection listener...");
     let cancelled = false;
@@ -2793,14 +2783,18 @@ export default function App() {
   // 3c. Fetch-once Grocery Delivery Config Loading (refetch on tab visible).
   // LAZY: food home par ye settings read bhi nahi hota; grocery khulne par.
   useEffect(() => {
+    if (GROCERY_OFF && currentUserRef.current?.role !== "admin") return;
     if (activeModule !== "grocery") return;
     let cancelled = false;
+    let appliedCachedGroceryCfg = false;
     const fetchGroceryDeliveryConfig = async () => {
-      // Settings cache (1h TTL) — see fetchDeliverySettings.
       const cached =
         readSettingsCache<GroceryDeliveryConfig>("groceryDeliveryConfig");
       if (cached) {
-        if (!cancelled) setGroceryDeliveryConfig(cached);
+        if (!cancelled && !appliedCachedGroceryCfg) {
+          appliedCachedGroceryCfg = true;
+          setGroceryDeliveryConfig(cached);
+        }
         return;
       }
       try {
@@ -2808,10 +2802,10 @@ export default function App() {
         if (cancelled) return;
         if (docSnap.exists()) {
           const data = docSnap.data() as GroceryDeliveryConfig;
+          appliedCachedGroceryCfg = true;
           setGroceryDeliveryConfig(data);
           writeSettingsCache("groceryDeliveryConfig", data);
-        } else {
-          // Seed default
+        } else if (currentUserRef.current?.role === "admin") {
           setDoc(doc(db, "settings", "groceryDeliveryConfig"), {
             baseDeliveryFee: 100,
             freeDeliveryAboveAmount: 1000,
@@ -2838,9 +2832,8 @@ export default function App() {
   // 3d. Fetch-once Deal of the Hour Config Loading (refetch on tab visible)
   useEffect(() => {
     let cancelled = false;
+    let appliedCachedDeal = false;
     const fetchDealConfig = async () => {
-      // Settings cache (1h TTL) — see fetchDeliverySettings. The cached
-      // value is the raw doc data; the same transform below applies to it.
       const applyDealData = (data: Record<string, unknown>) => {
         const minutes = Number(data.timerMinutes) || 0;
         setDealConfig({
@@ -2854,7 +2847,10 @@ export default function App() {
       };
       const cached = readSettingsCache<Record<string, unknown>>("deal_config");
       if (cached) {
-        if (!cancelled) applyDealData(cached);
+        if (!cancelled && !appliedCachedDeal) {
+          appliedCachedDeal = true;
+          applyDealData(cached);
+        }
         return;
       }
       try {
@@ -2862,10 +2858,10 @@ export default function App() {
         if (cancelled) return;
         if (docSnap.exists()) {
           const data = docSnap.data();
+          appliedCachedDeal = true;
           writeSettingsCache("deal_config", data);
           applyDealData(data);
-        } else {
-          // Seed default
+        } else if (currentUserRef.current?.role === "admin") {
           const defaultDeal = {
             isActive: true,
             timerMinutes: 30,
@@ -2954,8 +2950,8 @@ export default function App() {
   // 3f. Load UI config (fetch-once + refetch on tab visible)
   useEffect(() => {
     let cancelled = false;
+    let appliedCachedUi = false;
     const fetchUiConfig = async () => {
-      // Settings cache (1h TTL) — see fetchDeliverySettings.
       const applyUiData = (data: Record<string, unknown>) => {
         if (data.heroBgUrl) {
           setHeroBgUrl(data.heroBgUrl as string);
@@ -2966,7 +2962,10 @@ export default function App() {
       };
       const cached = readSettingsCache<Record<string, unknown>>("ui_config");
       if (cached) {
-        if (!cancelled) applyUiData(cached);
+        if (!cancelled && !appliedCachedUi) {
+          appliedCachedUi = true;
+          applyUiData(cached);
+        }
         return;
       }
       try {
@@ -2974,6 +2973,7 @@ export default function App() {
         if (cancelled) return;
         if (docSnap.exists()) {
           const data = docSnap.data();
+          appliedCachedUi = true;
           writeSettingsCache("ui_config", data);
           applyUiData(data);
         }
@@ -2996,8 +2996,8 @@ export default function App() {
   // 3e. Load SEO config from Admin panel and pass into unified SEO manager (fetch-once + refetch on tab visible)
   useEffect(() => {
     let cancelled = false;
+    let appliedCachedSeo = false;
     const fetchSeoConfig = async () => {
-      // Settings cache (1h TTL) — see fetchDeliverySettings.
       const applySeoData = (data: Record<string, unknown>) => {
         setAdminSeoOverride({
           siteTitle: (data.title as string) || undefined,
@@ -3015,7 +3015,10 @@ export default function App() {
       };
       const cached = readSettingsCache<Record<string, unknown>>("seo_config");
       if (cached) {
-        if (!cancelled) applySeoData(cached);
+        if (!cancelled && !appliedCachedSeo) {
+          appliedCachedSeo = true;
+          applySeoData(cached);
+        }
         return;
       }
       try {
@@ -3023,6 +3026,7 @@ export default function App() {
         if (cancelled) return;
         if (docSnap.exists()) {
           const data = docSnap.data();
+          appliedCachedSeo = true;
           writeSettingsCache("seo_config", data);
           applySeoData(data);
         }
@@ -3189,9 +3193,9 @@ export default function App() {
         : query(
             collection(db, "orders"),
             where("userId", "==", uid),
-            // Free quota: buyer ke taaza 15 order hi live sunte hain
+            // Free quota: buyer ke taaza 10 order hi live sunte hain
             // (tracking + history ke liye kaafi); admin limit waisa hi.
-            limit(15),
+            limit(10),
           );
 
     const unsubscribeOrders = onSnapshot(
@@ -3284,12 +3288,11 @@ export default function App() {
       },
     );
 
-    // Bounded notifications listener (latest 10 — free quota bachane ke
-    // liye; banner/list ke liye taaza 10 kaafi hain)
+    // Bounded notifications listener (latest 8 — free quota bachane ke liye)
     const notifsQuery = query(
       collection(db, "notifications"),
       where("userId", "==", uid),
-      limit(10),
+      limit(8),
     );
 
     const unsubscribeNotif = onSnapshot(
@@ -3900,7 +3903,7 @@ export default function App() {
     totalPrice: number;
     deliveryFee: number;
     grandTotal: number;
-    paymentMethod?: "COD" | "COD";
+    paymentMethod?: "COD" | "Easypaisa";
     paymentReceiptUrl?: string;
     userCoords?: { latitude: number; longitude: number };
     voucher?: { code: string; discountAmount: number };
@@ -4223,7 +4226,7 @@ export default function App() {
     name: string;
     phone: string;
     location: { area: string; street: string; lat?: number; lng?: number; googleMapsLink?: string };
-    paymentMethod: "COD" | "COD" | "Pay on Appointment";
+    paymentMethod: "COD" | "Easypaisa" | "Pay on Appointment";
     paymentReceiptUrl?: string;
     orderType: "food" | "service";
     userCoords?: { latitude: number; longitude: number };
@@ -5620,6 +5623,7 @@ export default function App() {
         onToggleFavorite={toggleFavorite}
         onSelectDetail={setActiveDetailDish}
         onAddToCart={handleAddToCart}
+        onUpdateQuantity={handleUpdateCartQuantity}
       />
     );
   };
@@ -6737,6 +6741,7 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: "instant" });
           }}
           onAddToCart={handleAddToCart}
+          onUpdateQuantity={handleUpdateCartQuantity}
           onSelectDetail={setActiveDetailDish}
           isLoading={!catalogSynced}
           cartItems={cartItems}
@@ -7282,6 +7287,7 @@ export default function App() {
                     .filter(
                       (o) =>
                         o.userId === currentUser.uid &&
+                        (!GROCERY_OFF || !o.isGrocery) &&
                         (o.status === "delivered" || o.status === "completed") &&
                         Array.isArray(o.items) &&
                         o.items.length > 0
@@ -7289,47 +7295,48 @@ export default function App() {
                     .slice(0, 6);
                   if (pastOrders.length === 0) return null;
                   return (
-                    <section className="max-w-7xl mx-auto px-3.5 sm:px-4 mt-6">
+                    <section className="max-w-7xl mx-auto px-3.5 sm:px-4 mt-5">
                       <div className="flex items-center justify-between mb-2">
-                        <h2 className="text-sm sm:text-base font-extrabold tracking-tight text-[#14141A] dark:text-[#F5F5F8]">
-                          Order Again
+                        <h2 className="text-sm sm:text-base font-extrabold tracking-tight text-[#1F1B16] dark:text-[#F5F5F8]">
+                          Dobara Mangwayein
                         </h2>
                         <button
                           type="button"
                           onClick={() => setIsHistoryDrawerOpen(true)}
-                          className="min-h-[44px] px-2 flex items-center text-xs font-extrabold text-[#D70F64] hover:underline cursor-pointer"
+                          className="min-h-[40px] px-2 flex items-center text-xs font-extrabold text-[#D70F64] dark:text-[#FF4D94] hover:underline cursor-pointer"
                         >
-                          See All
+                          Sab dekhein
                         </button>
                       </div>
                       <div className="flex items-stretch gap-3 overflow-x-auto pb-1 pr-3 scrollbar-none touch-pan-both overscroll-x-contain">
                         {pastOrders.map((past) => (
                           <div
                             key={`reorder-${past.id}`}
-                            className="shrink-0 w-[230px] bg-white dark:bg-[#14141A] border border-[#E6E6EE] dark:border-[#272733] rounded-2xl p-3 flex flex-col justify-between gap-2 shadow-md hover:shadow-lg transition-[color,background-color,border-color,transform,opacity] duration-180"
+                            className="dish-card-interactive shrink-0 w-[236px] bg-[#FDFBF7] dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] rounded-2xl p-3 flex flex-col justify-between gap-2 shadow-xs hover:shadow-md hover:border-[#D70F64]/35"
                           >
                             <div>
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="text-xs font-extrabold text-[#14141A] dark:text-white line-clamp-2 leading-snug">
+                              <div className="flex items-center justify-between gap-1.5">
+                                <span className="text-xs font-extrabold text-[#1F1B16] dark:text-[#F5F5F8] truncate leading-snug">
                                   {past.items[0]?.restaurantName || "Dadu Food"}
                                 </span>
-                                <span className="text-[10px] font-mono font-bold text-[#6E6E80] shrink-0">
+                                <span className="text-[10px] font-semibold tabular-nums text-[#5E554A] dark:text-[#A1A1B2] shrink-0">
                                   {formatOrderId(past.id)}
                                 </span>
                               </div>
-                              <p className="text-[11px] text-[#5A5A6B] dark:text-[#A1A1B2] line-clamp-2 mt-1">
+                              <p className="text-[11px] text-[#5E554A] dark:text-[#A1A1B2] line-clamp-2 mt-1 leading-snug">
                                 {past.items.map((i) => `${i.quantity}x ${i.name}`).join(", ")}
                               </p>
                             </div>
-                            <div className="flex items-center justify-between pt-1.5 border-t border-[#F2F2F6] dark:border-[#272733]">
-                              <span className="text-xs font-mono font-black text-[#D70F64] tabular-nums">
-                                Rs. {past.grandTotal}
+                            <div className="flex items-center justify-between pt-2 border-t border-[#E8E2D6] dark:border-[#272733]">
+                              <span className="text-sm font-extrabold text-[#1F1B16] dark:text-[#F5F5F8] tabular-nums">
+                                <span className="text-[10px] font-bold text-[#D70F64] dark:text-[#FF4D94] mr-0.5">Rs.</span>
+                                {Number(past.grandTotal || 0).toLocaleString("en-PK")}
                               </span>
                               <button
                                 type="button"
                                 onClick={() => handleReorder(past)}
                                 aria-label={`Reorder ${past.items[0]?.name || "previous order"}`}
-                                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#D70F64] hover:bg-[#B80C54] text-white text-[11px] font-extrabold cursor-pointer transition-[color,background-color,border-color,transform,opacity] duration-180 active:scale-[0.97] active:brightness-110 relative overflow-hidden after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.45)_0%,rgba(255,255,255,0)_65%)] after:opacity-0 after:scale-50 after:transition-[opacity,transform] after:duration-300 after:pointer-events-none active:after:opacity-100 active:after:scale-125 active:after:duration-100"
+                                className="h-9 px-4 rounded-full bg-[#D70F64] hover:bg-[#B80C54] text-white text-[11px] font-extrabold cursor-pointer transition-transform duration-150 active:scale-90"
                               >
                                 Reorder
                               </button>
@@ -7349,7 +7356,7 @@ export default function App() {
                         DELIVERY_FEE_RULE_SHORT,
                         `${deliveryTimeTextSetting || "25–35 min"} delivery`,
                         "Cash on Delivery (COD)",
-                        `${groceryProducts.length} groceries in Dadu (locked)`,
+                        ...(!GROCERY_OFF ? [`${groceryProducts.length} groceries in Dadu`] : []),
                         `${homeDishes.length} dishes • ${homeRestaurants.length} ${homeRestaurants.length === 1 ? "restaurant" : "restaurants"}`,
                         "Station Road • College Road • Shahani Paro",
                         "Fresh, hot & fast — Dadu Food",
@@ -7999,6 +8006,7 @@ export default function App() {
                                 onToggleFavorite={toggleFavorite}
                                 onSelectDetail={setActiveDetailDish}
                                 onAddToCart={handleAddToCart}
+                                onUpdateQuantity={handleUpdateCartQuantity}
                               />
                             );
                           })}
@@ -8188,6 +8196,7 @@ export default function App() {
                             onToggleFavorite={toggleFavorite}
                             onSelectDetail={setActiveDetailDish}
                             onAddToCart={handleAddToCart}
+                            onUpdateQuantity={handleUpdateCartQuantity}
                           />
                         );
                       })}
@@ -8243,7 +8252,7 @@ export default function App() {
                     <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                       Dadu Food is Dadu city&apos;s own food delivery in Dadu Sindh. Order zinger burgers,
                       pizza, lava pizza, broast, BBQ and rolls from D Pizza Food, and get it delivered hot to your door in {deliveryTimeTextSetting || "25–35 minutes"}. When you place an online food order Dadu residents can trust, the delivery charge depends on the restaurant — The Zavii's Cafe charges Rs 100 for orders below Rs 500 and Rs 50 for Rs 500 or more, D Pizza Food charges Rs 120 below Rs 500 and Rs 70 at Rs 500 or more, and Puff & Stuff Cafe charges Rs 200 below Rs 500 and Rs 150 at Rs 500 or more, with a minimum order of Rs 400, and you choose Cash on Delivery
-                      or COD — no hidden charges.
+                      (COD) — no hidden charges.
                     </p>
                     <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                       It is not just food. Our grocery delivery Dadu service brings everyday grocery items in
@@ -8287,7 +8296,7 @@ export default function App() {
                     <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                       Our food delivery in Dadu reaches every part of the city — Dadu Food home delivery brings hot
                       meals, groceries and medicines to your door in {deliveryTimeTextSetting || "25–35 minutes"}. Dadu mein khana order karein —
-                      choose your meal, pay by Cash on Delivery or COD, and track it live until it arrives.
+                      choose your meal, pay by Cash on Delivery (COD), and track it live until it arrives.
                       That is why families across the city call Dadu Food the best food delivery in Dadu.
                     </p>
                     <div className="grid grid-cols-4 gap-2 rounded-2xl bg-[#FFF0F5] dark:bg-[#2A101B] border border-[#E21B70]/15 px-2 py-3">
@@ -8333,7 +8342,7 @@ export default function App() {
                     Order from Dadu Food for grocery delivery Dadu families trust — 297 grocery items in 13 categories, including
                     atta, rice, cooking oil, tea, milk, spices, snacks, personal care, cleaning products and
                     household items. Grocery orders can be placed from the morning. Delivery charge on every order, minimum order Rs 400:
-                    Rs 120 if the order is below Rs 500, Rs 70 if it is Rs 500 or more — no free delivery, across Dadu city, and you can pay by Cash on Delivery or COD. Need medicines instead?{" "}
+                    Rs 120 if the order is below Rs 500, Rs 70 if it is Rs 500 or more — no free delivery, across Dadu city, and you can pay by Cash on Delivery (COD). Need medicines instead?{" "}
                     <a
                       href="/pharmacy"
                       onClick={(e) => {
@@ -8359,7 +8368,7 @@ export default function App() {
                     Order from Dadu Food for medicine delivery Dadu families trust — 11 essential medicines in our Medicine &amp;
                     Pharmacy category, delivered to your home across Dadu city. Delivery charge on every order, minimum order Rs 400:
                     Rs 120 if the order is below Rs 500, Rs 70 if it is Rs 500 or more — no free delivery.
-                    You can pay by Cash on Delivery or COD. Medicine orders can be
+                    You can pay by Cash on Delivery (COD). Medicine orders can be
                     placed from the morning. For everyday household shopping, see our{" "}
                     <a
                       href="/grocery"
@@ -8393,6 +8402,7 @@ export default function App() {
               onSelectCategory={setGroceryCategoryId}
               showAllCatalog={groceryShowAllCatalog}
               onSetShowAllCatalog={setGroceryShowAllCatalog}
+              onBackToFood={handleGoToFoodHome}
             />
           </motion.div>
         )}
@@ -8629,8 +8639,7 @@ export default function App() {
               </h4>
               <p>
                 Dadu Food food delivery is Dadu City&apos;s own online food delivery
-                service. Browse the menu, place your order and pay Cash on Delivery
-                or COD — Dadu Food delivery brings hot food to your door in
+                service. Browse the menu, place your order and pay Cash on Delivery (COD) — Dadu Food delivery brings hot food to your door in
                 25–35 minutes, minimum order Rs. 400.
               </p>
             </div>

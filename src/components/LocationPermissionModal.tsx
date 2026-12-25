@@ -77,8 +77,8 @@ const LocationPermissionModal: React.FC<LocationPermissionModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[10050] bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-[10050] bg-black/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-[#FDFBF7] dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden">
         <div className="p-5 pb-4 bg-gradient-to-br from-[#D70F64] to-[#E21B70] text-white relative">
           {!requireForOrder && (
             <button
@@ -107,7 +107,7 @@ const LocationPermissionModal: React.FC<LocationPermissionModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowManual(true)}
-                className="w-full py-3.5 px-4 rounded-2xl bg-[#D70F64] hover:bg-[#b80c55] text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-pink-500/20 active:scale-[0.98] transition-all"
+                className="w-full py-3.5 px-4 rounded-2xl bg-[#D70F64] hover:bg-[#B80C54] text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-pink-500/20 active:scale-[0.98] transition-all"
               >
                 <PenLine className="w-4 h-4" />
                 Enter Address Manually
@@ -118,7 +118,7 @@ const LocationPermissionModal: React.FC<LocationPermissionModalProps> = ({
                 <button
                   type="button"
                   onClick={onLater}
-                  className="w-full py-2 text-xs font-bold text-slate-400 hover:text-slate-600"
+                  className="w-full py-2 text-xs font-bold text-[#5E554A] hover:text-[#1F1B16] dark:text-[#A1A1B2] dark:hover:text-[#F5F5F8]"
                 >
                   Maybe Later
                 </button>
@@ -127,19 +127,19 @@ const LocationPermissionModal: React.FC<LocationPermissionModalProps> = ({
           ) : (
             <form onSubmit={handleSaveManual} className="space-y-3">
               {gpsFailed && (
-                <p className="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                <p className="text-xs font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/60 rounded-xl px-3 py-2">
                   GPS se location nahi mili — koi baat nahi, apna address
                   likh dein, order ho jayega.
                 </p>
               )}
               <div>
-                <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 mb-1">
+                <label className="block text-[11px] font-black uppercase tracking-wider text-[#5E554A] dark:text-[#A1A1B2] mb-1">
                   Dadu Area / Mohalla
                 </label>
                 <select
                   value={area}
                   onChange={(e) => setArea(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold text-slate-900 focus:outline-none focus:border-[#D70F64]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8E2D6] dark:border-[#272733] bg-[#F7F4EE] dark:bg-[#1D1D26] text-sm font-bold text-[#1F1B16] dark:text-[#F5F5F8] focus:outline-none focus:border-[#D70F64]"
                 >
                   {DADU_AREAS.map((a) => (
                     <option key={a} value={a}>
@@ -150,7 +150,7 @@ const LocationPermissionModal: React.FC<LocationPermissionModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 mb-1">
+                <label className="block text-[11px] font-black uppercase tracking-wider text-[#5E554A] dark:text-[#A1A1B2] mb-1">
                   House / Shop / Street / Landmark
                 </label>
                 <textarea
@@ -162,23 +162,23 @@ const LocationPermissionModal: React.FC<LocationPermissionModalProps> = ({
                     setError(null);
                   }}
                   placeholder="e.g. House #12, Near Civil Hospital Gate, Dadu"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#D70F64]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8E2D6] dark:border-[#272733] bg-white dark:bg-[#1D1D26] text-sm font-semibold text-[#1F1B16] dark:text-[#F5F5F8] placeholder:text-[#5E554A]/60 dark:placeholder:text-[#A1A1B2]/60 focus:outline-none focus:border-[#D70F64]"
                 />
               </div>
 
-              {error && <p className="text-xs font-bold text-red-600">{error}</p>}
+              {error && <p className="text-xs font-bold text-red-600 dark:text-red-400">{error}</p>}
 
               <div className="flex gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setShowManual(false)}
-                  className="flex-1 py-3 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs"
+                  className="flex-1 py-3 rounded-xl border border-[#E8E2D6] dark:border-[#272733] text-[#1F1B16] dark:text-[#F5F5F8] hover:bg-[#EFE9DF] dark:hover:bg-[#1D1D26] font-bold text-xs"
                 >
                   Back
                 </button>
                 <button
                   type="submit"
-                  className="flex-[2] py-3 rounded-xl bg-[#D70F64] hover:bg-[#b80c55] text-white font-black text-xs flex items-center justify-center gap-1.5"
+                  className="flex-[2] py-3 rounded-xl bg-[#D70F64] hover:bg-[#B80C54] text-white font-black text-xs flex items-center justify-center gap-1.5"
                 >
                   <Check className="w-4 h-4" />
                   Save Address

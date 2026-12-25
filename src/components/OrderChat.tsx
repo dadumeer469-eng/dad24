@@ -120,8 +120,8 @@ const OrderChat: React.FC<OrderChatProps> = ({
     currentUser.role === "rider" ? QUICK_REPLIES_RIDER : QUICK_REPLIES_USER;
 
   return (
-    <div className="fixed inset-0 z-[10150] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white w-full sm:max-w-md h-[82vh] sm:h-[560px] rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-[10150] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-[#FDFBF7] dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] w-full sm:max-w-md h-[82vh] sm:h-[560px] rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden">
         <div className="px-4 py-3.5 bg-gradient-to-r from-[#D70F64] to-[#E21B70] text-white flex items-center justify-between">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center shrink-0">
@@ -144,9 +144,9 @@ const OrderChat: React.FC<OrderChatProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-slate-50">
+        <div className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-[#F7F4EE] dark:bg-[#0B0B0F]">
           {messages.length === 0 ? (
-            <div className="py-12 text-center text-xs text-slate-400 font-semibold">
+            <div className="py-12 text-center text-xs text-[#5E554A] dark:text-[#A1A1B2] font-semibold">
               Start chatting with {recipientName} about your delivery.
             </div>
           ) : (
@@ -161,11 +161,11 @@ const OrderChat: React.FC<OrderChatProps> = ({
                     className={`max-w-[80%] px-3.5 py-2.5 rounded-2xl text-xs font-semibold shadow-sm ${
                       isMe
                         ? "bg-[#D70F64] text-white rounded-br-sm"
-                        : "bg-white text-slate-800 border border-slate-200 rounded-bl-sm"
+                        : "bg-white dark:bg-[#1D1D26] text-[#1F1B16] dark:text-[#F5F5F8] border border-[#E8E2D6] dark:border-[#272733] rounded-bl-sm"
                     }`}
                   >
                     {!isMe && (
-                      <p className="text-[10px] font-black text-[#D70F64] mb-0.5">
+                      <p className="text-[10px] font-black text-[#D70F64] dark:text-[#FF4D94] mb-0.5">
                         {msg.senderName}
                       </p>
                     )}
@@ -180,13 +180,13 @@ const OrderChat: React.FC<OrderChatProps> = ({
           <div ref={scrollEndRef} />
         </div>
 
-        <div className="px-3 py-2 bg-white border-t border-slate-100 flex gap-1.5 overflow-x-auto no-scrollbar">
+        <div className="px-3 py-2 bg-[#FDFBF7] dark:bg-[#14141A] border-t border-[#E8E2D6] dark:border-[#272733] flex gap-1.5 overflow-x-auto no-scrollbar">
           {quickReplies.map((qr) => (
             <button
               key={qr}
               type="button"
               onClick={() => sendMessage(qr)}
-              className="shrink-0 px-2.5 py-1 rounded-lg bg-pink-50 hover:bg-pink-100 text-[#D70F64] text-[11px] font-bold border border-pink-100 transition-colors"
+              className="shrink-0 px-2.5 py-1 rounded-lg bg-pink-50 hover:bg-pink-100 dark:bg-[#D70F64]/15 dark:hover:bg-[#D70F64]/25 text-[#D70F64] dark:text-[#FF4D94] text-[11px] font-bold border border-pink-100 dark:border-[#D70F64]/35 transition-colors"
             >
               {qr}
             </button>
@@ -198,20 +198,20 @@ const OrderChat: React.FC<OrderChatProps> = ({
             e.preventDefault();
             sendMessage(text);
           }}
-          className="p-3 bg-white border-t border-slate-100 flex items-center gap-2"
+          className="p-3 bg-[#FDFBF7] dark:bg-[#14141A] border-t border-[#E8E2D6] dark:border-[#272733] flex items-center gap-2"
         >
           <input
             type="text"
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="Type a message..."
-            className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium text-slate-900 focus:outline-none focus:border-[#D70F64] focus:bg-white"
+            className="flex-1 px-3.5 py-2.5 rounded-xl border border-[#E8E2D6] dark:border-[#272733] bg-[#F7F4EE] dark:bg-[#1D1D26] text-sm font-medium text-[#1F1B16] dark:text-[#F5F5F8] placeholder:text-[#5E554A]/60 dark:placeholder:text-[#A1A1B2]/60 focus:outline-none focus:border-[#D70F64] focus:bg-white dark:focus:bg-[#1D1D26]"
           />
           <button
             type="submit"
             disabled={!text.trim() || sending}
             aria-label="Send message"
-            className="w-10 h-10 rounded-xl bg-[#D70F64] hover:bg-[#b80c55] disabled:opacity-50 text-white flex items-center justify-center shrink-0 active:scale-95 transition-all"
+            className="w-10 h-10 rounded-xl bg-[#D70F64] hover:bg-[#B80C54] disabled:opacity-50 text-white flex items-center justify-center shrink-0 active:scale-95 transition-all"
           >
             <Send className="w-4 h-4" />
           </button>

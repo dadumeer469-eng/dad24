@@ -72,13 +72,13 @@ export const CustomerSettingsModal: React.FC<CustomerSettingsModalProps> = ({
   const [newAddress, setNewAddress] = useState("");
   const [newLandmark, setNewLandmark] = useState("");
 
-  // Payment methods state (strictly COD or COD)
+  // Payment methods state (Cash on Delivery)
   const [preferredPayment, setPreferredPayment] = useState<string>(() => {
     const saved =
       localStorage.getItem("dadu_preferred_payment") ||
       user?.preferredPayment ||
       "COD";
-    return saved === "COD" ? "COD" : "COD";
+    return saved === "Easypaisa" ? "Easypaisa" : "COD";
   });
   const [walletAccount, setWalletAccount] = useState<string>(
     () => localStorage.getItem("dadu_wallet_number") || user?.phone || ""
@@ -212,7 +212,7 @@ export const CustomerSettingsModal: React.FC<CustomerSettingsModalProps> = ({
   ];
 
   const inputClass =
-    "w-full px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white text-sm placeholder:text-zinc-400 focus:outline-none focus:border-[#E21B70] focus:ring-2 focus:ring-[#E21B70]/15 transition";
+    "w-full px-4 py-2.5 rounded-xl border border-[#E8E2D6] dark:border-[#272733] bg-[#FDFBF7] dark:bg-[#1D1D26] text-[#1F1B16] dark:text-[#F5F5F8] text-sm placeholder:text-[#5E554A]/60 dark:placeholder:text-[#A1A1B2]/60 focus:outline-none focus:border-[#D70F64] focus:ring-2 focus:ring-[#D70F64]/15 transition";
 
   return (
     <AnimatePresence>
@@ -237,22 +237,22 @@ export const CustomerSettingsModal: React.FC<CustomerSettingsModalProps> = ({
             animate={prefersReduced ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
             exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 14 }}
             transition={springSmooth}
-            className="w-full max-w-2xl bg-white dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+            className="w-full max-w-2xl bg-[#FDFBF7] dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-100 dark:border-zinc-800/80">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-[#E8E2D6] dark:border-[#272733]">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#E21B70] to-[#B80C54] text-white font-black text-base flex items-center justify-center shrink-0 shadow-sm">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#D70F64] to-[#B80C54] text-white font-black text-base flex items-center justify-center shrink-0 shadow-sm">
                   {(user?.name || "G").charAt(0).toUpperCase()}
                 </div>
                 <div className="min-w-0">
                   <h2
                     id="customer-settings-heading"
-                    className="text-base sm:text-lg font-black text-zinc-900 dark:text-white tracking-tight"
+                    className="text-base sm:text-lg font-black text-[#1F1B16] dark:text-[#F5F5F8] tracking-tight"
                   >
                     Account &amp; Settings
                   </h2>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                  <p className="text-xs text-[#5E554A] dark:text-[#A1A1B2] truncate">
                     {user
                       ? `${user.name || "Member"} · ${user.phone}`
                       : "Manage your local preferences"}
@@ -263,14 +263,14 @@ export const CustomerSettingsModal: React.FC<CustomerSettingsModalProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Close settings"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 transition cursor-pointer shrink-0"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#F7F4EE] hover:bg-[#EFE9DF] dark:bg-[#1D1D26] dark:hover:bg-[#272733] text-[#5E554A] dark:text-[#A1A1B2] transition cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Gliding Tab Strip */}
-            <div className="px-4 sm:px-5 py-2.5 border-b border-zinc-100 dark:border-zinc-800/80 bg-zinc-50/80 dark:bg-zinc-900/50">
+            <div className="px-4 sm:px-5 py-2.5 border-b border-[#E8E2D6] dark:border-[#272733] bg-[#F7F4EE] dark:bg-[#0B0B0F]">
               <div className="flex overflow-x-auto gap-1 scrollbar-none">
                 {tabs.map((t) => {
                   const isActive = activeTab === t.id;

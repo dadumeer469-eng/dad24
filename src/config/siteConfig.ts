@@ -198,6 +198,27 @@ export function restaurantHoursText(restaurantName?: string | null): string {
   return restaurantHoursPKT(restaurantName)?.text || ORDERING_HOURS_TEXT;
 }
 
+/** Minutes remaining until restaurant closes (Pakistan time UTC+5).
+ *  Returns null if outside open hours or unknown. Used for "Jald band" badge. */
+export function minutesUntilRestaurantClose(restaurantName?: string | null): number | null {
+  const hrs = restaurantHoursPKT(restaurantName);
+  if (!hrs) return null;
+  const parseMin = (hhmm: string) => {
+    const [h, m] = hhmm.split(":").map(Number);
+    return (h % 24) * 60 + (m || 0);
+  };
+  const openMin = parseMin(hrs.open);
+  let closeMin = parseMin(hrs.close);
+  if (closeMin <= openMin) closeMin += 24 * 60; // overnight (e.g. 16:00 -> 00:00 or 18:00 -> 03:00)
+
+  const pktNow = new Date(Date.now() + 5 * 60 * 60 * 1000);
+  let nowMin = pktNow.getUTCHours() * 60 + pktNow.getUTCMinutes();
+  if (nowMin < openMin && closeMin >= 24 * 60) nowMin += 24 * 60;
+
+  if (nowMin < openMin || nowMin >= closeMin) return null;
+  return closeMin - nowMin;
+}
+
 /** Site par maujood teen restaurant (exact naam — menu items ke
  *  restaurantName aur settings ke restaurantStatuses ki keys yehi hain).
  *  Restaurant ID banate waqt malik inhi me se chunta hai taake naam ki

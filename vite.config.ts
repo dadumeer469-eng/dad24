@@ -2,11 +2,36 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import fs from 'fs';
-import {defineConfig} from 'vite';
+import {defineConfig, type Plugin} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 import {prerenderPlugin} from './scripts/prerender-plugin.mjs';
 
+function versionManifestPlugin(buildId: string): Plugin {
+  const payload = JSON.stringify({
+    buildId,
+    builtAt: new Date().toISOString(),
+  });
+  return {
+    name: 'dadu-version-manifest',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: payload,
+      });
+    },
+    configureServer(server) {
+      server.middlewares.use('/version.json', (_req, res) => {
+        res.setHeader('Content-Type', 'application/json');
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.end(payload);
+      });
+    },
+  };
+}
+
 export default defineConfig(() => {
+  const appBuildId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   // Self-healing: if .env is missing, recreate it from process.env
   const envPath = path.resolve(__dirname, '.env');
   if (!fs.existsSync(envPath)) {
@@ -85,13 +110,16 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          globIgnores: ['**/AdminPanel-*.js','**/RiderPanel-*.js','**/leaflet-*.js','**/leaflet-*.css','**/AdminVoucherManager-*.js','**/UserVoucherInspectorModal-*.js'],
+          globIgnores: ['**/AdminPanel-*.js','**/RiderPanel-*.js','**/leaflet-*.js','**/leaflet-*.css','**/AdminVoucherManager-*.js','**/UserVoucherInspectorModal-*.js','**/version.json'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           // /downloads/ (restaurant APK) navigation fallback se bahar:
           // warna service worker APK ki jagah index.html de deta tha
           // aur phone par "Page Not Found" aa jata tha.
-          navigateFallbackDenylist: [/^\/api\//, /^\/__\//, /^\/downloads\//, /\.apk$/, /\.mp3$/],
+          navigateFallbackDenylist: [/^\/api\//, /^\/__\//, /^\/downloads\//, /^\/version\.json$/, /\.apk$/, /\.mp3$/],
           runtimeCaching: [
             {
               // Dish/restaurant images: pehli dafa ke baad cache se, slow net par dobara download nahi
@@ -139,12 +167,16 @@ export default defineConfig(() => {
         },
       }),
       prerenderPlugin(),
+      versionManifestPlugin(appBuildId),
     ],
-    define: mapsApiKey
-      ? {
-          'import.meta.env.VITE_GOOGLE_MAPS_API_KEY': JSON.stringify(mapsApiKey),
-        }
-      : undefined,
+    define: {
+      __APP_BUILD_ID__: JSON.stringify(appBuildId),
+      ...(mapsApiKey
+        ? {
+            'import.meta.env.VITE_GOOGLE_MAPS_API_KEY': JSON.stringify(mapsApiKey),
+          }
+        : {}),
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

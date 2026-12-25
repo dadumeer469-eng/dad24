@@ -15,26 +15,106 @@ import './index.css';import { preloadVoices } from './utils/voiceGuide';
 
 installAlertToastBridge(); preloadVoices(); if(window.location.pathname.startsWith('/admin')){ document.title='Dadu Food Admin'; const m=document.querySelector('link[rel="manifest"]') as HTMLLinkElement|null; if(m) m.href='/manifest-admin.webmanifest'; }
 
-// Register PWA service worker with auto-update checks
+// Auto-update & cache refresh: existing users automatically receive new deploys
+const isStaffRoute = () => /^\/(admin|restaurant|rider)(\/|$)/.test(window.location.pathname);
+
+const triggerGuardedReload = async (clearNonAssetCaches = false) => {
+  if (isStaffRoute()) return;
+  try {
+    const last = Number(sessionStorage.getItem('dadu-auto-refresh') || 0);
+    if (Date.now() - last < 60_000) return;
+    sessionStorage.setItem('dadu-auto-refresh', String(Date.now()));
+  } catch {
+    // ignore storage errors
+  }
+
+  if (clearNonAssetCaches && 'caches' in window) {
+    try {
+      const names = await caches.keys();
+      await Promise.all(
+        names
+          .filter((name) => name !== 'dadu-images' && !name.includes('fonts'))
+          .map((name) => caches.delete(name)),
+      );
+    } catch {
+      // non-fatal
+    }
+  }
+
+  window.location.reload();
+};
+
+const currentBuildId = typeof __APP_BUILD_ID__ === 'string' ? __APP_BUILD_ID__ : '';
+let buildCheckInFlight = false;
+const checkBuildVersion = async (swReg?: ServiceWorkerRegistration) => {
+  if (import.meta.env.DEV || !currentBuildId || buildCheckInFlight || isStaffRoute()) return;
+  buildCheckInFlight = true;
+  try {
+    const res = await fetch(`/version.json?t=${Date.now()}`, {
+      cache: 'no-store',
+      headers: { 'Cache-Control': 'no-cache' },
+    });
+    if (!res.ok) return;
+    const data = (await res.json()) as { buildId?: string };
+    if (data?.buildId && data.buildId !== currentBuildId) {
+      if (swReg) {
+        await swReg.update().catch(() => {});
+      }
+      await triggerGuardedReload(true);
+    }
+  } catch {
+    // offline or transient failure — retry on next check
+  } finally {
+    buildCheckInFlight = false;
+  }
+};
+
+// Register PWA service worker with immediate auto-update
 try {
-  const updateSW = registerSW({ // Update aaye to site EK bar khud refresh ho (naya version foran lage)
+  let controllerChangedOnce = false;
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (controllerChangedOnce || import.meta.env.DEV) return;
+      controllerChangedOnce = true;
+      void triggerGuardedReload(false);
+    });
+  }
+
+  const updateSW = registerSW({
     immediate: true,
-    // Naya deploy aate hi page khud fresh ho jaye — purana cached version
-    // (purane checkout sections waghera) user ko na dikhe.
-    onNeedRefresh() { if (/^\/(admin|restaurant|rider)(\/|$)/.test(window.location.pathname)) return; try { const last = Number(sessionStorage.getItem('dadu-sw-refresh') || 0); if (Date.now() - last < 60000) return; sessionStorage.setItem('dadu-sw-refresh', String(Date.now())); } catch {} void updateSW(true); // ek bar auto refresh, loop guard 60s
+    onNeedRefresh() {
+      if (isStaffRoute()) return;
+      try {
+        const last = Number(sessionStorage.getItem('dadu-sw-refresh') || 0);
+        if (Date.now() - last < 60_000) return;
+        sessionStorage.setItem('dadu-sw-refresh', String(Date.now()));
+      } catch {}
+      void updateSW(true);
     },
     onRegisteredSW(_swUrl, registration) {
       if (!registration) return;
-      const checkUpdate = () => { if (/^\/(admin|restaurant|rider)(\/|$)/.test(window.location.pathname)) return;
+      const checkUpdate = () => {
+        if (isStaffRoute()) return;
         registration.update().catch(() => {});
+        void checkBuildVersion(registration);
       };
       checkUpdate();
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) checkUpdate();
       });
-      window.setInterval(checkUpdate, 30 * 60 * 1000);
+      window.addEventListener('focus', checkUpdate);
+      window.addEventListener('online', checkUpdate);
+      window.setInterval(checkUpdate, 5 * 60 * 1000);
     },
   });
+
+  // Fallback check even if service worker registration is blocked (e.g., restricted WebView)
+  if (import.meta.env.PROD) {
+    window.setTimeout(() => void checkBuildVersion(), 4000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) void checkBuildVersion();
+    });
+  }
 } catch {
   // Non-fatal in restricted browser contexts
 }

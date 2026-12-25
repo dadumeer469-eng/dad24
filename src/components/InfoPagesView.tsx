@@ -74,17 +74,17 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20">
-      <div className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
+    <div className="min-h-screen bg-[#F7F4EE] dark:bg-[#0B0B0F] pb-20 transition-colors">
+      <div className="sticky top-0 z-30 bg-[#FDFBF7]/95 dark:bg-[#14141A]/95 backdrop-blur-md border-b border-[#E8E2D6] dark:border-[#272733] px-4 py-3 flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-sm font-black text-slate-800 hover:text-[#D70F64]"
+          className="inline-flex items-center gap-2 text-sm font-black text-[#1F1B16] dark:text-[#F5F5F8] hover:text-[#D70F64] dark:hover:text-[#FF4D94]"
         >
           <ArrowLeft className="w-4 h-4" />
           Back to Dadu Food
         </button>
-        <span className="text-xs font-black text-[#D70F64] uppercase tracking-wider">
+        <span className="text-xs font-black text-[#D70F64] dark:text-[#FF4D94] uppercase tracking-wider">
           {DADU_FOOD_BUSINESS.name}
         </span>
       </div>
@@ -103,7 +103,7 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
               className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-black transition-all ${
                 page === item.slug
                   ? "bg-[#D70F64] text-white shadow-sm"
-                  : "bg-white text-slate-600 border border-slate-200 hover:border-pink-200"
+                  : "bg-white dark:bg-[#14141A] text-[#5E554A] dark:text-[#A1A1B2] border border-[#E8E2D6] dark:border-[#272733] hover:border-[#D70F64]/40"
               }`}
             >
               {item.label}
@@ -111,36 +111,36 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
           ))}
         </div>
 
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 sm:p-8 space-y-5">
+        <div className="bg-white dark:bg-[#14141A] rounded-3xl border border-[#E8E2D6] dark:border-[#272733] shadow-sm p-6 sm:p-8 space-y-5">
           {page === "about" && (
             <>
-              <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
+              <h1 className="text-2xl sm:text-3xl font-black text-[#1F1B16] dark:text-[#F5F5F8]">
                 About {DADU_FOOD_BUSINESS.name}
               </h1>
-              <p className="text-sm text-slate-600 leading-relaxed">
+              <p className="text-sm text-[#5E554A] dark:text-[#A1A1B2] leading-relaxed">
                 Dadu Food is Dadu City&apos;s dedicated local food, grocery, and daily essentials
                 delivery platform. We partner with Dadu&apos;s favorite restaurants, bakeries,
                 fast-food spots, and local marts to bring fresh orders right to your doorstep.
               </p>
               <div className="grid sm:grid-cols-3 gap-3 pt-2">
-                <div className="p-4 rounded-2xl bg-pink-50/70 border border-pink-100">
-                  <Clock className="w-5 h-5 text-[#D70F64] mb-2" />
-                  <p className="text-sm font-black text-slate-900">Fast Delivery</p>
-                  <p className="text-xs text-slate-600 mt-1">
+                <div className="p-4 rounded-2xl bg-pink-50/70 dark:bg-[#D70F64]/10 border border-pink-100 dark:border-[#D70F64]/25">
+                  <Clock className="w-5 h-5 text-[#D70F64] dark:text-[#FF4D94] mb-2" />
+                  <p className="text-sm font-black text-[#1F1B16] dark:text-[#F5F5F8]">Fast Delivery</p>
+                  <p className="text-xs text-[#5E554A] dark:text-[#A1A1B2] mt-1">
                     Average 25–35 min doorstep delivery across Dadu City.
                   </p>
                 </div>
-                <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-100">
-                  <ShieldCheck className="w-5 h-5 text-emerald-600 mb-2" />
-                  <p className="text-sm font-black text-slate-900">Trusted Local Riders</p>
-                  <p className="text-xs text-slate-600 mt-1">
-                    Live GPS tracking, in-app rider calling, and cash or COD payment.
+                <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-800/40">
+                  <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400 mb-2" />
+                  <p className="text-sm font-black text-[#1F1B16] dark:text-[#F5F5F8]">Trusted Local Riders</p>
+                  <p className="text-xs text-[#5E554A] dark:text-[#A1A1B2] mt-1">
+                    Live GPS tracking, in-app rider calling, and Cash on Delivery or Easypaisa payment.
                   </p>
                 </div>
-                <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-100">
-                  <MapPin className="w-5 h-5 text-amber-600 mb-2" />
-                  <p className="text-sm font-black text-slate-900">Built for Dadu</p>
-                  <p className="text-xs text-slate-600 mt-1">
+                <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-100 dark:border-amber-800/40">
+                  <MapPin className="w-5 h-5 text-amber-600 dark:text-amber-400 mb-2" />
+                  <p className="text-sm font-black text-[#1F1B16] dark:text-[#F5F5F8]">Built for Dadu</p>
+                  <p className="text-xs text-[#5E554A] dark:text-[#A1A1B2] mt-1">
                     Serving {DADU_FOOD_BUSINESS.address} and surrounding city areas.
                   </p>
                 </div>
@@ -150,12 +150,12 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
 
           {page === "terms" && (
             <>
-              <div className="flex items-center gap-2 text-[#D70F64]">
+              <div className="flex items-center gap-2 text-[#D70F64] dark:text-[#FF4D94]">
                 <FileText className="w-5 h-5" />
                 <span className="text-xs font-black uppercase">Legal</span>
               </div>
-              <h1 className="text-2xl font-black text-slate-900">Terms &amp; Conditions</h1>
-              <div className="space-y-3 text-sm text-slate-600 leading-relaxed">
+              <h1 className="text-2xl font-black text-[#1F1B16] dark:text-[#F5F5F8]">Terms &amp; Conditions</h1>
+              <div className="space-y-3 text-sm text-[#5E554A] dark:text-[#A1A1B2] leading-relaxed">
                 <p>
                   By placing an order on Dadu Food, you agree to provide an accurate delivery
                   address and reachable phone number within Dadu City limits.
@@ -175,12 +175,12 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
 
           {page === "privacy-policy" && (
             <>
-              <div className="flex items-center gap-2 text-[#D70F64]">
+              <div className="flex items-center gap-2 text-[#D70F64] dark:text-[#FF4D94]">
                 <ShieldCheck className="w-5 h-5" />
                 <span className="text-xs font-black uppercase">Privacy</span>
               </div>
-              <h1 className="text-2xl font-black text-slate-900">Privacy Policy</h1>
-              <div className="space-y-3 text-sm text-slate-600 leading-relaxed">
+              <h1 className="text-2xl font-black text-[#1F1B16] dark:text-[#F5F5F8]">Privacy Policy</h1>
+              <div className="space-y-3 text-sm text-[#5E554A] dark:text-[#A1A1B2] leading-relaxed">
                 <p>
                   We collect only the information needed to fulfill your orders: your name, phone
                   number or Google account email, saved delivery address, and optional GPS pin.
@@ -199,12 +199,12 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
 
           {page === "refund-policy" && (
             <>
-              <div className="flex items-center gap-2 text-[#D70F64]">
+              <div className="flex items-center gap-2 text-[#D70F64] dark:text-[#FF4D94]">
                 <RefreshCcw className="w-5 h-5" />
                 <span className="text-xs font-black uppercase">Policy</span>
               </div>
-              <h1 className="text-2xl font-black text-slate-900">Refund &amp; Cancellation Policy</h1>
-              <div className="space-y-3 text-sm text-slate-600 leading-relaxed">
+              <h1 className="text-2xl font-black text-[#1F1B16] dark:text-[#F5F5F8]">Refund &amp; Cancellation Policy</h1>
+              <div className="space-y-3 text-sm text-[#5E554A] dark:text-[#A1A1B2] leading-relaxed">
                 <p>
                   Orders can be cancelled before the restaurant begins food preparation. Once
                   preparation starts, cancellation may not be possible.
@@ -212,7 +212,7 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
                 <p>
                   If an item is missing, spilled, or incorrect, report it immediately via our
                   Contact page within 30 minutes of delivery for
-                  a quick replacement or COD / wallet refund.
+                  a quick replacement or Easypaisa / wallet refund.
                 </p>
               </div>
             </>
@@ -220,7 +220,7 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
 
           {(page === "contact" || page === "partner-with-us" || page === "become-a-rider") && (
             <>
-              <div className="flex items-center gap-2 text-[#D70F64]">
+              <div className="flex items-center gap-2 text-[#D70F64] dark:text-[#FF4D94]">
                 {page === "partner-with-us" ? (
                   <Store className="w-5 h-5" />
                 ) : page === "become-a-rider" ? (
@@ -236,14 +236,14 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
                     : "Customer Support"}
                 </span>
               </div>
-              <h1 className="text-2xl font-black text-slate-900">
+              <h1 className="text-2xl font-black text-[#1F1B16] dark:text-[#F5F5F8]">
                 {page === "partner-with-us"
                   ? "Partner Your Restaurant with Dadu Food"
                   : page === "become-a-rider"
                   ? "Become a Dadu Food Rider"
                   : "Contact Dadu Food"}
               </h1>
-              <p className="text-sm text-slate-600">
+              <p className="text-sm text-[#5E554A] dark:text-[#A1A1B2]">
                 {page === "partner-with-us"
                   ? "Grow your daily orders across Dadu City. Share your restaurant or store details below and our onboarding team will call you."
                   : page === "become-a-rider"
@@ -251,20 +251,20 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
                   : "Need help with an order? Send a message below and our team will get back to you."}
               </p>
 
-              <div className="flex flex-wrap gap-3 text-xs font-bold text-slate-700 bg-slate-50 p-3.5 rounded-2xl border border-slate-200/70">
+              <div className="flex flex-wrap gap-3 text-xs font-bold text-[#1F1B16] dark:text-[#F5F5F8] bg-[#F7F4EE] dark:bg-[#1D1D26] p-3.5 rounded-2xl border border-[#E8E2D6] dark:border-[#272733]">
                 <span className="flex items-center gap-1.5">
-                  <Phone className="w-4 h-4 text-[#D70F64]" />
+                  <Phone className="w-4 h-4 text-[#D70F64] dark:text-[#FF4D94]" />
                   {DADU_FOOD_BUSINESS.email}
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <MapPin className="w-4 h-4 text-[#D70F64]" />
+                  <MapPin className="w-4 h-4 text-[#D70F64] dark:text-[#FF4D94]" />
                   {DADU_FOOD_BUSINESS.address}
                 </span>
               </div>
 
               {submitted ? (
-                <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center gap-3">
-                  <CheckCircle2 className="w-6 h-6 shrink-0 text-emerald-600" />
+                <div className="p-5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-200 flex items-center gap-3">
+                  <CheckCircle2 className="w-6 h-6 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   <div>
                     <p className="text-sm font-black">Message Sent Successfully!</p>
                     <p className="text-xs font-medium">
@@ -283,14 +283,14 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Your Full Name"
-                      className="w-full px-3.5 py-3 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold focus:outline-none focus:border-[#D70F64] focus:bg-white"
+                      className="w-full px-3.5 py-3 rounded-xl border border-[#E8E2D6] dark:border-[#272733] bg-[#F7F4EE] dark:bg-[#1D1D26] text-sm font-semibold text-[#1F1B16] dark:text-[#F5F5F8] placeholder:text-[#5E554A]/60 dark:placeholder:text-[#A1A1B2]/60 focus:outline-none focus:border-[#D70F64] focus:bg-white dark:focus:bg-[#1D1D26]"
                     />
                     <input
                       type="tel"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="Mobile / WhatsApp (03XX-XXXXXXX)"
-                      className="w-full px-3.5 py-3 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold focus:outline-none focus:border-[#D70F64] focus:bg-white"
+                      className="w-full px-3.5 py-3 rounded-xl border border-[#E8E2D6] dark:border-[#272733] bg-[#F7F4EE] dark:bg-[#1D1D26] text-sm font-semibold text-[#1F1B16] dark:text-[#F5F5F8] placeholder:text-[#5E554A]/60 dark:placeholder:text-[#A1A1B2]/60 focus:outline-none focus:border-[#D70F64] focus:bg-white dark:focus:bg-[#1D1D26]"
                     />
                   </div>
                   <textarea
@@ -304,15 +304,15 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
                         ? "Share your age, bike availability, and preferred shift timings..."
                         : "How can we help you today?"
                     }
-                    className="w-full px-3.5 py-3 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold focus:outline-none focus:border-[#D70F64] focus:bg-white"
+                    className="w-full px-3.5 py-3 rounded-xl border border-[#E8E2D6] dark:border-[#272733] bg-[#F7F4EE] dark:bg-[#1D1D26] text-sm font-semibold text-[#1F1B16] dark:text-[#F5F5F8] placeholder:text-[#5E554A]/60 dark:placeholder:text-[#A1A1B2]/60 focus:outline-none focus:border-[#D70F64] focus:bg-white dark:focus:bg-[#1D1D26]"
                   />
                   {formError && (
-                    <p className="text-xs font-bold text-red-600">{formError}</p>
+                    <p className="text-xs font-bold text-red-600 dark:text-red-400">{formError}</p>
                   )}
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full sm:w-auto px-6 py-3 rounded-xl bg-[#D70F64] hover:bg-[#b80c55] text-white font-black text-sm flex items-center justify-center gap-2 disabled:opacity-60 active:scale-[0.98]"
+                    className="w-full sm:w-auto px-6 py-3 rounded-xl bg-[#D70F64] hover:bg-[#B80C54] text-white font-black text-sm flex items-center justify-center gap-2 disabled:opacity-60 active:scale-[0.98]"
                   >
                     <Send className="w-4 h-4" />
                     {submitting ? "Sending..." : "Submit Request"}

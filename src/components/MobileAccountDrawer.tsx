@@ -117,32 +117,32 @@ export default function MobileAccountDrawer({
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
             transition={prefersReduced ? { duration: 0.15 } : springSmooth}
-            className="fixed bottom-0 left-0 right-0 z-50 max-h-[88vh] bg-white dark:bg-zinc-950 rounded-t-3xl shadow-[0_-16px_48px_rgba(0,0,0,0.22)] flex flex-col overflow-hidden pb-safe border-t border-zinc-200/80 dark:border-zinc-800 lg:hidden"
+            className="fixed bottom-0 left-0 right-0 z-50 max-h-[88vh] bg-[#FDFBF7] dark:bg-[#14141A] rounded-t-3xl shadow-[0_-16px_48px_rgba(0,0,0,0.22)] flex flex-col overflow-hidden pb-safe border-t border-[#E8E2D6] dark:border-[#272733] lg:hidden"
           >
             {/* Swipe Handle Zone */}
             <div
               onPointerDown={(e) => dragControls.start(e)}
               className="flex justify-center pt-3 pb-2 shrink-0 cursor-grab active:cursor-grabbing touch-none"
             >
-              <div className="w-11 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+              <div className="w-11 h-1.5 rounded-full bg-[#D8D0C2] dark:bg-[#272733]" />
             </div>
 
             {/* Profile Header */}
-            <div className="px-5 pb-4 border-b border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between shrink-0">
+            <div className="px-5 pb-4 border-b border-[#E8E2D6] dark:border-[#272733] flex items-center justify-between shrink-0">
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#E21B70] to-[#B80C54] text-white flex items-center justify-center text-lg font-black shadow-sm shrink-0">
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#D70F64] to-[#B80C54] text-white flex items-center justify-center text-lg font-black shadow-sm shrink-0">
                   {(user.name || "U").charAt(0).toUpperCase()}
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <span className="font-black text-base text-zinc-900 dark:text-white truncate">
+                    <span className="font-black text-base text-[#1F1B16] dark:text-[#F5F5F8] truncate">
                       {user.name}
                     </span>
                     {user.role === "admin" && (
-                      <BadgeCheck className="w-4 h-4 text-[#E21B70] shrink-0" />
+                      <BadgeCheck className="w-4 h-4 text-[#D70F64] dark:text-[#FF4D94] shrink-0" />
                     )}
                   </div>
-                  <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium font-mono tabular-nums block">
+                  <span className="text-xs text-[#5E554A] dark:text-[#A1A1B2] font-medium font-mono tabular-nums block">
                     {user.phone}
                   </span>
                 </div>
@@ -151,7 +151,7 @@ export default function MobileAccountDrawer({
                 type="button"
                 onClick={onClose}
                 aria-label="Close"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200/70 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 transition cursor-pointer shrink-0"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#F7F4EE] hover:bg-[#EFE9DF] dark:bg-[#1D1D26] dark:hover:bg-[#272733] border border-[#E8E2D6] dark:border-[#272733] text-[#5E554A] dark:text-[#A1A1B2] transition cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -161,27 +161,27 @@ export default function MobileAccountDrawer({
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5 scrollbar-none">
               {/* Quick 3-Stat Overview Strip */}
               <div className="grid grid-cols-3 gap-2.5">
-                <div className="rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-900/70 px-3 py-2.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">
+                <div className="rounded-2xl border border-[#E8E2D6] dark:border-[#272733] bg-[#F7F4EE] dark:bg-[#1D1D26] px-3 py-2.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#5E554A] dark:text-[#A1A1B2] block">
                     Orders
                   </span>
-                  <span className="text-lg font-black text-zinc-900 dark:text-white tabular-nums mt-0.5 block">
+                  <span className="text-lg font-black text-[#1F1B16] dark:text-[#F5F5F8] tabular-nums mt-0.5 block">
                     {totalOrdersCount}
                   </span>
                 </div>
-                <div className="rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-900/70 px-3 py-2.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">
+                <div className="rounded-2xl border border-[#E8E2D6] dark:border-[#272733] bg-[#F7F4EE] dark:bg-[#1D1D26] px-3 py-2.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#5E554A] dark:text-[#A1A1B2] block">
                     Active
                   </span>
-                  <span className="text-lg font-black text-[#E21B70] tabular-nums mt-0.5 block">
+                  <span className="text-lg font-black text-[#D70F64] dark:text-[#FF4D94] tabular-nums mt-0.5 block">
                     {activeOrders.length}
                   </span>
                 </div>
-                <div className="rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-900/70 px-3 py-2.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">
+                <div className="rounded-2xl border border-[#E8E2D6] dark:border-[#272733] bg-[#F7F4EE] dark:bg-[#1D1D26] px-3 py-2.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#5E554A] dark:text-[#A1A1B2] block">
                     Tier
                   </span>
-                  <span className="text-sm font-black text-zinc-900 dark:text-white mt-1 block">
+                  <span className="text-sm font-black text-[#1F1B16] dark:text-[#F5F5F8] mt-1 block">
                     {isGold ? "Gold" : "Silver"}
                   </span>
                 </div>
@@ -354,7 +354,7 @@ export default function MobileAccountDrawer({
                   Quick Actions
                 </span>
 
-                <div className="rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 divide-y divide-zinc-200/70 dark:divide-zinc-800 overflow-hidden">
+                <div className="rounded-2xl border border-[#E8E2D6] dark:border-[#272733] bg-[#F7F4EE] dark:bg-[#1D1D26] divide-y divide-[#E8E2D6] dark:divide-[#272733] overflow-hidden">
                   {/* Favorites */}
                   <button
                     type="button"

@@ -1954,8 +1954,9 @@ export default function AdminPanel({
   );
 
   // Single bounded real-time listener for registered users (includes riders)
+  // Capped at 250 to protect Firestore free-tier quota from large read spikes.
   useEffect(() => {
-    const q = query(collection(db, "users"), limit(1000));
+    const q = query(collection(db, "users"), limit(250));
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
@@ -8027,7 +8028,7 @@ export default function AdminPanel({
                                       type="button"
                                       disabled={verifyingOrderId === order.id}
                                       onClick={() =>
-                                        handleVerifyCODPayment(order.id)
+                                        handleVerifyEasypaisaPayment(order.id)
                                       }
                                       className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider cursor-pointer transition hover:scale-[1.02] active:scale-95 disabled:opacity-50 disabled:cursor-wait disabled:hover:scale-100"
                                     >
@@ -8037,7 +8038,7 @@ export default function AdminPanel({
                                       type="button"
                                       disabled={verifyingOrderId === order.id}
                                       onClick={() =>
-                                        handleRejectCODPayment(order.id)
+                                        handleRejectEasypaisaPayment(order.id)
                                       }
                                       className="bg-rose-600 hover:bg-rose-700 text-white px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider cursor-pointer transition hover:scale-[1.02] active:scale-95 disabled:opacity-50 disabled:cursor-wait disabled:hover:scale-100"
                                     >

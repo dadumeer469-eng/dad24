@@ -109,30 +109,30 @@ export default function AppToastBridge() {
       {toasts.map((toast) => {
         const toneStyles =
           toast.tone === "success"
-            ? "bg-[#111827] text-white border-emerald-500/40"
+            ? "bg-[#FDFBF7] dark:bg-[#111827] text-[#1F1B16] dark:text-white border-emerald-300 dark:border-emerald-500/40"
             : toast.tone === "error"
-              ? "bg-[#1F1218] text-white border-rose-500/50"
-              : "bg-[#14141A] text-white border-[#D70F64]/40";
+              ? "bg-[#FDFBF7] dark:bg-[#1F1218] text-[#1F1B16] dark:text-white border-rose-300 dark:border-rose-500/50"
+              : "bg-[#FDFBF7] dark:bg-[#14141A] text-[#1F1B16] dark:text-white border-[#E8E2D6] dark:border-[#D70F64]/40";
 
         return (
           <div
             key={toast.id}
             role="status"
-            className={`pointer-events-auto flex items-start gap-2.5 px-4 py-3 rounded-2xl border shadow-xl backdrop-blur-md text-xs sm:text-sm font-semibold leading-snug ${toneStyles}`}
+            className={`pointer-events-auto flex items-start gap-2.5 px-4 py-3 rounded-2xl border shadow-lg text-xs sm:text-sm font-semibold leading-snug animate-fade-in ${toneStyles}`}
           >
             {toast.tone === "success" ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
             ) : toast.tone === "error" ? (
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+              <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
             ) : (
-              <Info className="w-4 h-4 text-[#FF5C9E] shrink-0 mt-0.5" aria-hidden="true" />
+              <Info className="w-4 h-4 text-[#D70F64] dark:text-[#FF5C9E] shrink-0 mt-0.5" aria-hidden="true" />
             )}
             <span className="flex-1 break-words">{toast.message}</span>
             <button
               type="button"
               onClick={() => setToasts((prev) => prev.filter((t) => t.id !== toast.id))}
               aria-label="Dismiss notification"
-              className="text-white/60 hover:text-white p-0.5 shrink-0 cursor-pointer"
+              className="text-[#5E554A] hover:text-[#1F1B16] dark:text-white/60 dark:hover:text-white p-0.5 shrink-0 cursor-pointer transition-colors"
             >
               <X className="w-4 h-4" />
             </button>

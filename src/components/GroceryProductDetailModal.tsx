@@ -62,7 +62,7 @@ export default function GroceryProductDetailModal({
 
   if (!product) return null;
 
-  const urls = galleryUrls(product.imageUrl);
+  const urls = locked ? [] : galleryUrls(product.imageUrl);
   // Only photos that actually loaded (or the main one, which is assumed).
   const visibleUrls = urls.filter((_, i) => i === 0 || !failedPhotos.has(i));
   const shownIndex = Math.min(activePhoto, Math.max(visibleUrls.length - 1, 0));
