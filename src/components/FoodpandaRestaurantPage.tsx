@@ -118,7 +118,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   const visibleCount = sections.reduce((sum, s) => sum + s.dishes.length, 0);
 
   const restaurantConfig = deliverySettings?.restaurantStatuses?.[restaurantName];
-  const heroImage =
+  const heroImage = restaurantConfig?.imageUrl || restaurantConfig?.bgImageUrl ||
     bgImageUrl ||
     restaurantConfig?.bgImageUrl ||
     restaurantConfig?.imageUrl ||
@@ -258,26 +258,26 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   );
 
   return (
-    <div className="min-h-screen pb-40 text-white lg:pb-24" style={{ background: "radial-gradient(120% 55% at 0% 0%, rgba(255,122,24,0.42), transparent 55%), radial-gradient(120% 50% at 100% 16%, rgba(255,46,125,0.48), transparent 55%), radial-gradient(140% 65% at 50% 112%, rgba(255,80,40,0.45), transparent 60%), linear-gradient(160deg, #0b0407 0%, #1a0710 42%, #2b0a18 68%, #0b0407 100%)", backgroundAttachment: "fixed" }}><header className="sticky top-0 z-40 bg-gradient-to-r from-[#6d0f32] via-[#c2184f] to-[#ff6a00] text-white shadow-[0_8px_24px_rgba(157,23,77,0.35)]"><div className="max-w-5xl mx-auto flex items-center gap-3 px-4 py-3"><button type="button" onClick={onBack} aria-label="Back" className="shrink-0 inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#e21b70] shadow-[0_8px_20px_rgba(226,27,112,0.45)] text-white active:scale-95 cursor-pointer"><ArrowLeft className="h-5 w-5" /></button><div className="min-w-0 flex-1"><h1 className="truncate text-[19px] font-black leading-tight tracking-tight">{restaurantName}</h1><p className="truncate text-[11px] font-semibold text-white/85">{deliveryTime} - Paisay khana milne par (COD)</p></div>{openBadge(true)}</div></header>
+    <div className="min-h-screen pb-40 text-zinc-900 lg:pb-24" style={{ background: "radial-gradient(120% 55% at 0% 0%, rgba(226,27,112,0.10), transparent 55%), radial-gradient(120% 50% at 100% 16%, rgba(255,46,125,0.48), transparent 55%), radial-gradient(140% 65% at 50% 112%, rgba(255,80,40,0.45), transparent 60%), linear-gradient(160deg, #0b0407 0%, #1a0710 42%, #2b0a18 68%, #0b0407 100%)", backgroundAttachment: "fixed" }}><header className="sticky top-0 z-40 bg-gradient-to-r from-[#6d0f32] via-[#c2184f] to-[#ff6a00] text-white shadow-[0_8px_24px_rgba(157,23,77,0.35)]"><div className="max-w-5xl mx-auto flex items-center gap-3 px-4 py-3"><button type="button" onClick={onBack} aria-label="Back" className="shrink-0 inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#e21b70] shadow-[0_8px_20px_rgba(226,27,112,0.45)] text-white active:scale-95 cursor-pointer"><ArrowLeft className="h-5 w-5" /></button><div className="min-w-0 flex-1"><h1 className="truncate text-[19px] font-black leading-tight tracking-tight">{restaurantName}</h1><p className="truncate text-[11px] font-semibold text-white/85">{deliveryTime} - Paisay khana milne par (COD)</p></div>{openBadge(true)}</div></header>
       {/* Restaurant Hero Banner — scroll par tasveer dheere sikudti/parallax
           hoti hai, back+naam+Band badge upar hat jate hain aur neeche wali
           search+category patti sab se upar chipak jati hai. */}
-      <div ref={heroRef} className="relative h-44 sm:h-60 w-full overflow-hidden bg-slate-900">
+      <div ref={heroRef} className="relative h-44 sm:h-60 w-full overflow-visible bg-pink-50">
         <motion.div
           style={reducedMotion ? undefined : { y: heroImgY, scale: heroImgScale }}
-          className="absolute inset-0 will-change-transform"
+          className="absolute inset-0 overflow-hidden will-change-transform"
         >
           <LazyImage
             src={heroImage}
             alt={restaurantName}
-            className="w-full h-full object-cover object-[85%_center] scale-[2.3] sm:scale-[2.6] origin-right"
+            className="w-full h-full object-cover object-center"
             loading="eager"
           />
         </motion.div>
         {/* Gradient sirf neeche gehra hai jahan naam/chips hain — banner
             ka darmiyan wala hissa saaf dikhta hai, text tasveer ko
             nahi dhakta. */}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#2b0714]/45 via-transparent to-black/10" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/10 via-transparent to-transparent" />
 
         <div className="hidden">
           <button
@@ -293,9 +293,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
 
         <motion.div
           style={reducedMotion ? undefined : { opacity: heroTextOpacity, y: heroTextY }}
-          className="hidden"
-        >
-          <h1 className="text-xl sm:text-2xl font-black tracking-tight leading-tight truncate drop-shadow">
+          className="absolute inset-x-0 top-full z-10 mx-auto max-w-5xl px-4 pt-3"> <h1 className="hidden">
             {restaurantName}
           </h1>
           {/* Chhoti chips ek patti me side par — pehle lambi trust patti
@@ -328,7 +326,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
         </motion.div>
       </div>
 
-      <div className="max-w-5xl mx-auto px-4 pt-4 space-y-3">
+      <div className="max-w-5xl mx-auto px-4 pt-20 sm:pt-14 space-y-3">
         {/* Alerts — band honay ki baat upar badge me aa gayi hai
             ("Band hai · 6:00 PM khulega"), yahan wahi dohrana nahi:
             sirf ye ke menu dekh sakte hain, order khulne par hoga. */}
@@ -350,7 +348,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
             aa jata hai taake wapas jane ka rasta na khoye. */}
         <div
           id="restaurant-menu-top"
-          className="sticky top-[72px] z-30 mx-1.5 space-y-1.5 rounded-[20px] border border-[#7a0030]/70 bg-[#3a0a1e]/95 p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md scroll-mt-2"
+          className="sticky top-[72px] z-30 mx-1.5 space-y-1.5 rounded-[20px] border border-pink-100 bg-[#3a0a1e]/95 p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md scroll-mt-2"
         >
           <div className="flex items-center">
             <div
@@ -371,7 +369,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
                 tabIndex={showBackInBar ? 0 : -1}
                 aria-label={`Back — ${restaurantName}`}
                 title={restaurantName}
-                className="relative inline-flex min-h-[40px] w-10 items-center justify-center rounded-full bg-[#0d0d12] text-white hover:bg-[#7a0030] active:scale-95 cursor-pointer"
+                className="relative inline-flex min-h-[40px] w-10 items-center justify-center rounded-full bg-white text-white hover:bg-[#7a0030] active:scale-95 cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
                 {/* Khula/band ka chhota nishan — poora badge nahi, jagah
@@ -385,21 +383,21 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               </button>
             </div>
             <div className="relative flex-1 min-w-0">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/45" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
             <input
               id="restaurant-search-input"
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Khana dhoondein — zinger, pizza, roll..."
-              className="h-10 min-h-[40px] w-full rounded-full border border-white/10 bg-[#0d0d12] py-1.5 pl-9 pr-9 text-base font-semibold text-white placeholder:text-white/40 focus:border-[#ff0f6b] focus:outline-none sm:text-[13px]"
+              className="h-10 min-h-[40px] w-full rounded-full border border-pink-200 bg-pink-50/60 text-zinc-900 placeholder:text-zinc-400 py-1.5 pl-9 pr-9 text-base font-semibold text-white placeholder:text-white/40 focus:border-[#e21b70] focus:outline-none sm:text-[13px]"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
                 aria-label="Search saaf karein"
-                className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-white/55 hover:bg-[#7a0030]/50 hover:text-[#ff0f6b] cursor-pointer active:scale-95 transition-transform"
+                className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-white/55 hover:bg-[#7a0030]/50 hover:text-[#e21b70] cursor-pointer active:scale-95 transition-transform"
               >
                 ×
               </button>
@@ -424,7 +422,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
                   onClick={() => scrollToCategory(cat)}
                   aria-pressed={isActive}
                   className={`relative shrink-0 min-h-[40px] px-3.5 rounded-full text-[11.5px] font-black cursor-pointer active:scale-95 transition-transform ${
-                    isActive ? "text-white" : "text-white/70 hover:text-[#ff0f6b]"
+                    isActive ? "text-white" : "text-zinc-600 hover:text-[#e21b70]"
                   }`}
                 >
                   {isActive ? (
@@ -432,12 +430,12 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
                       layoutId="restaurant-category-pill"
                       aria-hidden="true"
                       transition={reducedMotion ? { duration: 0 } : springSnappy}
-                      className="absolute inset-x-0 inset-y-[3px] rounded-full bg-[#ff0f6b] shadow-[0_4px_14px_rgba(122,0,48,0.55)]"
+                      className="absolute inset-x-0 inset-y-[3px] rounded-full bg-[#e21b70] shadow-[0_4px_14px_rgba(122,0,48,0.55)]"
                     />
                   ) : (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-0 inset-y-[3px] rounded-full bg-[#0d0d12]"
+                      className="absolute inset-x-0 inset-y-[3px] rounded-full border border-pink-100 bg-pink-50"
                     />
                   )}
                   <span className="relative z-10">{cat === "All" ? "Saare" : cat}</span>
@@ -458,7 +456,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               <div
                 key={i}
                 aria-hidden="true"
-                className="flex gap-3 rounded-2xl border border-[#7a0030]/70 bg-[#17171f] p-3 shadow-sm"
+                className="flex gap-3 rounded-2xl border border-pink-100 bg-white p-3 shadow-sm"
               >
                 <div className="flex-1 space-y-2.5 py-1">
                   <div className="skeleton-box h-4 w-3/4 rounded-full" />
@@ -470,16 +468,16 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
             ))}
           </div>
         ) : visibleCount === 0 ? (
-          <div className="rounded-3xl border border-[#7a0030]/70 bg-[#17171f] px-6 py-12 text-center">
-            <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full border border-[#7a0030] bg-[#0d0d12]">
-              <Search className="h-6 w-6 text-[#ff0f6b]" aria-hidden="true" />
+          <div className="rounded-3xl border border-pink-100 bg-white px-6 py-12 text-center">
+            <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full border border-[#7a0030] bg-white">
+              <Search className="h-6 w-6 text-[#e21b70]" aria-hidden="true" />
             </span>
-            <p className="text-base font-black text-white">
+            <p className="text-base font-black text-zinc-900">
               {searchQuery
                 ? `"${searchQuery}" yahan nahi mila`
                 : "Is category me abhi koi item nahi"}
             </p>
-            <p className="mt-1.5 text-xs font-medium leading-relaxed text-white/60">
+            <p className="mt-1.5 text-xs font-medium leading-relaxed text-zinc-500">
               Zinger, pizza, roll ya broast likh kar dekhein, ya saara menu
               khol lein.
             </p>
@@ -489,7 +487,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
                 setSearchQuery("");
                 scrollToCategory("All");
               }}
-              className="mt-4 min-h-[44px] rounded-full bg-[#ff0f6b] px-6 text-xs font-black text-white transition-transform hover:bg-[#e6005f] active:scale-95"
+              className="mt-4 min-h-[44px] rounded-full bg-[#e21b70] px-6 text-xs font-black text-white transition-transform hover:bg-[#e6005f] active:scale-95"
             >
               Saara menu dekhein
             </button>
@@ -503,9 +501,9 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
               aria-label={section.category}
               className="scroll-mt-[112px]"
             >
-              <h2 className="mt-2 flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-3 py-2.5 text-[16px] font-black tracking-tight text-white backdrop-blur sm:text-base">
+              <h2 className="mt-2 flex items-center gap-2 rounded-2xl border border-pink-100 bg-white text-zinc-900 px-3 py-2.5 text-[16px] font-black tracking-tight text-white backdrop-blur sm:text-base">
                 {section.category}
-                <span className="ml-2 text-[11px] font-bold tabular-nums text-white/45">
+                <span className="ml-2 text-[11px] font-bold tabular-nums text-zinc-400">
                   {section.dishes.length} items
                 </span>
               </h2>
@@ -527,7 +525,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
           <button
             type="button"
             onClick={onViewCart}
-            className="flex min-h-[52px] w-full items-center justify-between rounded-2xl border border-white/20 bg-gradient-to-r from-[#ff0f6b] to-[#ff6a00] px-5 py-3.5 text-sm font-black text-white shadow-xl shadow-[#7a0030]/50 backdrop-blur-md transition-[background-color,transform] duration-180 hover:bg-[#e6005f] active:scale-[0.98] cursor-pointer"
+            className="flex min-h-[52px] w-full items-center justify-between rounded-2xl border border-white/20 bg-gradient-to-r from-[#e21b70] to-[#ff6a00] px-5 py-3.5 text-sm font-black text-white shadow-xl shadow-[#7a0030]/50 backdrop-blur-md transition-[background-color,transform] duration-180 hover:bg-[#e6005f] active:scale-[0.98] cursor-pointer"
           >
             <span className="inline-flex items-center gap-2 min-w-0">
               <span
