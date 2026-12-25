@@ -65,7 +65,7 @@ export default function RestaurantItemCard({
             className="min-w-0 flex-1 text-left disabled:cursor-not-allowed"
             aria-label={`View ${dish.name} details`}
           >
-            <span className="line-clamp-2 block text-[15px] font-black leading-tight text-zinc-900 sm:text-lg">
+            <span className="line-clamp-2 block text-base font-black leading-tight text-zinc-900 sm:text-lg">
               {dish.name}
             </span>
           </button>
@@ -98,7 +98,7 @@ export default function RestaurantItemCard({
         </div>
 
         {dish.description && (
-          <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-zinc-500 sm:text-xs">
+          <p className="mt-1 line-clamp-2 text-xs leading-snug text-zinc-500 sm:text-xs">
             {dish.description}
           </p>
         )}
