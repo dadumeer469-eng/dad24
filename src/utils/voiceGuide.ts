@@ -30,7 +30,7 @@ const inFlight = new Map<string, Promise<string | null>>();
 let current: HTMLAudioElement | null = null;
 let started = false;
 let playToken = 0;
-let welcomeQueued = false; const voiceQueue: string[] = []; let voicePlaying = false;
+let welcomeQueued = false; const voiceQueue: string[] = []; let voicePlaying = false; let itemAddVoiceArmed = false; export function resetItemAddVoice() { itemAddVoiceArmed = true; for (let i = voiceQueue.length - 1; i >= 0; i--) { if (voiceQueue[i].includes('item-add')) voiceQueue.splice(i, 1); } }
 
 // File cache me hai to wahi se, warna ek dafa download karke save.
 // Return: blob URL (play ke liye) ya null (fail, direct src fallback).
@@ -101,7 +101,7 @@ function queueWelcomeOnFirstTap() {
 }
 
 export function playItemAddVoice() { playVoice('/dadu-voice-item-add.mp3'); }
-export function playVoice(src: string) { if (typeof window === 'undefined') return; if (src.includes('item-add') && voiceQueue.some((q) => q.includes('item-add'))) return; if (voicePlaying || (current && !current.paused && !current.ended)) { if (!voiceQueue.includes(src)) voiceQueue.push(src); return; } voicePlaying = true; playVoiceNow(src); } function playVoiceNow(src: string) {
+export function playVoice(src: string, fromQueue = false) { if (typeof window === 'undefined') return; if (src.includes('item-add') && !fromQueue) { if (!itemAddVoiceArmed) return; itemAddVoiceArmed = false; } if (voicePlaying || (current && !current.paused && !current.ended)) { if (!voiceQueue.includes(src)) voiceQueue.push(src); return; } voicePlaying = true; playVoiceNow(src); } function playVoiceNow(src: string) {
   if (typeof window === 'undefined') return;
   if (current && !current.paused && !current.ended) { try { current.pause(); } catch { /* ignore */ } } // direction voice har dafa aaye
   const token = ++playToken;
@@ -113,9 +113,9 @@ export function playVoice(src: string) { if (typeof window === 'undefined') retu
       const a = new Audio(url || src);
       a.preload = 'auto';
       current = a;
-      a.addEventListener('ended', () => { voicePlaying = false; const next = voiceQueue.shift(); if (next) playVoice(next); }, { once: true }); await a.play();
+      a.addEventListener('ended', () => { voicePlaying = false; const next = voiceQueue.shift(); if (next) playVoice(next, true); }, { once: true }); await a.play();
     } catch {
-      voicePlaying = false; const queuedNext = voiceQueue.shift(); if (queuedNext) playVoice(queuedNext); // Browser autoplay rok de to welcome pehle tap par chalegi.
+      voicePlaying = false; const queuedNext = voiceQueue.shift(); if (queuedNext) playVoice(queuedNext, true); // Browser autoplay rok de to welcome pehle tap par chalegi.
       if (src === WELCOME_VOICE) {
         try { sessionStorage.removeItem('voice:' + src); } catch {}
         queueWelcomeOnFirstTap();
