@@ -1,4 +1,4 @@
-import LocationPermissionModal from "./components/LocationPermissionModal"; import { playItemAddVoice, playVoiceOnce } from "./utils/voiceGuide";
+import LocationPermissionModal from "./components/LocationPermissionModal"; import { playItemAddVoice, playVoiceOnce, resetItemAddVoice } from "./utils/voiceGuide";
 import {
   openInChromeFromInApp,
   slimCartForTransfer,
@@ -3624,7 +3624,7 @@ export default function App() {
     // se PEHLE chalte the, is liye stepper/cart der se dikhta tha.
     // Ab cart foran update hota hai, ye us ke baad.
     if (quantityToAdd > 0) {
-        try { if (true) { const itemVoice = new Audio('/dadu-voice-item-add.mp3'); void itemVoice.play().catch(() => {}); } } catch {}
+        // Item-add voice yahan nahi bajti: sirf khali cart se pehle item par effect bajata hai.
       window.setTimeout(() => {
         // Meta Pixel AddToCart — saare guards (band restaurant, mixed cart,
         // ek restaurant rule) paar hone ke baad, asal add par hi fire hota
