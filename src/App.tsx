@@ -5882,7 +5882,7 @@ export default function App() {
         {isSignOutConfirmOpen && (
           <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div
-              className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+              className="absolute inset-0 bg-black/75"
               onClick={() => setIsSignOutConfirmOpen(false)}
             />
             <motion.div
@@ -5960,7 +5960,7 @@ export default function App() {
         {isVerificationModalOpen && (
           <div className="fixed inset-0 z-[999] flex items-center justify-center p-4 sm:p-6">
             <div
-              className="absolute inset-0 bg-black/80 backdrop-blur-sm"
+              className="absolute inset-0 bg-black/80"
               onClick={() => setIsVerificationModalOpen(false)}
             />
             <motion.div
@@ -6288,7 +6288,7 @@ export default function App() {
       />)}
 
       {ORDER_TRACKING_ENABLED && isTrackingModalOpen && activeTrackingOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 sm:p-4 overflow-y-auto backdrop-blur-md">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 sm:p-4 overflow-y-auto">
           <div className="w-full max-w-md bg-transparent relative overflow-hidden my-auto max-h-[95vh] overflow-y-auto scrollbar-none rounded-3xl">
             <OrderTracker
               order={activeTrackingOrder}
@@ -6379,7 +6379,7 @@ export default function App() {
 
       {isExitConfirmationOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 animate-fade-in"
           role="alertdialog"
           aria-modal="true"
           aria-label="Exit Dadu Food?"
@@ -6491,7 +6491,7 @@ export default function App() {
                 localStorage.setItem(`seen_announcement_${annId}`, "true");
                 setShowAnnouncementPopup(false);
               }}
-              className="absolute inset-0 bg-black/90 backdrop-blur-md cursor-pointer"
+              className="absolute inset-0 bg-black/90 cursor-pointer"
             />
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
@@ -6508,7 +6508,7 @@ export default function App() {
                   localStorage.setItem(`seen_announcement_${annId}`, "true");
                   setShowAnnouncementPopup(false);
                 }}
-                className="absolute top-4 right-4 z-50 p-2.5 rounded-full bg-black/60 hover:bg-black/80 text-white/90 hover:text-white backdrop-blur-sm shadow border border-white/5 transition-transform duration-180 active:scale-[0.97] active:brightness-110"
+                className="absolute top-4 right-4 z-50 p-2.5 rounded-full bg-black/75 hover:bg-black/90 text-white/95 hover:text-white shadow border border-white/10 transition-transform duration-180 active:scale-[0.97] active:brightness-110"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -7902,7 +7902,7 @@ export default function App() {
                                       {shopProfile.oneLineDescription}
                                     </p>
                                     {/* Bharose wali line — rating ki jagah asal baat */}
-                                    <p className="inline-flex items-center gap-1.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-2.5 py-1 text-[11px] font-extrabold leading-snug text-white">
+                                    <p className="inline-flex items-center gap-1.5 rounded-full bg-black/55 border border-white/25 px-2.5 py-1 text-[11px] font-extrabold leading-snug text-white">
                                       <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-pink-200" aria-hidden="true" />
                                       {shopProfile.deliveryTime} me ghar par · Paisay khana milne par (COD)
                                     </p>
@@ -8747,7 +8747,7 @@ export default function App() {
                 {/* 3D Glassmorphic Frame */}
                 <motion.div 
                    transition={{ type: "spring", bounce: 0.5 }}
-                   className="w-40 h-40 rounded-[2.5rem] overflow-hidden bg-white/10 backdrop-blur-xl shadow-[0_30px_80px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(255,255,255,0.4)] relative z-10 border border-white/30 p-2 transform-gpu"
+                   className="w-40 h-40 rounded-[2.5rem] overflow-hidden bg-white/15 shadow-[0_30px_80px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(255,255,255,0.4)] relative z-10 border border-white/30 p-2 transform-gpu"
                 >
                   <div className="w-full h-full rounded-[2rem] overflow-hidden bg-white relative">
                     {animatingRestaurant.imageUrl ? (
@@ -8762,8 +8762,8 @@ export default function App() {
               </motion.div>
               
               <motion.h2 
-                initial={{ opacity: 0, y: 20, filter: "blur(10px)" }}
-                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                initial={{ opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.1, duration: 0.25, type: "spring", bounce: 0.3 }}
                 className="text-4xl md:text-5xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-b from-white to-white/70 mb-6 text-center drop-shadow-[0_4px_10px_rgba(0,0,0,0.5)] leading-tight"
               >
@@ -8775,7 +8775,7 @@ export default function App() {
                 initial={{ opacity: 0, scale: 0.8, width: 0 }}
                 animate={{ opacity: 1, scale: 1, width: 180 }}
                 transition={{ delay: 0.15, duration: 0.25, type: "spring" }}
-                className="relative h-1.5 bg-black/40 rounded-full overflow-hidden backdrop-blur-sm border border-white/10 shadow-[0_0_15px_rgba(215,15,100,0.3)]"
+                className="relative h-1.5 bg-black/55 rounded-full overflow-hidden border border-white/15 shadow-[0_0_15px_rgba(215,15,100,0.3)]"
               >
                 <motion.div 
                   initial={{ x: "-100%" }}
@@ -8846,7 +8846,7 @@ export default function App() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] p-4"
+            className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/60 p-4"
             onClick={() => setMixedCartConfirm(null)}
           >
             <motion.div

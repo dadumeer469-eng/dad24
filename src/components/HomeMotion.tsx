@@ -449,7 +449,7 @@ export function MenuSkeleton({ count = 8 }: { count?: number }) {
       {Array.from({ length: count }).map((_, idx) => (
         <div
           key={idx}
-          className="bg-white dark:bg-[#14141A] border border-[#E6E6EE] dark:border-[#272733] rounded-2xl overflow-hidden flex flex-col h-full"
+          className="bg-[#FDFBF7] dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] rounded-2xl overflow-hidden flex flex-col h-full"
         >
           <motion.div
             aria-hidden="true"

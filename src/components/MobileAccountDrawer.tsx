@@ -93,7 +93,7 @@ export default function MobileAccountDrawer({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.22 }}
             onClick={onClose}
-            className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm lg:hidden"
+            className="fixed inset-0 z-50 bg-black/60 lg:hidden"
           />
 
           {/* Swipeable Bottom Drawer */}

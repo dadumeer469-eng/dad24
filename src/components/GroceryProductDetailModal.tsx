@@ -2,7 +2,7 @@ import React, { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { GroceryProduct } from "../types";
 import { Minus, Plus, X, Check, ShoppingCart, Lock } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence } from "motion/react";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 
 // Grocery product detail modal — opens when a product card is tapped.
@@ -92,7 +92,7 @@ export default function GroceryProductDetailModal({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 z-[130] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-5"
+        className="fixed inset-0 z-[130] flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-5"
         onClick={onClose}
       >
         <motion.div

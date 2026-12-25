@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { springSnappy } from "../utils/motion";
 import { Utensils, ShoppingBasket, Search, ShoppingBag, User, LogIn, ChevronRight } from "lucide-react";
 import { RollingPrice } from "./CartMotionEffects";
+import { HIDE_GROCERY_FROM_USERS } from "../config/siteConfig";
 
 interface BottomNavBarProps {
   activeModule: "food" | "grocery";
@@ -184,7 +185,7 @@ export default function BottomNavBar({
             </svg>
           </span>
 
-          <div className="relative flex items-stretch justify-between rounded-full bg-white/95 dark:bg-[#14141A]/95 backdrop-blur-md px-1.5 py-1.5 shadow-[0_10px_28px_rgba(31,27,22,0.12),0_2px_8px_rgba(215,15,100,0.10)] dark:shadow-[0_10px_30px_rgba(0,0,0,0.45)] ring-1 ring-[#E8E2D6] dark:ring-[#272733]">
+          <div className="relative flex items-stretch justify-between rounded-full bg-[#FDFBF7] dark:bg-[#14141A] px-1.5 py-1.5 shadow-[0_10px_28px_rgba(31,27,22,0.14),0_2px_8px_rgba(215,15,100,0.10)] dark:shadow-[0_10px_30px_rgba(0,0,0,0.5)] ring-1 ring-[#E8E2D6] dark:ring-[#272733]">
             {/* Food Tab */}
             <motion.button
               type="button"
@@ -226,7 +227,8 @@ export default function BottomNavBar({
               </span>
             </motion.button>
 
-            {/* Grocery Tab */}
+            {/* Grocery Tab — hidden when Admin has Grocery turned OFF */}
+            {!HIDE_GROCERY_FROM_USERS && (
             <motion.button
               type="button"
               onClick={() => handleTabClick("grocery")}
@@ -266,6 +268,7 @@ export default function BottomNavBar({
                 />
               </span>
             </motion.button>
+            )}
 
             {/* Search Tab — big raised pink circle in the centre (no label,
                 exactly like the mockup: just the circle + magnifier) */}
@@ -277,7 +280,7 @@ export default function BottomNavBar({
               transition={springSnappy}
               className="relative flex min-h-[48px] min-w-0 flex-1 basis-0 items-center justify-center select-none cursor-pointer"
             >
-              <span className="absolute -top-5 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-b from-[#F01E6E] to-[#D70F64] shadow-[0_12px_24px_rgba(215,15,100,0.42)] ring-4 ring-white dark:ring-[#14141A]">
+              <span className="absolute -top-5 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-b from-[#F01E6E] to-[#D70F64] shadow-[0_12px_24px_rgba(215,15,100,0.42)] ring-4 ring-[#FDFBF7] dark:ring-[#14141A]">
                 {/* animate-ping hata diya (user 24 Dec: bottom bar scroll
                     atak raha tha) — lagataar repaint kamzor phone par
                     scroll ko jhatka deti thi. */}

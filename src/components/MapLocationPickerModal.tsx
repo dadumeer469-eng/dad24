@@ -85,7 +85,7 @@ const MapLocationPickerModal: React.FC<MapLocationPickerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[10120] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div className="fixed inset-0 z-[10120] bg-black/75 flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="bg-[#FDFBF7] dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
         <div className="px-5 py-4 border-b border-[#E8E2D6] dark:border-[#272733] flex items-center justify-between">
           <div className="flex items-center gap-2.5">

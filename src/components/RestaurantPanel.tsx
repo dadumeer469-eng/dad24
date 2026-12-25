@@ -1508,7 +1508,7 @@ export default function RestaurantPanel({
     <div className="min-h-screen bg-zinc-100 text-zinc-900 font-sans pb-24 sm:pb-10">
       <ApkDownloadPopup restaurantName={restaurantName} />
       {/* Upar wala hissa: naam, Khuli/Band halat, timing, Bahir Niklein */}
-      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-zinc-200">
+      <header className="sticky top-0 z-20 bg-white border-b border-zinc-200">
         <div className="max-w-3xl mx-auto px-3 sm:px-4 py-2 flex items-center justify-between gap-2">
           <div className="min-w-0 flex items-center gap-2.5">
             <div
@@ -2854,7 +2854,7 @@ export default function RestaurantPanel({
       {/* Mobile par neeche chipki tab patti — angutha asaan */}
       <nav
         aria-label="Panel ke hisse"
-        className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-zinc-200 pb-[env(safe-area-inset-bottom)]"
+        className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-zinc-200 pb-[env(safe-area-inset-bottom)]"
       >
         <div className="grid grid-cols-5 px-1.5 py-1.5">
           {panelTabs.map(({ id, label, Icon, badge }) => (

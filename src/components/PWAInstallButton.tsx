@@ -58,15 +58,15 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
         {showIOSGuide && (
           <div
-            className="fixed inset-0 z-[10200] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4"
+            className="fixed inset-0 z-[10200] flex items-end sm:items-center justify-center bg-black/65 p-0 sm:p-4"
             onClick={() => setShowIOSGuide(false)}
           >
             <div
-              className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#14141A] p-6 shadow-2xl border border-zinc-200 dark:border-zinc-800 text-left space-y-4"
+              className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-[#FDFBF7] dark:bg-[#14141A] p-6 shadow-2xl border border-[#E8E2D6] dark:border-[#272733] text-left space-y-4"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between">
-                <h3 className="text-base font-black text-zinc-900 dark:text-white">
+                <h3 className="text-base font-black text-[#1F1B16] dark:text-[#F5F5F8]">
                   Install Dadu Food on iPhone
                 </h3>
                 <button

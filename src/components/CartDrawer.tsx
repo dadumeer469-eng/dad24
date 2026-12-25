@@ -3,9 +3,6 @@ import { AnimatePresence, motion, useDragControls } from "motion/react";
 import { springSmooth, usePrefersReducedMotion } from "../utils/motion";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useBackStackLayer } from "../hooks/useBackStack";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
-import { MapContainer, TileLayer, Marker, useMap } from "react-leaflet";
 import { UserProfile, OrderItem, Dish, getUserCoins, Voucher, calculateVoucherDiscount, isVoucherExpired, canUserUseVoucher } from "../types";
 import { X, ShoppingBag, MapPin, Phone, User, AlertTriangle, ShieldCheck, Heart, Edit2, Compass, Coins, Ticket, CheckCircle, Tag, ChevronDown, Gift, Check, Loader2, Info } from "lucide-react";
 import { CHECKOUT_DRINKS } from "../data";
@@ -135,28 +132,6 @@ function saveGuestCheckout(info: { name: string; phone: string; address: string 
   } catch {
     // ignore storage failures
   }
-}
-
-const OSM_TILE_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
-const OSM_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-
-const CART_PIN_ICON = L.divIcon({
-  html: `<div style="width:32px;height:32px;background:#E21B70;border-radius:9999px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(0,0,0,.3);border:2px solid #fff"><svg style="width:18px;height:18px;fill:#fff" viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></div>`,
-  className: "",
-  iconSize: [32, 32],
-  iconAnchor: [16, 16],
-});
-
-// The cart slides in with an animation; re-measure the map once it settles
-// so Leaflet tiles fill the box instead of rendering blank/grey.
-function InvalidateSizeOnMount() {
-  const map = useMap();
-  useEffect(() => {
-    const t = window.setTimeout(() => map.invalidateSize(), 350);
-    return () => window.clearTimeout(t);
-  }, [map]);
-  return null;
 }
 
 interface CartDrawerProps {
@@ -973,7 +948,7 @@ export default function CartDrawer({
         // Bahir (andhere par) tap = band.
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-[9000] pointer-events-auto flex items-end justify-center md:items-stretch md:justify-end bg-black/60 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[9000] pointer-events-auto flex items-end justify-center md:items-stretch md:justify-end bg-black/65"
     >
       <motion.div
         role="dialog"
@@ -1103,13 +1078,13 @@ export default function CartDrawer({
           
           {cartItems.length === 0 ? (
             <div className="text-center py-16 px-6 space-y-3">
-              <span className="mx-auto flex w-16 h-16 items-center justify-center rounded-full bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/10">
-                <ShoppingBag className="w-7 h-7 text-[#D70F64]" aria-hidden="true" />
+              <span className="mx-auto flex w-16 h-16 items-center justify-center rounded-full bg-[#EFE9DF] dark:bg-[#1D1D26] border border-[#E8E2D6] dark:border-[#272733]">
+                <ShoppingBag className="w-7 h-7 text-[#D70F64] dark:text-[#FF4D94]" aria-hidden="true" />
               </span>
-              <p className="text-base font-black text-zinc-900 dark:text-zinc-100">
+              <p className="text-base font-black text-[#1F1B16] dark:text-[#F5F5F8]">
                 Cart abhi khali hai
               </p>
-              <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 leading-relaxed max-w-[280px] mx-auto">
+              <p className="text-xs font-medium text-[#5E554A] dark:text-[#A1A1B2] leading-relaxed max-w-[280px] mx-auto">
                 Pasandeeda khana chunein — 25–35 min me ghar par, paisay khana
                 milne par (COD).
               </p>
@@ -1187,19 +1162,19 @@ export default function CartDrawer({
                             Rs. {item.price} each
                           </span>
                         </span>
-                        <div className="flex items-center gap-1 select-none shrink-0 bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-0.5 rounded-full">
+                        <div className="flex items-center gap-1 select-none shrink-0 bg-[#F7F4EE] dark:bg-[#1D1D26] border border-[#E8E2D6] dark:border-[#272733] p-0.5 rounded-full">
                           <button
                             onClick={() => onUpdateQuantity(item.dishId, item.quantity - 1)}
                             aria-label={`Decrease quantity of ${item.name}`}
-                            className="w-8 h-8 rounded-full text-base bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 font-extrabold flex items-center justify-center cursor-pointer hover:bg-zinc-200 dark:hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-[#E21B70] transition-transform duration-180 active:scale-95"
+                            className="w-8 h-8 rounded-full text-base bg-[#FDFBF7] dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] text-[#1F1B16] dark:text-[#F5F5F8] font-extrabold flex items-center justify-center cursor-pointer hover:bg-[#EFE9DF] dark:hover:bg-[#272733] focus-visible:outline-2 focus-visible:outline-[#D70F64] transition-transform duration-150 active:scale-90"
                           >
                             -
                           </button>
-                          <span className="text-sm font-black min-w-5 text-center text-zinc-800 dark:text-zinc-200 transition-all duration-200">{item.quantity}</span>
+                          <span className="text-sm font-black min-w-5 text-center tabular-nums text-[#1F1B16] dark:text-[#F5F5F8]">{item.quantity}</span>
                           <button
                             onClick={() => onUpdateQuantity(item.dishId, item.quantity + 1)}
                             aria-label={`Increase quantity of ${item.name}`}
-                            className="w-8 h-8 rounded-full text-base bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 font-extrabold flex items-center justify-center cursor-pointer hover:bg-zinc-200 dark:hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-[#E21B70] transition-transform duration-180 active:scale-95"
+                            className="w-8 h-8 rounded-full text-base bg-[#D70F64] text-white font-extrabold flex items-center justify-center cursor-pointer hover:bg-[#B80C54] focus-visible:outline-2 focus-visible:outline-[#D70F64] transition-transform duration-150 active:scale-90"
                           >
                             +
                           </button>
@@ -1236,16 +1211,16 @@ export default function CartDrawer({
                   return (
                     <div 
                       key={drink.id} 
-                      className="bg-white dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-2.5 w-36 shrink-0 flex flex-col justify-between gap-2 snap-start hover:border-[#E21B70]/30 transition-all duration-300 md:hover:-translate-y-0.5"
+                      className="bg-[#FDFBF7] dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] rounded-2xl p-2.5 w-36 shrink-0 flex flex-col justify-between gap-2 snap-start hover:border-[#D70F64]/40 transition-transform duration-200 md:hover:-translate-y-0.5"
                     >
-                      <div className="relative h-20 rounded-xl overflow-hidden bg-white dark:bg-zinc-900 shrink-0">
+                      <div className="relative h-20 rounded-xl overflow-hidden bg-[#EFE9DF] dark:bg-[#1D1D26] shrink-0">
                         <LazyImage 
                           src={drink.imageUrl} 
                           alt={drink.name} 
                           className="w-full h-full"
                           referrerPolicy="no-referrer"
                         />
-                        <div className="absolute top-1 left-1 bg-black/60 backdrop-blur-xs text-[8px] font-black text-white px-1.5 py-0.5 rounded">
+                        <div className="absolute top-1 left-1 bg-black/75 text-[9px] font-black tabular-nums text-white px-1.5 py-0.5 rounded">
                           Rs. {drinkPrice}
                         </div>
                       </div>
@@ -1320,7 +1295,31 @@ export default function CartDrawer({
       <input type="tel" inputMode="numeric" value={phoneInput} onChange={(e) => { let digits = e.target.value.replace(/\D/g, ''); if (digits.startsWith('92')) digits = '0' + digits.slice(2); setPhoneInput(digits.slice(0, 11)); if (checkoutError) setCheckoutError(null); }} placeholder="03XX-XXXXXXX" className={`w-full min-h-[52px] px-3.5 rounded-2xl bg-[#FDFBF7] dark:bg-[#1D1D26] border-2 outline-none text-sm font-bold text-[#1F1B16] dark:text-[#F5F5F8] ${deliveryTried && !/^03\d{9}$/.test(phoneInput.replace(/\D/g, '')) ? 'border-red-500' : 'border-[#E8E2D6] dark:border-[#272733] focus:border-[#D70F64]'}`} />
       {deliveryTried && !/^03\d{9}$/.test(phoneInput.replace(/\D/g, '')) && <p className="text-xs font-bold text-red-600">Sahi 11 digit mobile number likhein</p>}
     </div>
-    <p className="text-sm font-black text-[#1F1B16] dark:text-[#F5F5F8]">COD — Paisay khana milne par dein · Rs {grandTotal}</p>
+    <div className="rounded-2xl border border-[#E8E2D6] dark:border-[#272733] bg-[#FDFBF7] dark:bg-[#14141A] p-3.5 space-y-2">
+      <div className="flex items-center justify-between text-xs font-semibold text-[#5E554A] dark:text-[#A1A1B2]">
+        <span>Items subtotal</span>
+        <span className="font-bold tabular-nums text-[#1F1B16] dark:text-[#F5F5F8]">
+          Rs. {totalFoodItemsPrice.toLocaleString("en-PK")}
+        </span>
+      </div>
+      <div className="flex items-center justify-between text-xs font-semibold text-[#5E554A] dark:text-[#A1A1B2]">
+        <span>Delivery charge</span>
+        <span className="font-bold tabular-nums text-[#1F1B16] dark:text-[#F5F5F8]">
+          Rs. {Math.max(0, grandTotal - totalFoodItemsPrice).toLocaleString("en-PK")}
+        </span>
+      </div>
+      <div className="pt-2 border-t border-[#E8E2D6] dark:border-[#272733] flex items-center justify-between">
+        <span className="text-xs font-extrabold uppercase tracking-wider text-[#1F1B16] dark:text-[#F5F5F8]">
+          Total (COD)
+        </span>
+        <span className="text-base font-extrabold tabular-nums text-[#D70F64] dark:text-[#FF4D94]">
+          Rs. {grandTotal.toLocaleString("en-PK")}
+        </span>
+      </div>
+      <p className="text-[11px] font-medium text-[#5E554A] dark:text-[#A1A1B2] leading-snug">
+        Paisay khana milne par dein. Send dabane se order seedha restaurant ke WhatsApp par chala jayega.
+      </p>
+    </div>
   </div>
 )}
 {/* Diagnostic Visitation Note for Pure Home Services ordered to omit Food terms */}
@@ -1354,9 +1353,9 @@ export default function CartDrawer({
             )}
             {wizardStep === 1 && (
               <div className="space-y-2.5">
-                <div className="flex justify-between text-xs text-zinc-500 dark:text-zinc-400 font-semibold">
+                <div className="flex justify-between text-xs text-[#5E554A] dark:text-[#A1A1B2] font-semibold">
                   <span>Items Subtotal:</span>
-                  <span className="text-zinc-900 dark:text-zinc-100 font-extrabold font-mono">
+                  <span className="text-[#1F1B16] dark:text-[#F5F5F8] font-extrabold tabular-nums">
                     <RollingPrice value={totalFoodItemsPrice} prefix="Rs. " />
                   </span>
                 </div>
@@ -1380,7 +1379,7 @@ export default function CartDrawer({
                   type="button"
                   onClick={handleBackToBasket}
                   aria-label="Back to basket"
-                  className="relative z-30 pointer-events-auto touch-manipulation min-h-[52px] px-6 rounded-2xl border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 font-black uppercase text-xs tracking-wider bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all duration-300 active:scale-[0.97] active:brightness-110 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E21B70]"
+                  className="relative z-30 pointer-events-auto touch-manipulation min-h-[52px] px-6 rounded-2xl border border-[#E8E2D6] dark:border-[#272733] text-[#1F1B16] dark:text-[#F5F5F8] font-black uppercase text-xs tracking-wider bg-[#F7F4EE] dark:bg-[#1D1D26] hover:bg-[#EFE9DF] dark:hover:bg-[#272733] transition-all duration-300 active:scale-[0.97] active:brightness-110 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E21B70]"
                 >
                   ← Back
                 </button>

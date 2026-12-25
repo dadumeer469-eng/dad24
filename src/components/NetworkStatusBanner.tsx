@@ -43,7 +43,7 @@ export default function NetworkStatusBanner() {
       className="fixed top-2 left-1/2 -translate-x-1/2 z-[120] w-[92vw] max-w-md pointer-events-none"
     >
       {!isOnline ? (
-        <div className="bg-zinc-950/95 border border-amber-500/50 text-amber-100 px-3.5 py-2.5 rounded-2xl shadow-2xl backdrop-blur-md flex items-center justify-between gap-2.5 pointer-events-auto">
+        <div className="bg-[#14141A] border border-amber-500/60 text-amber-100 px-3.5 py-2.5 rounded-2xl shadow-2xl flex items-center justify-between gap-2.5 pointer-events-auto">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-7 h-7 rounded-xl bg-amber-500/20 flex items-center justify-center shrink-0 text-amber-400">
               <WifiOff className="w-4 h-4" />
@@ -52,7 +52,7 @@ export default function NetworkStatusBanner() {
               <p className="text-xs font-black text-amber-300 leading-tight">
                 Internet disconnect ho gaya hai
               </p>
-              <p className="text-[10px] text-zinc-300 font-medium truncate">
+              <p className="text-[10px] text-[#A1A1B2] font-medium truncate">
                 Reconnecting... Network aate hi app khud sync ho jayegi
               </p>
             </div>
@@ -60,7 +60,7 @@ export default function NetworkStatusBanner() {
           <RefreshCw className="w-4 h-4 text-amber-400 animate-spin shrink-0" />
         </div>
       ) : (
-        <div className="bg-emerald-950/95 border border-emerald-500/50 text-emerald-100 px-3.5 py-2.5 rounded-2xl shadow-2xl backdrop-blur-md flex items-center gap-2.5 pointer-events-auto">
+        <div className="bg-emerald-950 border border-emerald-500/60 text-emerald-100 px-3.5 py-2.5 rounded-2xl shadow-2xl flex items-center gap-2.5 pointer-events-auto">
           <div className="w-7 h-7 rounded-xl bg-emerald-500/20 flex items-center justify-center shrink-0 text-emerald-400">
             <Wifi className="w-4 h-4" />
           </div>

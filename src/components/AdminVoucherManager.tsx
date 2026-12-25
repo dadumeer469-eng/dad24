@@ -682,7 +682,7 @@ export default function AdminVoucherManager({
       {isModalOpen && (
         <div
           ref={voucherDialogRef}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65"
           role="dialog"
           aria-modal="true"
           aria-labelledby="voucher-editor-heading"
@@ -1072,7 +1072,7 @@ export default function AdminVoucherManager({
       {sendModalVoucher && (
         <div
           ref={sendDialogRef}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65"
           role="dialog"
           aria-modal="true"
           aria-labelledby="voucher-send-heading"

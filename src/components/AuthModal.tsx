@@ -646,7 +646,7 @@ export default function AuthModal({
   return (
     <div ref={dialogRef} className="fixed inset-0 z-[999] flex items-end sm:items-center justify-center sm:p-6">
       <div
-        className="absolute inset-0 bg-black/75 backdrop-blur-sm animate-fade-in"
+        className="absolute inset-0 bg-black/75 animate-fade-in"
         onClick={onClose}
       />
       <motion.div
@@ -657,7 +657,7 @@ export default function AuthModal({
         initial={{ opacity: 0, scale: 0.96, y: 16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={springSmooth}
-        className="relative w-full sm:max-w-sm max-h-[94dvh] overflow-y-auto bg-white dark:bg-[#14141A] rounded-t-3xl sm:rounded-3xl shadow-2xl border border-[#E6E6EE] dark:border-[#272733]"
+        className="relative w-full sm:max-w-sm max-h-[94dvh] overflow-y-auto bg-[#FDFBF7] dark:bg-[#14141A] rounded-t-3xl sm:rounded-3xl shadow-2xl border border-[#E8E2D6] dark:border-[#272733]"
       >
         <button
           type="button"
@@ -665,7 +665,7 @@ export default function AuthModal({
           aria-label="Close sign in dialog"
           className={`absolute top-3 right-3 min-h-[40px] min-w-[40px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 rounded-full z-10 transition-all duration-180 active:scale-[0.97] cursor-pointer ${
             isStaffMode
-              ? "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-300 focus-visible:ring-zinc-400/50"
+              ? "bg-[#EFE9DF] hover:bg-[#E8E2D6] dark:bg-[#1D1D26] dark:hover:bg-[#272733] text-[#5E554A] dark:text-[#A1A1B2] focus-visible:ring-[#D70F64]/40"
               : "bg-black/20 hover:bg-black/35 text-white focus-visible:ring-white/70 active:brightness-110"
           }`}
         >

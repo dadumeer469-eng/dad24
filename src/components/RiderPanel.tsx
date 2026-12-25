@@ -911,7 +911,7 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
             onClick={(e) => {
               if (e.target === e.currentTarget) setConfirmDeliverOrder(null);
             }}
-            className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+            className="fixed inset-0 z-[120] bg-black/65 flex items-end sm:items-center justify-center p-0 sm:p-4"
           >
             <motion.div
               initial={{ opacity: 0, y: 24, scale: 0.97 }}
@@ -999,7 +999,7 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
             onClick={(e) => {
               if (e.target === e.currentTarget) setCancelModalOrderId(null);
             }}
-            className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+            className="fixed inset-0 z-[120] bg-black/65 flex items-end sm:items-center justify-center p-0 sm:p-4"
           >
             <motion.div
               initial={{ opacity: 0, y: 24, scale: 0.97 }}
@@ -1077,7 +1077,7 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
       </AnimatePresence>
 
       {/* Clean Single-Row Top Bar (56px height) */}
-      <header className={`sticky top-0 z-40 border-b backdrop-blur-md ${t.header}`}>
+      <header className={`sticky top-0 z-40 border-b ${t.header}`}>
         <div className="max-w-6xl mx-auto px-3.5 sm:px-6 h-14 flex items-center justify-between gap-4">
           {/* Zone 1: Brand / Rider Wordmark */}
           <div className="flex items-center gap-2.5 min-w-0">
@@ -2747,7 +2747,7 @@ export default function RiderPanel({ currentUser, onLogout, deliverySettings }: 
 
       {/* Mobile Gliding Bottom Tab Bar (56px height) */}
       <nav
-        className={`sm:hidden fixed bottom-0 left-0 right-0 border-t backdrop-blur-lg z-50 px-3 h-14 grid grid-cols-3 items-center ${t.bottomNav}`}
+        className={`sm:hidden fixed bottom-0 left-0 right-0 border-t z-50 px-3 h-14 grid grid-cols-3 items-center ${t.bottomNav}`}
       >
         {navItems.map((tab) => {
           const isActive = activeTab === tab.id;

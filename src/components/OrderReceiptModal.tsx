@@ -192,7 +192,7 @@ export default function OrderReceiptModal({ order, isOpen, onClose, senderRole =
   };
 
   return (
-    <div ref={dialogRef} className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div ref={dialogRef} className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <motion.div
         role="dialog"
         aria-modal="true"
@@ -201,7 +201,7 @@ export default function OrderReceiptModal({ order, isOpen, onClose, senderRole =
         initial={{ opacity: 0, scale: 0.96, y: 16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={springSmooth}
-        className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl flex flex-col my-auto max-h-[92vh]"
+        className="bg-[#FDFBF7] dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl flex flex-col my-auto max-h-[92vh]"
       >
         {/* Header */}
         <div className="bg-gradient-to-r from-[#E21B70] to-[#C2145E] text-white px-5 py-4 flex items-center justify-between shrink-0 shadow-md">

@@ -26,7 +26,7 @@ export default function OrderFollowupPrompt({
   const orderLabel = order.orderId || "—";
 
   return (
-    <div className="fixed inset-0 z-[11000] flex items-end justify-center bg-black/70 p-3 backdrop-blur-sm sm:items-center sm:p-5">
+    <div className="fixed inset-0 z-[11000] flex items-end justify-center bg-black/75 p-3 sm:items-center sm:p-5">
       <section
         ref={dialogRef}
         tabIndex={-1}

@@ -75,7 +75,7 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
 
   return (
     <div className="min-h-screen bg-[#F7F4EE] dark:bg-[#0B0B0F] pb-20 transition-colors">
-      <div className="sticky top-0 z-30 bg-[#FDFBF7]/95 dark:bg-[#14141A]/95 backdrop-blur-md border-b border-[#E8E2D6] dark:border-[#272733] px-4 py-3 flex items-center justify-between gap-3">
+      <div className="sticky top-0 z-30 bg-[#FDFBF7] dark:bg-[#14141A] border-b border-[#E8E2D6] dark:border-[#272733] px-4 py-3 flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={onBack}

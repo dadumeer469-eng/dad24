@@ -86,7 +86,7 @@ const OrderHistoryDrawer: React.FC<OrderHistoryDrawerProps> = ({
   });
 
   return (
-    <div className="fixed inset-0 z-[10040] bg-black/60 backdrop-blur-sm flex justify-end">
+    <div className="fixed inset-0 z-[10040] bg-black/65 flex justify-end">
       <div className="bg-[#FDFBF7] dark:bg-[#14141A] border-l border-[#E8E2D6] dark:border-[#272733] w-full max-w-md h-full shadow-2xl flex flex-col">
         <div className="px-5 py-4 border-b border-[#E8E2D6] dark:border-[#272733] flex items-center justify-between bg-[#FDFBF7] dark:bg-[#14141A]">
           <div className="flex items-center gap-2.5">

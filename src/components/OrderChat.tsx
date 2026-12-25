@@ -120,7 +120,7 @@ const OrderChat: React.FC<OrderChatProps> = ({
     currentUser.role === "rider" ? QUICK_REPLIES_RIDER : QUICK_REPLIES_USER;
 
   return (
-    <div className="fixed inset-0 z-[10150] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div className="fixed inset-0 z-[10150] bg-black/65 flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="bg-[#FDFBF7] dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] w-full sm:max-w-md h-[82vh] sm:h-[560px] rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden">
         <div className="px-4 py-3.5 bg-gradient-to-r from-[#D70F64] to-[#E21B70] text-white flex items-center justify-between">
           <div className="flex items-center gap-2.5 min-w-0">

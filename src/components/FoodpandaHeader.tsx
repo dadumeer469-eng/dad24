@@ -924,7 +924,7 @@ export default function FoodpandaHeader({
       {selectedNotification && (
         <div
           ref={notificationDialogRef}
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/65 animate-fade-in"
           role="dialog"
           aria-modal="true"
           aria-labelledby="notification-heading"

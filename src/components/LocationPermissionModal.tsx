@@ -77,7 +77,7 @@ const LocationPermissionModal: React.FC<LocationPermissionModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[10050] bg-black/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div className="fixed inset-0 z-[10050] bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="bg-[#FDFBF7] dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden">
         <div className="p-5 pb-4 bg-gradient-to-br from-[#D70F64] to-[#E21B70] text-white relative">
           {!requireForOrder && (

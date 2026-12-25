@@ -104,7 +104,7 @@ export default function UserVoucherInspectorModal({
   };
 
   return (
-    <div ref={dialogRef} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs text-left">
+    <div ref={dialogRef} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 text-left">
       <div
         role="dialog"
         aria-modal="true"

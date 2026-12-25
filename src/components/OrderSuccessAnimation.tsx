@@ -25,7 +25,7 @@ const OrderSuccessAnimation: React.FC<OrderSuccessAnimationProps> = ({
   const whatsappTargets = getRestaurantWhatsAppTargets(order, deliverySettings);
 
   return (
-    <div className="fixed inset-0 z-[10100] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[10100] bg-black/75 flex items-center justify-center p-4">
       <div className="bg-[#FDFBF7] dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden text-center relative animate-in fade-in zoom-in-95 duration-200">
         <button
           type="button"

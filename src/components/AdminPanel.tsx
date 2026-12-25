@@ -5199,7 +5199,7 @@ export default function AdminPanel({
                           className="w-full h-full object-cover"
                         />
                         <div className="absolute inset-0 bg-gradient-to-r from-black/60 via-black/30 to-black/60 flex items-center justify-center">
-                          <span className="text-white text-xs font-black uppercase tracking-wider bg-black/70 px-3 py-1 rounded-full border border-white/30 shadow-md backdrop-blur-xs">
+                          <span className="text-white text-xs font-black uppercase tracking-wider bg-black/80 px-3 py-1 rounded-full border border-white/30 shadow-md">
                             Live Preview: Partner Shops Header
                           </span>
                         </div>
@@ -11153,7 +11153,7 @@ export default function AdminPanel({
       </div>
 
       {showClearSalesModal && (
-        <div className="fixed inset-0 z-[140] flex items-center justify-center bg-black/80 backdrop-blur-xs p-4 animate-fade-in text-left">
+        <div className="fixed inset-0 z-[140] flex items-center justify-center bg-black/80 p-4 animate-fade-in text-left">
           <div className="glass-dark border border-white/10 rounded-3xl max-w-lg w-full max-h-[90dvh] overflow-y-auto shadow-2xl text-white p-4 sm:p-6 space-y-5 animate-scale-up">
             <div className="flex items-center justify-between border-b border-white/5 pb-4">
               <div className="flex items-center gap-2.5 text-rose-400">
@@ -11356,7 +11356,7 @@ export default function AdminPanel({
       )}
 
       {confirmDialog && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-xs p-4 animate-fade-in text-left">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 animate-fade-in text-left">
           <div className="glass-dark border border-white/10 rounded-3xl max-w-sm w-full overflow-hidden shadow-sm text-white p-4 sm:p-6 space-y-4 animate-scale-up">
             <div className="flex items-center gap-2.5 text-red-500">
               <AlertTriangle className="w-5 h-5 shrink-0 animate-pulse" />
@@ -11396,7 +11396,7 @@ export default function AdminPanel({
       )}
 
       {promptDialog && (
-        <div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/80 backdrop-blur-xs p-4 animate-fade-in text-left">
+        <div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/80 p-4 animate-fade-in text-left">
           <div className="glass-dark border border-white/10 rounded-3xl max-w-md w-full max-h-[90dvh] overflow-y-auto shadow-xl text-white p-4 sm:p-6 space-y-4 animate-scale-up">
             <div className="flex items-center gap-2.5 text-[#E21B70]">
               <AlertTriangle className="w-5 h-5 shrink-0" />
@@ -11453,7 +11453,7 @@ export default function AdminPanel({
 
       {/* ADDRESS ENTRY MODAL FOR UNLOCKING USER */}
       {unlockingUser && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 animate-fade-in text-left">
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/85 p-4 animate-fade-in text-left">
           <div className="glass-dark border border-white/10 rounded-[32px] max-w-md w-full max-h-[90dvh] overflow-y-auto shadow-2xl p-4 sm:p-6 relative animate-scale-up">
             <button
               onClick={() => {
@@ -11670,7 +11670,7 @@ export default function AdminPanel({
 
       {/* COIN MANAGEMENT MODAL */}
       {coinManagingUser && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 backdrop-blur-xs p-4 animate-fade-in text-left">
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 p-4 animate-fade-in text-left">
           <div className="glass-dark border border-white/10 rounded-[32px] max-w-md w-full max-h-[90dvh] overflow-y-auto shadow-2xl p-4 sm:p-6 relative animate-scale-up">
             <button
               onClick={() => {
@@ -11923,7 +11923,7 @@ export default function AdminPanel({
         }, 0);
 
         return (
-          <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fade-in text-left">
+          <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/85 p-4 animate-fade-in text-left">
             <div className="glass-dark border border-white/10 rounded-[32px] max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl p-4 sm:p-6 relative font-sans text-white animate-scale-up">
               <button
                 type="button"
@@ -12271,7 +12271,7 @@ export default function AdminPanel({
         const dailyGroups = Object.values(groupedByDay);
 
         return (
-          <div className="fixed inset-0 z-[110] bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto animate-fade-in font-sans">
+          <div className="fixed inset-0 z-[110] bg-slate-900/70 flex items-center justify-center p-4 overflow-y-auto animate-fade-in font-sans">
             <div className="glass-dark rounded-3xl shadow-2xl max-w-4xl w-full p-4 sm:p-6 space-y-6 max-h-[90vh] overflow-y-auto border border-white/5 flex flex-col justify-between animate-scale-up">
               
               {/* Header */}

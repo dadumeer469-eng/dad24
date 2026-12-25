@@ -315,7 +315,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   const openBadge = (compact: boolean) => (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border text-white font-extrabold shadow-md ${
-        compact ? "px-2.5 py-1 text-[10px] border-white/25" : "px-3 py-1.5 text-[11px] backdrop-blur-md border-white/25"
+        compact ? "px-2.5 py-1 text-[10px] border-white/25" : "px-3 py-1.5 text-[11px] border-white/25"
       } ${
         isRestaurantClosed
           ? "bg-[#B91C1C]/95"
