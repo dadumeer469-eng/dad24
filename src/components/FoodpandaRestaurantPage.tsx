@@ -258,7 +258,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
   );
 
   return (
-    <div className="min-h-screen pb-40 text-zinc-900 lg:pb-24" style={{ background: "radial-gradient(120% 55% at 0% 0%, rgba(226,27,112,0.10), transparent 55%), radial-gradient(120% 50% at 100% 16%, rgba(255,46,125,0.48), transparent 55%), radial-gradient(140% 65% at 50% 112%, rgba(255,80,40,0.45), transparent 60%), linear-gradient(160deg, #0b0407 0%, #1a0710 42%, #2b0a18 68%, #0b0407 100%)", backgroundAttachment: "fixed" }}><header className="sticky top-0 z-40 bg-gradient-to-r from-[#6d0f32] via-[#c2184f] to-[#ff6a00] text-white shadow-[0_8px_24px_rgba(157,23,77,0.35)]"><div className="max-w-5xl mx-auto flex items-center gap-3 px-4 py-3"><button type="button" onClick={onBack} aria-label="Back" className="shrink-0 inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#e21b70] shadow-[0_8px_20px_rgba(226,27,112,0.45)] text-white active:scale-95 cursor-pointer"><ArrowLeft className="h-5 w-5" /></button><div className="min-w-0 flex-1"><h1 className="truncate text-[19px] font-black leading-tight tracking-tight">{restaurantName}</h1><p className="truncate text-[11px] font-semibold text-white/85">{deliveryTime} - Paisay khana milne par (COD)</p></div>{openBadge(true)}</div></header>
+    <div className="min-h-screen pb-40 text-zinc-900 lg:pb-24" style={{ background: "radial-gradient(120% 55% at 0% 0%, rgba(226,27,112,0.10), transparent 55%), radial-gradient(120% 50% at 100% 16%, rgba(255,46,125,0.48), transparent 55%), radial-gradient(140% 65% at 50% 112%, rgba(255,80,40,0.45), transparent 60%), linear-gradient(160deg, #0b0407 0%, #1a0710 42%, #2b0a18 68%, #0b0407 100%)", backgroundAttachment: "fixed" }}><header className="hidden"><div className="max-w-5xl mx-auto flex items-center gap-3 px-4 py-3"><button type="button" onClick={onBack} aria-label="Back" className="shrink-0 inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#e21b70] shadow-[0_8px_20px_rgba(226,27,112,0.45)] text-white active:scale-95 cursor-pointer"><ArrowLeft className="h-5 w-5" /></button><div className="min-w-0 flex-1"><h1 className="truncate text-[19px] font-black leading-tight tracking-tight">{restaurantName}</h1><p className="truncate text-[11px] font-semibold text-white/85">{deliveryTime} - Paisay khana milne par (COD)</p></div>{openBadge(true)}</div></header>
       {/* Restaurant Hero Banner — scroll par tasveer dheere sikudti/parallax
           hoti hai, back+naam+Band badge upar hat jate hain aur neeche wali
           search+category patti sab se upar chipak jati hai. */}
@@ -277,9 +277,9 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
         {/* Gradient sirf neeche gehra hai jahan naam/chips hain — banner
             ka darmiyan wala hissa saaf dikhta hai, text tasveer ko
             nahi dhakta. */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/10 via-transparent to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-black/20" />
 
-        <div className="hidden">
+        <div className="absolute inset-x-4 top-3 z-10 flex items-center justify-between">
           <button
             type="button"
             onClick={onBack}
@@ -293,7 +293,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
 
         <motion.div
           style={reducedMotion ? undefined : { opacity: heroTextOpacity, y: heroTextY }}
-          className="absolute inset-x-0 top-full z-10 mx-auto max-w-5xl px-4 pt-3"> <h1 className="hidden">
+          className="absolute inset-x-0 top-full z-10 mx-auto max-w-5xl px-4 pt-3"> <h1 className="absolute -top-12 left-4 max-w-[92%] truncate text-[26px] font-black leading-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)] sm:text-3xl">
             {restaurantName}
           </h1>
           {/* Chhoti chips ek patti me side par — pehle lambi trust patti
@@ -331,7 +331,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
             ("Band hai · 6:00 PM khulega"), yahan wahi dohrana nahi:
             sirf ye ke menu dekh sakte hain, order khulne par hoga. */}
         {(isRestaurantClosed || isRiderRangeExceeded) && (
-          <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 flex items-center gap-2 text-amber-900 text-[11.5px] font-bold leading-snug">
+          <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 flex items-center gap-2 text-amber-900 text-[13px] font-bold leading-snug">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
               {isRestaurantClosed
@@ -348,7 +348,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
             aa jata hai taake wapas jane ka rasta na khoye. */}
         <div
           id="restaurant-menu-top"
-          className="sticky top-[72px] z-30 mx-1.5 space-y-1.5 rounded-[20px] border border-pink-100 bg-white/95 shadow-sm p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md scroll-mt-2"
+          className="sticky top-2 z-30 mx-1.5 space-y-1.5 rounded-[20px] border border-pink-100 bg-white/95 shadow-sm p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md scroll-mt-2"
         >
           <div className="flex items-center">
             <div
@@ -421,7 +421,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
                   type="button"
                   onClick={() => scrollToCategory(cat)}
                   aria-pressed={isActive}
-                  className={`relative shrink-0 min-h-[40px] px-3.5 rounded-full text-[11.5px] font-black cursor-pointer active:scale-95 transition-transform ${
+                  className={`relative shrink-0 min-h-[40px] px-3.5 rounded-full text-[13px] font-black cursor-pointer active:scale-95 transition-transform ${
                     isActive ? "text-white" : "text-zinc-600 hover:text-[#e21b70]"
                   }`}
                 >
@@ -520,12 +520,12 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
       {cartCountTotal > 0 && (
         <div
           data-cart-target="mobile"
-          className="fixed bottom-[calc(94px+env(safe-area-inset-bottom))] lg:bottom-4 left-4 right-4 z-[45] max-w-lg mx-auto"
+          className="fixed bottom-[calc(94px+env(safe-area-inset-bottom))] lg:bottom-4 right-4 left-auto z-[45] w-fit max-w-[calc(100vw-2rem)] max-w-lg mx-auto"
         >
           <button
             type="button"
             onClick={onViewCart}
-            className="flex min-h-[52px] w-full items-center justify-between rounded-2xl border border-white/20 bg-gradient-to-r from-[#e21b70] to-[#ff6a00] px-5 py-3.5 text-sm font-black text-white shadow-xl shadow-[#7a0030]/50 backdrop-blur-md transition-[background-color,transform] duration-180 hover:bg-[#e6005f] active:scale-[0.98] cursor-pointer"
+            className="flex min-h-[44px] w-auto px-4 text-sm items-center justify-between rounded-2xl border border-white/20 bg-[#e21b70] px-5 py-3.5 text-sm font-black text-white shadow-xl shadow-[#7a0030]/50 backdrop-blur-md transition-[background-color,transform] duration-180 hover:bg-[#e6005f] active:scale-[0.98] cursor-pointer"
           >
             <span className="inline-flex items-center gap-2 min-w-0">
               <span
