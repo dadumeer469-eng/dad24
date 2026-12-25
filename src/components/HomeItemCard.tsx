@@ -35,13 +35,13 @@ export default function HomeItemCard({
           <Star className="h-3.5 w-3.5 fill-[#ffb800] text-[#ffb800]" />
           <span className="text-white/85">{(dish.rating ?? 0).toFixed(1)}</span><span>({dish.reviewCount ?? 0})</span>
         </div>
-        <div className="mt-auto flex items-center justify-between gap-1.5 pt-2">
-          <div className="shrink-0">
-            <p className="whitespace-nowrap text-[13px] min-[400px]:text-[15px] font-black leading-none text-[#ff4d94]">Rs. {startingPrice.toLocaleString("en-PK")}</p>
-            {discountPercent > 0 && <p className="mt-1 whitespace-nowrap text-[11px] font-bold leading-none text-white/40 line-through">Rs. {originalPrice.toLocaleString("en-PK")}</p>}
+        <div className="mt-auto flex flex-col gap-2 pt-2">
+          <div className="flex items-baseline gap-2">
+            <p className="whitespace-nowrap text-[15px] font-black leading-none text-[#ff4d94]">Rs. {startingPrice.toLocaleString("en-PK")}</p>
+            {discountPercent > 0 && <p className="whitespace-nowrap text-[11px] font-bold leading-none text-white/40 line-through">Rs. {originalPrice.toLocaleString("en-PK")}</p>}
           </div>
-          <button type="button" disabled={unavailable} onClick={() => (hasVariants ? onSelectDetail(dish) : onAddToCart(dish))} aria-label={`Add ${dish.name} to cart`} className="shrink-0 whitespace-nowrap rounded-full bg-gradient-to-r from-[#e21b70] to-[#ff0066] px-2 py-2 text-[10px] min-[400px]:px-3 min-[400px]:text-[11px] font-black leading-none text-white shadow-[0_10px_24px_rgba(226,27,112,0.45)] transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:from-zinc-700 disabled:to-zinc-700 disabled:shadow-none">
-            {unavailable ? "Closed" : "Add to Cart"}
+          <button type="button" disabled={unavailable} onClick={() => (hasVariants ? onSelectDetail(dish) : onAddToCart(dish))} aria-label={`Add ${dish.name} to cart`} className="self-end whitespace-nowrap rounded-full bg-gradient-to-r from-[#e21b70] to-[#ff0066] px-4 py-1.5 text-[11px] font-black leading-none text-white shadow-[0_10px_24px_rgba(226,27,112,0.45)] transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:from-zinc-700 disabled:to-zinc-700 disabled:shadow-none">
+            {unavailable ? "Closed" : "Add"}
           </button>
         </div>
       </div>
