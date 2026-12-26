@@ -33,7 +33,7 @@ jobs:
           for old, new in reps:
               assert old in s, old
               s = s.replace(old, new)
-          s2, n = re.subn(r'googleMapsLink: activeCoords \? `https://maps\.google\.com/maps\?q=\$\{activeCoords\.latitude\},\$\{activeCoords\.longitude\}` : ""', 'googleMapsLink: activeCoords && Number.isFinite(activeCoords.latitude) && Number.isFinite(activeCoords.longitude) ? `https://www.google.com/maps?q=${activeCoords.latitude},${activeCoords.longitude}` : ""', s, count=1)
+          s2, n = re.subn(r'googleMapsLink: activeCoords \? `https://maps\.google\.com/maps\?q=\$\{activeCoords\.latitude\},\$\{activeCoords\.longitude\}` : undefined', 'googleMapsLink: activeCoords && Number.isFinite(activeCoords.latitude) && Number.isFinite(activeCoords.longitude) ? `https://www.google.com/maps?q=${activeCoords.latitude},${activeCoords.longitude}` : ""', s, count=1)
           assert n == 1, 'maps link'
           s = s2
           s = s.replace('const speakSindhiLocation = () => {', 'const speakSindhiLocation = (denied?: boolean) => {')
