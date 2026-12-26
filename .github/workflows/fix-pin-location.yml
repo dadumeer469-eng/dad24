@@ -11,27 +11,64 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Fix exact GPS pin coords shape
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fix exact pin and denied instructions
         run: |
+          pip install edge-tts
+          edge-tts --voice ur-PK-AsadNeural --rate=-5% --pitch=-8Hz --text "Location band aahe. Mathay address bar me lock icon te tap kare, Permissions me Location Allow kayo, poe wapas achi Location On Kayo dabayein." --write-media public/dadu-voice-location-denied.mp3
           python3 - <<'PY'
           from pathlib import Path
+          import re
           p = Path('src/components/CartDrawer.tsx')
           s = p.read_text()
           reps = [
             ('useState<{ lat: number; lng: number } | null>(null)', 'useState<{ latitude: number; longitude: number } | null>(null)'),
             ('setLiveCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude })', 'setLiveCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude })'),
             ('const activeCoords: { lat: number; lng: number } | undefined = liveCoords || userCoords || undefined;', 'const activeCoords: { latitude: number; longitude: number } | undefined = liveCoords || userCoords || undefined;'),
+            ('useState<"idle" | "locating" | "done" | "error">("idle")', 'useState<"idle" | "locating" | "done" | "error" | "denied">("idle")'),
+            ('() => setLiveLocState("error"),', '(err) => setLiveLocState(err && err.code === 1 ? "denied" : "error"),'),
           ]
           for old, new in reps:
               assert old in s, old
               s = s.replace(old, new)
-          # never build a pin link from missing coords
-          old_link = 'googleMapsLink: activeCoords ? `https://www.google.com/maps?q=${activeCoords.latitude},${activeCoords.longitude}` : "",'
-          new_link = 'googleMapsLink: activeCoords && Number.isFinite(activeCoords.latitude) && Number.isFinite(activeCoords.longitude) ? `https://www.google.com/maps?q=${activeCoords.latitude},${activeCoords.longitude}` : "",'
-          assert old_link in s, 'maps link line'
-          s = s.replace(old_link, new_link)
+          # guard pin link against missing coords (regex, exact text varies)
+          s2, n = re.subn(r'googleMapsLink: activeCoords \? `https://www\.google\.com/maps\?q=\$\{activeCoords\.latitude\},\$\{activeCoords\.longitude\}` : ""', 'googleMapsLink: activeCoords && Number.isFinite(activeCoords.latitude) && Number.isFinite(activeCoords.longitude) ? `https://www.google.com/maps?q=${activeCoords.latitude},${activeCoords.longitude}` : ""', s, count=1)
+          assert n == 1, 'maps link'
+          s = s2
+          # speak function takes denied flag
+          s = s.replace('const speakSindhiLocation = () => {', 'const speakSindhiLocation = (denied?: boolean) => {')
+          s = s.replace('new Audio("/dadu-voice-location.mp3")', 'new Audio(denied ? "/dadu-voice-location-denied.mp3" : "/dadu-voice-location.mp3")')
+          # effect: denied-aware voice, no re-request loop while locating/denied
+          old_eff = '''setShowLocPopup(true);
+              speakSindhiLocation();
+              handleUseLiveLocation();
+              const t = setInterval(() => { setShowLocPopup(true); speakSindhiLocation(); }, 9000);'''
+          new_eff = '''setShowLocPopup(true);
+              speakSindhiLocation(liveLocState === "denied");
+              if (liveLocState !== "denied" && liveLocState !== "locating") handleUseLiveLocation();
+              const t = setInterval(() => { setShowLocPopup(true); speakSindhiLocation(liveLocState === "denied"); }, 12000);'''
+          assert old_eff in s, 'effect body'
+          s = s.replace(old_eff, new_eff)
+          s = s.replace('}, [wizardStep, liveCoords, userCoords]);', '}, [wizardStep, liveCoords, userCoords, liveLocState]);')
+          # popup button speaks denied voice when denied
+          s = s.replace('onClick={() => { speakSindhiLocation(); handleUseLiveLocation(); }}', 'onClick={() => { speakSindhiLocation(liveLocState === "denied"); handleUseLiveLocation(); }}')
+          # denied instructions box inside popup, before Location On Kayo button
+          anchor = '<button type="button" onClick={() => { speakSindhiLocation(liveLocState === "denied"); handleUseLiveLocation(); }}'
+          assert anchor in s, 'popup button'
+          box = '''{liveLocState === "denied" && (
+                        <div className="mt-4 rounded-2xl border border-[#F8BBD0] bg-[#FFF0F5] px-3.5 py-3 text-left text-[13px] font-semibold leading-relaxed text-[#8A0A3F]">
+                          <p className="font-black">Location band aahe — Chrome dobara permission nahi kholendo.</p>
+                          <p className="mt-1">1. Mathay address bar me <b>lock / tune icon</b> te tap kayo.</p>
+                          <p>2. <b>Permissions</b> me <b>Location</b> ko <b>Allow</b> kayo.</p>
+                          <p>3. Poe wapas achi <b>Location On Kayo</b> dabayein.</p>
+                        </div>
+                      )}
+                      '''
+          s = s.replace(anchor, box + anchor, 1)
           p.write_text(s)
-          # WhatsApp resolver: reject undefined links, accept latitude/longitude shapes too
+          # WhatsApp resolver hardening
           p = Path('src/utils/whatsappOrder.ts')
           s = p.read_text()
           s = s.replace('if (typeof direct === "string" && direct.startsWith("http")) return direct;', 'if (typeof direct === "string" && direct.startsWith("http") && !direct.includes("undefined") && !direct.includes("NaN")) return direct;')
@@ -41,7 +78,7 @@ jobs:
           p.write_text(s)
           print('patched')
           PY
-      - name: Test exact pin link in WhatsApp message builder
+      - name: Test exact pin link
         run: |
           node - <<'JS'
           const fs = require('fs');
@@ -59,6 +96,7 @@ jobs:
           const cart = fs.readFileSync('src/components/CartDrawer.tsx', 'utf8');
           if (!cart.includes('setLiveCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude })')) throw new Error('live coords shape');
           if (!cart.includes('lat: activeCoords?.latitude')) throw new Error('order lat');
+          if (!cart.includes('Location band aahe')) throw new Error('denied box');
           console.log('PIN TEST PASS');
           JS
       - name: Build check
@@ -71,5 +109,5 @@ jobs:
           git config user.email 'dadumeer469-eng@users.noreply.github.com'
           rm .github/workflows/fix-pin-location.yml
           git add -A
-          git commit -m 'Fix exact GPS pin: live coords latitude/longitude shape so WhatsApp gets exact lat,lng link'
+          git commit -m 'Exact GPS pin fix plus denied-permission instructions and voice in location popup'
           git push
