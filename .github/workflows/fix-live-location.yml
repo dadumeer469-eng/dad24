@@ -60,7 +60,7 @@ jobs:
           # WhatsApp message: include location pin/link again when customer gave location
           p = Path('src/utils/whatsappOrder.ts')
           s = p.read_text()
-          new_fn = '''export function resolveGoogleMapsLocationUrl(order: any): string {
+          new_fn = '''function resolveGoogleMapsLocationUrl(order: any): string {
             const loc = order?.location || {};
             const direct = loc.googleMapsLink || order?.googleMapsLink || order?.locationUrl || "";
             if (typeof direct === "string" && direct.startsWith("http")) return direct;
@@ -71,7 +71,7 @@ jobs:
             }
             return "";
           }'''
-          s2, n = re.subn(r'export function resolveGoogleMapsLocationUrl\(order: any\): string \{.*?\n\}', new_fn, s, count=1, flags=re.S)
+          s2, n = re.subn(r'function resolveGoogleMapsLocationUrl\(_order: any\): string \{.*?\n\}', lambda m: new_fn, s, count=1, flags=re.S)
           assert n == 1, 'whatsapp resolve fn'
           s = s2.replace('24 Dec ko band kar di gayi hai', '26 Dec ko dobara on kar di gayi hai')
           p.write_text(s)
