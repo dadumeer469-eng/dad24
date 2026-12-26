@@ -268,6 +268,7 @@ export default function CartDrawer({
 
   const [liveCoords, setLiveCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [liveLocState, setLiveLocState] = useState<"idle" | "locating" | "done" | "error">("idle");
+  const [showLocPopup, setShowLocPopup] = useState(false);
   const handleUseLiveLocation = () => {
     if (!navigator.geolocation) { setLiveLocState("error"); return; }
     setLiveLocState("locating");
@@ -277,6 +278,32 @@ export default function CartDrawer({
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
     );
   };
+  const speakSindhiLocation = () => {
+    try {
+      const synth = window.speechSynthesis;
+      if (!synth) return;
+      synth.cancel();
+      const u = new SpeechSynthesisUtterance("Mehrbani kare penhji location on kayo, taake rider tawhaan taaein pohanchi saghe.");
+      u.lang = "sd-PK";
+      u.rate = 0.92;
+      u.pitch = 0.8;
+      const voices = synth.getVoices();
+      const pick = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("sd")) || voices.find((v) => /male|man/i.test(v.name) && /ur|hi|sd/i.test(v.lang)) || voices.find((v) => v.lang && (v.lang.toLowerCase().startsWith("ur") || v.lang.toLowerCase().startsWith("hi")));
+      if (pick) u.voice = pick;
+      synth.speak(u);
+    } catch (e) { /* voice is best-effort */ }
+  };
+  useEffect(() => {
+    if (wizardStep !== 2) return;
+    if (liveCoords || userCoords) { setShowLocPopup(false); try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {} return; }
+    setShowLocPopup(true);
+    speakSindhiLocation();
+    handleUseLiveLocation();
+    const t = setInterval(() => { setShowLocPopup(true); speakSindhiLocation(); }, 9000);
+    return () => { clearInterval(t); try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {} };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wizardStep, liveCoords, userCoords]);
+
   // Guest ki typed detail har change par save: Facebook se Chrome jana
   // pare to naam/number/address link ke saath waisa hi chala jaye.
   useEffect(() => {
@@ -1395,7 +1422,24 @@ export default function CartDrawer({
                 </button>
               </div>
             )}
-            {wizardStep === 2 && (
+            
+      {showLocPopup && wizardStep === 2 && !liveCoords && !userCoords && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl">
+            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#FFF0F5] text-[#D70F64]">
+              <MapPin size={32} />
+            </div>
+            <h3 className="text-lg font-black text-[#2B2118]">Mehrbani kare penhji location on kayo</h3>
+            <p className="mt-2 text-sm font-semibold leading-relaxed text-[#5E554A]">Taake rider tawhaan taaein pohanchi saghe. Chrome jo Allow wala button dabayein.</p>
+            <button type="button" onClick={() => { speakSindhiLocation(); handleUseLiveLocation(); }} disabled={liveLocState === "locating"} className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#D70F64] px-4 py-3.5 text-sm font-black text-white transition active:scale-[0.99] disabled:opacity-60">
+              <MapPin size={17} />
+              {liveLocState === "locating" ? "Location li ja rahi hai..." : "Location On Kayo"}
+            </button>
+            <button type="button" onClick={() => { setShowLocPopup(false); try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {} setWizardStep(1); }} className="mt-3 w-full rounded-2xl border border-[#E8DDD2] bg-white px-4 py-2.5 text-xs font-black text-[#5E554A]">Wapas basket par wanjho</button>
+          </div>
+        </div>
+      )}
+{wizardStep === 2 && (
               <div className="flex gap-2">
                 <button
                   type="button"
