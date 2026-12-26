@@ -53,7 +53,7 @@ jobs:
           # map picker import + state
           assert 'MapLocationPickerModal' not in s
           first_import_end = s.index('\n', s.index('import ')) + 1
-          s = s[:first_import_end] + 'import { MapLocationPickerModal } from "./MapLocationPickerModal";\n' + s[first_import_end:]
+          s = s[:first_import_end] + 'import MapLocationPickerModal from "./MapLocationPickerModal";\n' + s[first_import_end:]
           anchor_state = 'const [showLocPopup, setShowLocPopup] = useState(false);'
           assert anchor_state in s
           s = s.replace(anchor_state, anchor_state + '\n  const [showMapPicker, setShowMapPicker] = useState(false);', 1)
