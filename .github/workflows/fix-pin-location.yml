@@ -119,9 +119,9 @@ jobs:
           node - <<'JS'
           const fs = require('fs');
           const src = fs.readFileSync('src/utils/whatsappOrder.ts', 'utf8');
-          const m = src.match(/function resolveGoogleMapsLocationUrl\(_order: any\): string \{[\s\S]*?\n\}/);
+          const m = src.match(/function resolveGoogleMapsLocationUrl\(order: any\): string \{[\s\S]*?\n\}/);
           if (!m) throw new Error('resolve fn not found');
-          const fn = m[0].replace('(_order: any): string', '(order)').replace(/order\?\./g, 'order.');
+          const fn = m[0].replace('(order: any): string', '(order)').replace(/order\?\./g, 'order.');
           const resolveGoogleMapsLocationUrl = eval('(' + fn.replace('function resolveGoogleMapsLocationUrl', 'function') + ')');
           const exact = resolveGoogleMapsLocationUrl({ location: { lat: 26.730123, lng: 67.778456, googleMapsLink: 'https://www.google.com/maps?q=26.730123,67.778456' } });
           console.log('exact pin:', exact);
