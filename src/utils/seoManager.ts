@@ -11,7 +11,7 @@ export type InfoPageSlug =
 
 export const DADU_FOOD_BUSINESS = {
   name: "Dadu Food",
-  tagline: "Fast food, pizza, burgers, BBQ & grocery delivery in Dadu City, Sindh — delivered hot in 25–35 minutes.",
+  tagline: "Fast food, pizza, burgers, BBQ & grocery delivery in Dadu City, Sindh — delivered hot in 40-50 minutes.",
   phone: "",
   phoneDisplay: "",
   openingHoursDisplay: "Daily 4:00 PM – 12:00 AM",
@@ -53,14 +53,14 @@ function setMetaContent(selector: string, content: string) {
 export function syncPageSeo(input: SyncSeoInput): void {
   if (typeof document === "undefined") return;
 
-  let title = input.adminSeoOverride?.siteTitle || "Food Delivery in Dadu | Dadu Food — 25–35 Min";
+  let title = input.adminSeoOverride?.siteTitle || "Food Delivery in Dadu | Dadu Food — 40-50 Min";
   let description =
     input.adminSeoOverride?.siteDescription ||
-    "Food delivery in Dadu, Sindh — pizza, zinger burgers, BBQ, rolls & groceries delivered in 25–35 min. Cash on Delivery (COD).";
+    "Food delivery in Dadu, Sindh — pizza, zinger burgers, BBQ, rolls & groceries delivered in 40-50 min. Cash on Delivery (COD).";
 
   if (input.pageType === "shop" && input.shopName) {
     title = `${input.shopName} Menu & Delivery in Dadu | Dadu Food`;
-    description = `Order online from ${input.shopName} in Dadu City via Dadu Food. Fresh delivery in 25–35 minutes.`;
+    description = `Order online from ${input.shopName} in Dadu City via Dadu Food. Fresh delivery in 40-50 minutes.`;
   } else if (input.pageType === "grocery") {
     title = "Grocery Delivery in Dadu | Dadu Food Mart";
     description = "Order atta, rice, cooking oil, tea, milk, snacks & household groceries online in Dadu City.";

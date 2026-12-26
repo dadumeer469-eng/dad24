@@ -700,7 +700,7 @@ export default function AdminPanel({
     deliverySettings?.orderingEnabled !== false,
   );
   const [deliveryTimeTextInput, setDeliveryTimeTextInput] = useState(
-    deliverySettings?.deliveryTimeText || "25–35 min",
+    "40-50 mins",
   );
   const [deliveryAreasInput, setDeliveryAreasInput] = useState(
     (deliverySettings?.deliveryAreas || DEFAULT_DELIVERY_AREAS).join("\n"),
@@ -862,7 +862,7 @@ export default function AdminPanel({
       setNightSurchargeStartHourInput(deliverySettings.nightSurchargeStartHour ?? 21);
       setChatAgentEnabledInput(deliverySettings.chatAgentEnabled !== false);
       setOrderingEnabledInput(deliverySettings.orderingEnabled !== false);
-      setDeliveryTimeTextInput(deliverySettings.deliveryTimeText || "25–35 min");
+      setDeliveryTimeTextInput(deliverySettings.deliveryTimeText || "40-50 min");
       setDeliveryAreasInput((deliverySettings.deliveryAreas || DEFAULT_DELIVERY_AREAS).join("\n"));
       setUserRangeKmInput(deliverySettings.userRangeKm || 10);
       setIsMaintenanceMode(deliverySettings.isMaintenanceMode || false);
@@ -2788,7 +2788,7 @@ export default function AdminPanel({
         chatAgentEnabled: chatAgentEnabledInput,
         orderingEnabled: orderingEnabledInput,
         deliveryAreas: areas,
-        deliveryTimeText: deliveryTimeTextInput.trim() || "25–35 min",
+        deliveryTimeText: deliveryTimeTextInput.trim() || "40-50 min",
       });
       alert("Homepage settings saved!");
     } catch (err) {
@@ -4738,8 +4738,8 @@ export default function AdminPanel({
                   Ordering band karne par customer poora menu aur site dekh sakte hain, lekin cart se order nahi kar sakte. Munchi sirf complaints darj karta hai. Dubara ON karne par cart ordering wapas shuru ho jayegi. Save ke baad “Refresh All Users” dabayen.
                 </p>
                 <div>
-                  <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Delivery Time Text (BAND hai — site 25-35 min dikhati hai)</span>
-                  <input type="text" value={deliveryTimeTextInput} onChange={(e) => setDeliveryTimeTextInput(e.target.value)} placeholder="25–35 min" className="w-full p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] transition text-xs" />
+                  <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Delivery Time Text (BAND hai — site 40-50 min dikhati hai)</span>
+                  <input type="text" value={deliveryTimeTextInput} onChange={(e) => setDeliveryTimeTextInput(e.target.value)} placeholder="40-50 min" className="w-full p-3 glass-input border border-white/10 rounded-xl outline-none text-white font-extrabold focus:border-[#E21B70] transition text-xs" />
                 </div>
                 <div>
                   <span className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">Delivery Areas (one per line)</span>
@@ -6024,13 +6024,13 @@ export default function AdminPanel({
                       <div className="grid grid-cols-2 gap-3 pt-2">
                         <div>
                           <label className="block text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1.5">
-                            Delivery Time Text (BAND hai — site 25-35 min dikhati hai)
+                            Delivery Time Text (BAND hai — site 40-50 min dikhati hai)
                           </label>
                           <input
                             type="text"
                             value={restDeliveryTime}
                             onChange={(e) => setRestDeliveryTime(e.target.value)}
-                            placeholder="e.g. 25–35 min"
+                            placeholder="e.g. 40-50 min"
                             className="w-full p-3 glass-input border border-white/10 rounded-xl text-xs text-white outline-none text-white focus:border-[#E21B70]/60 transition"
                           />
                         </div>

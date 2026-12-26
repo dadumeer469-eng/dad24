@@ -319,7 +319,7 @@ export default function GroceryCartDrawer({
     ? systemSettings.tipOptions
     : [0, 50, 100, 200, 300]) as number[];
   const speedOptions = [
-    { id: "standard" as const, label: "Standard", eta: "25–35 min", feeNote: "Standard", enabled: true },
+    { id: "standard" as const, label: "Standard", eta: "40-50 min", feeNote: "Standard", enabled: true },
   ];
   const effectiveSpeed = "standard" as const;
   const showDeliveryPreferences =

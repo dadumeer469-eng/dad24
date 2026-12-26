@@ -167,9 +167,9 @@ export function resolveRestaurantWhatsAppNumber(
 function resolveGoogleMapsLocationUrl(order: any): string {
   const loc = order?.location || {};
   const direct = loc.googleMapsLink || order?.googleMapsLink || order?.locationUrl || "";
-  if (typeof direct === "string" && direct.startsWith("http")) return direct;
-  const lat = Number(loc.lat ?? order?.lat ?? order?.userCoords?.lat ?? order?.customerLocation?.lat);
-  const lng = Number(loc.lng ?? order?.lng ?? order?.userCoords?.lng ?? order?.customerLocation?.lng);
+  if (typeof direct === "string" && direct.startsWith("http") && !direct.includes("undefined") && !direct.includes("NaN")) return direct;
+  const lat = Number(loc.lat ?? loc.latitude ?? order?.lat ?? order?.latitude ?? order?.userCoords?.lat ?? order?.userCoords?.latitude ?? order?.customerLocation?.lat ?? order?.customerLocation?.latitude);
+  const lng = Number(loc.lng ?? loc.longitude ?? order?.lng ?? order?.longitude ?? order?.userCoords?.lng ?? order?.userCoords?.longitude ?? order?.customerLocation?.lng ?? order?.customerLocation?.longitude);
   if (Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)) {
     return `https://www.google.com/maps?q=${lat},${lng}`;
   }

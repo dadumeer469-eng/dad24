@@ -13,7 +13,7 @@
 // - Prices are the dish's own price / discountPrice; the fee is the
 //   foodDeliveryFee prop (App.tsx: delivery_config.foodDeliveryFee,
 //   default Rs 70) and the time is the deliveryTimeText prop (default
-//   "25–35 min"). Nothing invents "Rs 49" or any other fee/time.
+//   "40-50 min"). Nothing invents "Rs 49" or any other fee/time.
 // - No star rating is rendered anywhere: no ratings exist in the data.
 //   Trending cards show TRENDING badge + cuisines + time + fee + dish count.
 // - Closed-restaurant blocking is NOT done here: the "+" button only calls
@@ -88,7 +88,7 @@ export type CarrotoQuickFilter =
   | "pizza"
   | "chai_sweets";
 
-export const DEFAULT_DELIVERY_TIME_TEXT = "25–35 min";
+export const DEFAULT_DELIVERY_TIME_TEXT = "40-50 min";
 export const DEFAULT_FOOD_DELIVERY_FEE = 70;
 const DISH_PHOTO_FALLBACK = "/images/dishes/pizza.jpg";
 
@@ -438,7 +438,7 @@ function dishRailCards(
         vendorImageUrl={vendorImages.get(restaurantKey(rName))}
         isRestaurantClosed={props.isRestaurantClosed?.(rName) ?? false}
         openingTime={props.openingTimeByRestaurant?.(rName)}
-        deliveryTimeText={props.deliveryTimeText}
+        deliveryTimeText="40-50 min"
         foodDeliveryFee={props.foodDeliveryFee}
         deliveryFeeOverrides={props.deliveryFeeOverrides}
         isRiderRangeExceeded={props.isRiderRangeExceeded}

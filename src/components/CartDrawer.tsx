@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import MapLocationPickerModal from "./MapLocationPickerModal";
 import { AnimatePresence, motion, useDragControls } from "motion/react";
 import { springSmooth, usePrefersReducedMotion } from "../utils/motion";
 import { useFocusTrap } from "../hooks/useFocusTrap";
@@ -266,21 +267,22 @@ export default function CartDrawer({
   useBackStackLayer(isEditingAddress && !!currentUser?.address, "food-checkout-address-edit", () => setIsEditingAddress(false));
   const [addressInput, setAddressInput] = useState(() => currentUser?.address || loadGuestCheckout().address);
 
-  const [liveCoords, setLiveCoords] = useState<{ lat: number; lng: number } | null>(null);
-  const [liveLocState, setLiveLocState] = useState<"idle" | "locating" | "done" | "error">("idle");
+  const [liveCoords, setLiveCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [liveLocState, setLiveLocState] = useState<"idle" | "locating" | "done" | "error" | "denied">("idle");
   const [showLocPopup, setShowLocPopup] = useState(false);
+  const [showMapPicker, setShowMapPicker] = useState(false);
   const handleUseLiveLocation = () => {
     if (!navigator.geolocation) { setLiveLocState("error"); return; }
     setLiveLocState("locating");
     navigator.geolocation.getCurrentPosition(
-      (pos) => { setLiveCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude }); setLiveLocState("done"); },
-      () => setLiveLocState("error"),
+      (pos) => { setLiveCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }); setLiveLocState("done"); },
+      (err) => setLiveLocState(err && err.code === 1 ? "denied" : "error"),
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
     );
   };
-  const speakSindhiLocation = () => {
+  const speakSindhiLocation = (denied?: boolean) => {
     try {
-      const a = new Audio("/dadu-voice-location.mp3");
+      const a = new Audio(denied ? "/dadu-voice-location-denied.mp3" : "/dadu-voice-location.mp3");
       a.play().catch(() => {});
     } catch (e) { /* voice is best-effort */ }
   };
@@ -288,12 +290,12 @@ export default function CartDrawer({
     if (wizardStep !== 2) return;
     if (liveCoords || userCoords) { setShowLocPopup(false); try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {} return; }
     setShowLocPopup(true);
-    speakSindhiLocation();
-    handleUseLiveLocation();
-    const t = setInterval(() => { setShowLocPopup(true); speakSindhiLocation(); }, 9000);
+    speakSindhiLocation(liveLocState === "denied");
+    if (liveLocState !== "denied" && liveLocState !== "locating") handleUseLiveLocation();
+    const t = setInterval(() => { setShowLocPopup(true); speakSindhiLocation(liveLocState === "denied"); }, 14000);
     return () => { clearInterval(t); try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {} };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wizardStep, liveCoords, userCoords]);
+  }, [wizardStep, liveCoords, userCoords, liveLocState]);
 
   // Guest ki typed detail har change par save: Facebook se Chrome jana
   // pare to naam/number/address link ke saath waisa hi chala jaye.
@@ -528,7 +530,7 @@ export default function CartDrawer({
     : [0, 50, 100, 200, 300]) as number[];
   // Priority extra fee band hai — delivery charge sirf upar wala rule hai.
   const speedOptions = [
-    { id: "standard" as const, label: "Standard", eta: "25–35 min", feeNote: "Standard", enabled: true },
+    { id: "standard" as const, label: "Standard", eta: "40-50 min", feeNote: "Standard", enabled: true },
   ];
   const effectiveSpeed = "standard" as const;
   const showDeliveryPreferences =
@@ -918,7 +920,7 @@ export default function CartDrawer({
     // WhatsApp 2-3 second baad khulta tha. Pin na ho to likha hua
     // pata jata hai, order nahi rukta. Sheher ke center ki nakli pin
     // kabhi nahi bhejte, warna rider ghalat jagah pahunchega.
-    const activeCoords: { lat: number; lng: number } | undefined = liveCoords || userCoords || undefined;
+    const activeCoords: { latitude: number; longitude: number } | undefined = liveCoords || userCoords || undefined;
 
     try {
       await onPlaceOrder({
@@ -929,7 +931,7 @@ export default function CartDrawer({
           street: finalStreet,
           lat: activeCoords?.latitude,
           lng: activeCoords?.longitude,
-          googleMapsLink: activeCoords ? `https://maps.google.com/?q=${activeCoords.latitude},${activeCoords.longitude}` : undefined
+          googleMapsLink: activeCoords && Number.isFinite(activeCoords.latitude) && Number.isFinite(activeCoords.longitude) ? `https://www.google.com/maps?q=${activeCoords.latitude},${activeCoords.longitude}` : ""
         },
         paymentMethod: paymentMethodValue,
         orderType: orderTypeValue,
@@ -1115,7 +1117,7 @@ export default function CartDrawer({
                 Cart abhi khali hai
               </p>
               <p className="text-xs font-medium text-[#5E554A] dark:text-[#A1A1B2] leading-relaxed max-w-[280px] mx-auto">
-                Pasandeeda khana chunein — 25–35 min me ghar par, paisay khana
+                Pasandeeda khana chunein — 40-50 min me ghar par, paisay khana
                 milne par (COD).
               </p>
               <button
@@ -1422,7 +1424,19 @@ export default function CartDrawer({
             </div>
             <h3 className="text-lg font-black text-[#2B2118]">Mehrbani kare penhji location on kayo</h3>
             <p className="mt-2 text-sm font-semibold leading-relaxed text-[#5E554A]">Taake rider tawhaan taaein pohanchi saghe. Chrome jo Allow wala button dabayein.</p>
-            <button type="button" onClick={() => { speakSindhiLocation(); handleUseLiveLocation(); }} disabled={liveLocState === "locating"} className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#D70F64] px-4 py-3.5 text-sm font-black text-white transition active:scale-[0.99] disabled:opacity-60">
+            {liveLocState === "denied" && (
+              <div className="mt-4 rounded-2xl border border-[#F8BBD0] bg-[#FFF0F5] px-3.5 py-3 text-left text-[13px] font-semibold leading-relaxed text-[#8A0A3F]">
+                <p className="font-black">Location band aahe — Chrome dobara permission nahi kholendo.</p>
+                <p className="mt-1">1. Mathay address bar me <b>lock / tune icon</b> te tap kayo.</p>
+                <p>2. <b>Permissions</b> me <b>Location</b> ko <b>Allow</b> kayo.</p>
+                <p>3. Poe wapas achi <b>Location On Kayo</b> dabayein.</p>
+                <p className="mt-2 font-black">Ya map te penhje ghar te tap kare pin lagayein:</p>
+                <button type="button" onClick={() => setShowMapPicker(true)} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#D70F64] px-3 py-2.5 text-xs font-black text-white">
+                  <MapPin size={15} /> Map Par Ghar Ki Pin Lagayein
+                </button>
+              </div>
+            )}
+            <button type="button" onClick={() => { speakSindhiLocation(liveLocState === "denied"); handleUseLiveLocation(); }} disabled={liveLocState === "locating"} className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#D70F64] px-4 py-3.5 text-sm font-black text-white transition active:scale-[0.99] disabled:opacity-60">
               <MapPin size={17} />
               {liveLocState === "locating" ? "Location li ja rahi hai..." : "Location On Kayo"}
             </button>
@@ -1430,7 +1444,8 @@ export default function CartDrawer({
           </div>
         </div>
       )}
-{wizardStep === 2 && (
+<MapLocationPickerModal isOpen={showMapPicker} onClose={() => setShowMapPicker(false)} initialLat={userCoords?.latitude ?? null} initialLng={userCoords?.longitude ?? null} title="Dadu Food — Ghar Ki Pin Lagayein" onSaveLocation={(lat, lng) => { setLiveCoords({ latitude: lat, longitude: lng }); setLiveLocState("done"); setShowMapPicker(false); setShowLocPopup(false); }} />
+      {wizardStep === 2 && (
               <div className="flex gap-2">
                 <button
                   type="button"

@@ -98,7 +98,7 @@ export function deliveryFeeForSubtotal(
     ? fees.smallOrderFee
     : fees.standardFee;
 }
-export const DELIVERY_TIME_TEXT = "25–35 min";
+export const DELIVERY_TIME_TEXT = "40-50 min";
 export const OPEN_HOUR_PKT = 16; // 4 PM Pakistan time
 export const CLOSE_HOUR_PKT = 0; // 12 AM Pakistan time (midnight)
 // Bonus / coin / referral: system stays in code + admin, but OFF for users.

@@ -33,7 +33,7 @@ export const AEO_FAQS: { question: string; answer: string }[] = [
   {
     question: "Food delivery Dadu me kaise order karein — Dadu Food delivery order?",
     answer:
-      "Dadu Food delivery se food delivery Dadu me order karna asaan hai: dadufood.store kholein, restaurant chunein, khana cart me add karein, naam, number aur pata likhein — order seedha restaurant ke WhatsApp par jata hai. Payment Cash on Delivery ya COD se karein. Dadu Food delivery aam tor par 25–35 minute me khana ghar pahuncha deti hai.",
+      "Dadu Food delivery se food delivery Dadu me order karna asaan hai: dadufood.store kholein, restaurant chunein, khana cart me add karein, naam, number aur pata likhein — order seedha restaurant ke WhatsApp par jata hai. Payment Cash on Delivery ya COD se karein. Dadu Food delivery aam tor par 40-50 minute me khana ghar pahuncha deti hai.",
   },
   {
     question: "Dadu Food delivery charge kitna hai?",

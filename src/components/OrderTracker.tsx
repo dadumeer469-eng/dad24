@@ -144,7 +144,7 @@ const OrderTracker: React.FC<OrderTrackerProps> = ({
                 <span className="text-[11px] font-bold text-[#D70F64] dark:text-[#FF4D94]">
                   {liveOrder.riderEtaMinutes
                     ? `ETA ~${liveOrder.riderEtaMinutes} mins`
-                    : deliverySettings?.deliveryTimeText || "25-35 mins"}
+                    : "40-50 mins"}
                 </span>
               </div>
 

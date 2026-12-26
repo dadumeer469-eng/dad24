@@ -185,7 +185,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
     restaurantDishes[0]?.imageUrl ||
     getDefaultRestaurantImage(restaurantName);
 
-  const deliveryTime = "25–35 min";
+  const deliveryTime = "40-50 min";
   const minsToClose = useMemo(
     () => (isRestaurantClosed ? null : minutesUntilRestaurantClose(restaurantName)),
     [isRestaurantClosed, restaurantName],

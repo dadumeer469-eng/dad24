@@ -696,7 +696,7 @@ export default function App() {
   const nightSurchargeAmount = 0;
   const nightSurchargeStartHour = 21;
   const isNightSurchargeTime = () => false;
-  const deliveryTimeTextSetting = "25–35 min"; // one time everywhere
+  const deliveryTimeTextSetting = "40-50 min"; // one time everywhere
   const chatAgentEnabled = deliverySettings.chatAgentEnabled !== false;
   const DEFAULT_DELIVERY_AREAS = [
     "Shahani Paro",
@@ -6781,7 +6781,7 @@ export default function App() {
   // Fee/time come from the same sources the catalog already uses:
   // foodDeliveryFee = delivery_config.foodDeliveryFee (default 70);
   // deliveryTimeTextSetting = delivery_config.deliveryTimeText (default
-  // "25–35 min" inside the components). The opening-time expression is the
+  // "40-50 min" inside the components). The opening-time expression is the
   // same one the catalog grid uses for each dish card.
   const carrotoDishRailProps = {
     dishes: homeDishes,
@@ -6798,7 +6798,7 @@ export default function App() {
           restaurantName || "Dadu Fast Food & Kitchen"
         ]?.openingTime || deliverySettings?.restaurantStatus?.openingTime,
       ),
-    deliveryTimeText: deliveryTimeTextSetting || "25–35 min",
+    deliveryTimeText: deliveryTimeTextSetting || "40-50 min",
     foodDeliveryFee,
     deliveryFeeOverrides: deliverySettings?.restaurantStatuses,
     isRiderRangeExceeded,
@@ -7143,7 +7143,7 @@ export default function App() {
                   {/* Hero banner: Ken Burns zoom + scroll parallax */}
                   <HeroParallaxBanner
                     src="/images/home/hero-banner.webp"
-                    alt="Dadu Food — Fast Delivery, 25–35 min, COD"
+                    alt="Dadu Food — Fast Delivery, 40-50 min, COD"
                   />
                     {/* MUNCHI — heavy, prominent chat agent card (user 28 Nov 13:39:
                         call agent ke badle chat agent). Tap to chat with Munchi
@@ -7225,7 +7225,7 @@ export default function App() {
                 <PromoBannerCarousel
                   dishes={homeDishes.filter((d) => !checkIsRestaurantClosed(d.restaurantName))}
                   foodDeliveryFee={foodDeliveryFee}
-                  deliveryTimeText={deliveryTimeTextSetting || "25–35 min"}
+                  deliveryTimeText="40-50 min"
                   onSelectDish={setActiveDetailDish}
                 />
                 <DiscountedDishes {...carrotoDishRailProps} />
@@ -7239,7 +7239,7 @@ export default function App() {
                     const s = getShopOpenStatus(name, deliverySettings, checkIsRestaurantClosed(name));
                     return s.isOpen ? `Open · ${s.detail}` : `Closed · ${s.detail}`;
                   }}
-                  deliveryTimeText={deliveryTimeTextSetting || "25–35 min"}
+                  deliveryTimeText="40-50 min"
                   foodDeliveryFee={foodDeliveryFee}
                   deliveryFeeOverrides={deliverySettings?.restaurantStatuses}
                   isRiderRangeExceeded={isRiderRangeExceeded}
@@ -7354,7 +7354,7 @@ export default function App() {
                     <OffersMarquee
                       items={[
                         DELIVERY_FEE_RULE_SHORT,
-                        `${deliveryTimeTextSetting || "25–35 min"} delivery`,
+                        `${deliveryTimeTextSetting || "40-50 min"} delivery`,
                         "Cash on Delivery (COD)",
                         ...(!GROCERY_OFF ? [`${groceryProducts.length} groceries in Dadu`] : []),
                         `${homeDishes.length} dishes • ${homeRestaurants.length} ${homeRestaurants.length === 1 ? "restaurant" : "restaurants"}`,
@@ -7621,7 +7621,7 @@ export default function App() {
                                 Est. Arrival
                               </span>
                               <span className="text-xs sm:text-sm font-black tracking-tight block leading-tight mt-0.5">
-                                ⏱️ {activeOrderForBanner.eta || "25 - 35 min"}
+                                ⏱️ {activeOrderForBanner.eta || "40-50 min"}
                               </span>
                             </div>
                           </div>
@@ -8251,7 +8251,7 @@ export default function App() {
                     </h2>
                     <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                       Dadu Food is Dadu city&apos;s own food delivery in Dadu Sindh. Order zinger burgers,
-                      pizza, lava pizza, broast, BBQ and rolls from D Pizza Food, and get it delivered hot to your door in {deliveryTimeTextSetting || "25–35 minutes"}. When you place an online food order Dadu residents can trust, the delivery charge depends on the restaurant — The Zavii's Cafe charges Rs 100 for orders below Rs 500 and Rs 50 for Rs 500 or more, D Pizza Food charges Rs 120 below Rs 500 and Rs 70 at Rs 500 or more, and Puff & Stuff Cafe charges Rs 200 below Rs 500 and Rs 150 at Rs 500 or more, with a minimum order of Rs 400, and you choose Cash on Delivery
+                      pizza, lava pizza, broast, BBQ and rolls from D Pizza Food, and get it delivered hot to your door in {deliveryTimeTextSetting || "40-50 minutes"}. When you place an online food order Dadu residents can trust, the delivery charge depends on the restaurant — The Zavii's Cafe charges Rs 100 for orders below Rs 500 and Rs 50 for Rs 500 or more, D Pizza Food charges Rs 120 below Rs 500 and Rs 70 at Rs 500 or more, and Puff & Stuff Cafe charges Rs 200 below Rs 500 and Rs 150 at Rs 500 or more, with a minimum order of Rs 400, and you choose Cash on Delivery
                       (COD) — no hidden charges.
                     </p>
                     <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
@@ -8295,7 +8295,7 @@ export default function App() {
                     </h2>
                     <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
                       Our food delivery in Dadu reaches every part of the city — Dadu Food home delivery brings hot
-                      meals, groceries and medicines to your door in {deliveryTimeTextSetting || "25–35 minutes"}. Dadu mein khana order karein —
+                      meals, groceries and medicines to your door in {deliveryTimeTextSetting || "40-50 minutes"}. Dadu mein khana order karein —
                       choose your meal, pay by Cash on Delivery (COD), and track it live until it arrives.
                       That is why families across the city call Dadu Food the best food delivery in Dadu.
                     </p>
@@ -8640,7 +8640,7 @@ export default function App() {
               <p>
                 Dadu Food food delivery is Dadu City&apos;s own online food delivery
                 service. Browse the menu, place your order and pay Cash on Delivery (COD) — Dadu Food delivery brings hot food to your door in
-                25–35 minutes, minimum order Rs. 400.
+                40-50 minutes, minimum order Rs. 400.
               </p>
             </div>
             <div className="space-y-1.5">

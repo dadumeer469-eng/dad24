@@ -127,7 +127,7 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
                   <Clock className="w-5 h-5 text-[#D70F64] dark:text-[#FF4D94] mb-2" />
                   <p className="text-sm font-black text-[#1F1B16] dark:text-[#F5F5F8]">Fast Delivery</p>
                   <p className="text-xs text-[#5E554A] dark:text-[#A1A1B2] mt-1">
-                    Average 25–35 min doorstep delivery across Dadu City.
+                    Average 40-50 min doorstep delivery across Dadu City.
                   </p>
                 </div>
                 <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-800/40">

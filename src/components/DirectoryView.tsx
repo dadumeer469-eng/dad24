@@ -10,7 +10,7 @@ import type { DeliveryFeeOverride } from "../config/siteConfig";
 // Directory landing pages (/restaurants and /hotels) for Dadu Food.
 // REAL DATA ONLY — every restaurant, cuisine, description and dish keyword
 // below was supplied by the owner. No invented restaurants, prices, ratings
-// or hours. Delivery facts (25–35 min, Rs 70, COD,
+// or hours. Delivery facts (40-50 min, Rs 70, COD,
 // 4:00 PM – 12:00 AM, Station Road, Dadu) are the site's real facts.
 
 export interface DirectoryRestaurant {
@@ -97,7 +97,7 @@ const DirectoryView: React.FC<DirectoryViewProps> = ({
             Looking for hotels in Dadu? No hotels are listed on Dadu Food yet —
             more Dadu hotels are joining soon. In the meantime, order food,
             groceries and medicines for home delivery across Dadu city in
-            25–35 minutes with a delivery charge that depends on the restaurant: The Zavii's Cafe charges Rs 100 for orders below Rs 500 and Rs 50 for Rs 500 or more, D Pizza Food charges Rs 120 below Rs 500 and Rs 70 at Rs 500 or more, and Puff & Stuff Cafe charges Rs 200 below Rs 500 and Rs 150 at Rs 500 or more (no free delivery). Pay by Cash on
+            40-50 minutes with a delivery charge that depends on the restaurant: The Zavii's Cafe charges Rs 100 for orders below Rs 500 and Rs 50 for Rs 500 or more, D Pizza Food charges Rs 120 below Rs 500 and Rs 70 at Rs 500 or more, and Puff & Stuff Cafe charges Rs 200 below Rs 500 and Rs 150 at Rs 500 or more (no free delivery). Pay by Cash on
             Delivery (COD). Food is served from 4:00 PM to 12:00 AM
             every day in Dadu city.
           </p>
@@ -106,7 +106,7 @@ const DirectoryView: React.FC<DirectoryViewProps> = ({
             The best restaurants in Dadu, in one place. Order food online from
             The Zavii&apos;s Cafe, D Pizza Food and Puff &amp; Stuff Cafe — pizza, lava pizza, broast,
             BBQ, chicken karahi, biryani, zinger burgers, Chinese, steak and cocktails delivered
-            across Dadu city in 25–35 minutes. Delivery charge on every order depends on the restaurant: The Zavii's Cafe charges Rs 100 for orders below Rs 500 and Rs 50 for Rs 500 or more, D Pizza Food charges Rs 120 below Rs 500 and Rs 70 at Rs 500 or more, and Puff &amp; Stuff Cafe charges Rs 200 below Rs 500 and Rs 150 at Rs 500 or more — no free delivery. Dadu mein khana order karein — pay by Cash on
+            across Dadu city in 40-50 minutes. Delivery charge on every order depends on the restaurant: The Zavii's Cafe charges Rs 100 for orders below Rs 500 and Rs 50 for Rs 500 or more, D Pizza Food charges Rs 120 below Rs 500 and Rs 70 at Rs 500 or more, and Puff &amp; Stuff Cafe charges Rs 200 below Rs 500 and Rs 150 at Rs 500 or more — no free delivery. Dadu mein khana order karein — pay by Cash on
             Delivery (COD), and track your order live until it arrives.
             Food delivery Dadu families trust, every day in Dadu city —
             The Zavii&apos;s Cafe 6:00 PM to 3:00 AM, D Pizza Food 4:00 PM to
@@ -184,7 +184,7 @@ const DirectoryView: React.FC<DirectoryViewProps> = ({
                     </div>
                   </div>
                   <p className="text-xs text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
-                    Delivery in 25–35 min · Delivery Rs{" "}
+                    Delivery in 40-50 min · Delivery Rs{" "}
                     {deliveryFeesForRestaurant(
                       restaurant.name,
                       findRestaurantStatus(deliveryFeeOverrides, restaurant.name),
@@ -248,7 +248,7 @@ const DirectoryView: React.FC<DirectoryViewProps> = ({
           Delivery in Dadu
         </h2>
         <p className="text-xs sm:text-sm text-[#5A5A6B] dark:text-[#A3A3B5] leading-relaxed">
-          Delivery takes 25–35 minutes across Dadu city. Delivery charge on
+          Delivery takes 40-50 minutes across Dadu city. Delivery charge on
           every order, and it depends on the restaurant: The Zavii&apos;s Cafe
           charges Rs 100 if the order is below Rs 500 and Rs 50 if it is
           Rs 500 or more, D Pizza Food charges Rs 120 below Rs 500 and Rs 70
