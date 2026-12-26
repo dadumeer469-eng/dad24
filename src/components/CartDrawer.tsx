@@ -268,34 +268,8 @@ export default function CartDrawer({
   const [addressInput, setAddressInput] = useState(() => currentUser?.address || loadGuestCheckout().address);
 
   const [liveCoords, setLiveCoords] = useState<{ latitude: number; longitude: number } | null>(null);
-  const [liveLocState, setLiveLocState] = useState<"idle" | "locating" | "done" | "error" | "denied">("idle");
-  const [showLocPopup, setShowLocPopup] = useState(false);
   const [showMapPicker, setShowMapPicker] = useState(false);
-  const handleUseLiveLocation = () => {
-    if (!navigator.geolocation) { setLiveLocState("error"); return; }
-    setLiveLocState("locating");
-    navigator.geolocation.getCurrentPosition(
-      (pos) => { setLiveCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }); setLiveLocState("done"); },
-      (err) => setLiveLocState(err && err.code === 1 ? "denied" : "error"),
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
-    );
-  };
-  const speakSindhiLocation = (denied?: boolean) => {
-    try {
-      const a = new Audio(denied ? "/dadu-voice-location-denied.mp3" : "/dadu-voice-location.mp3");
-      a.play().catch(() => {});
-    } catch (e) { /* voice is best-effort */ }
-  };
-  useEffect(() => {
-    if (wizardStep !== 2) return;
-    if (liveCoords || userCoords) { setShowLocPopup(false); try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {} return; }
-    setShowLocPopup(true);
-    speakSindhiLocation(liveLocState === "denied");
-    if (liveLocState !== "denied" && liveLocState !== "locating") handleUseLiveLocation();
-    const t = setInterval(() => { setShowLocPopup(true); speakSindhiLocation(liveLocState === "denied"); }, 14000);
-    return () => { clearInterval(t); try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {} };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wizardStep, liveCoords, userCoords, liveLocState]);
+  const savedPinCoords = liveCoords || userCoords || null;
 
   // Guest ki typed detail har change par save: Facebook se Chrome jana
   // pare to naam/number/address link ke saath waisa hi chala jaye.
@@ -1323,15 +1297,28 @@ export default function CartDrawer({
       {deliveryTried && addressInput.trim().length < 6 && <p className="text-xs font-bold text-red-600">Ghar ka poora pata likhein — khali hai</p>}
     </div>
     
-              <div className="space-y-1.5">
-                <button type="button" onClick={handleUseLiveLocation} disabled={liveLocState === "locating"} className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#F8BBD0] bg-[#FFF0F5] px-3 py-2.5 text-xs font-black text-[#D70F64] transition active:scale-[0.99] disabled:opacity-60">
-                  <MapPin size={15} />
-                  {liveLocState === "locating" ? "Location li ja rahi hai..." : liveCoords ? "Live location lag gayi hai - dobara lene ke liye dabayein" : "Apni live location lagayein (optional)"}
-                </button>
-                <p className="text-[11px] font-semibold leading-snug text-[#8A7D6B]">
-                  {liveCoords ? "Rider ko aapki location pin WhatsApp par mil jayegi. Likha pata bhi sath jayega." : liveLocState === "error" ? "Location nahi mili - koi baat nahi, upar likha pata hi kaafi hai." : "Chahein to location bhej dein taake rider asaani se pohanch jaye, warna likha pata hi kaafi hai."}
-                </p>
-              </div>
+    <div className="rounded-2xl border border-[#E8E2D6] dark:border-[#272733] bg-[#F7F4EE] dark:bg-[#1D1D26] p-3 flex items-center justify-between gap-2.5">
+      <div className="flex items-start gap-2 min-w-0">
+        <MapPin className={`w-4 h-4 shrink-0 mt-0.5 ${savedPinCoords ? "text-emerald-600 dark:text-emerald-400" : "text-[#D70F64] dark:text-[#FF4D94]"}`} />
+        <div className="min-w-0">
+          <p className="text-xs font-extrabold text-[#1F1B16] dark:text-[#F5F5F8] leading-tight">
+            {savedPinCoords ? "Pin location save hai" : "Pin location nahi lagi (optional)"}
+          </p>
+          <p className="text-[11px] font-medium text-[#5E554A] dark:text-[#A1A1B2] leading-snug mt-0.5">
+            {savedPinCoords
+              ? "Order ke saath Google Maps pin khud restaurant ko jayegi."
+              : "Sirf likha hua pata bhi kaafi hai, ya map par pin laga dein."}
+          </p>
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={() => setShowMapPicker(true)}
+        className="shrink-0 px-3 py-1.5 rounded-xl bg-white dark:bg-[#14141A] border border-[#E8E2D6] dark:border-[#272733] text-[11px] font-black text-[#D70F64] dark:text-[#FF4D94] hover:bg-[#FFF0F5] dark:hover:bg-[#2A101B] cursor-pointer active:scale-[0.97]"
+      >
+        {savedPinCoords ? "Badlein" : "Pin Lagayein"}
+      </button>
+    </div>
 <div className="space-y-1.5">
       <label className="text-xs font-black text-[#5E554A] dark:text-[#A1A1B2]">Mobile number *</label>
       <input type="tel" inputMode="numeric" value={phoneInput} onChange={(e) => { let digits = e.target.value.replace(/\D/g, ''); if (digits.startsWith('92')) digits = '0' + digits.slice(2); setPhoneInput(digits.slice(0, 11)); if (checkoutError) setCheckoutError(null); }} placeholder="03XX-XXXXXXX" className={`w-full min-h-[52px] px-3.5 rounded-2xl bg-[#FDFBF7] dark:bg-[#1D1D26] border-2 outline-none text-sm font-bold text-[#1F1B16] dark:text-[#F5F5F8] ${deliveryTried && !/^03\d{9}$/.test(phoneInput.replace(/\D/g, '')) ? 'border-red-500' : 'border-[#E8E2D6] dark:border-[#272733] focus:border-[#D70F64]'}`} />
@@ -1416,35 +1403,23 @@ export default function CartDrawer({
               </div>
             )}
             
-      {showLocPopup && wizardStep === 2 && !liveCoords && !userCoords && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#FFF0F5] text-[#D70F64]">
-              <MapPin size={32} />
-            </div>
-            <h3 className="text-lg font-black text-[#2B2118]">Mehrbani kare penhji location on kayo</h3>
-            <p className="mt-2 text-sm font-semibold leading-relaxed text-[#5E554A]">Taake rider tawhaan taaein pohanchi saghe. Chrome jo Allow wala button dabayein.</p>
-            {liveLocState === "denied" && (
-              <div className="mt-4 rounded-2xl border border-[#F8BBD0] bg-[#FFF0F5] px-3.5 py-3 text-left text-[13px] font-semibold leading-relaxed text-[#8A0A3F]">
-                <p className="font-black">Location band aahe — Chrome dobara permission nahi kholendo.</p>
-                <p className="mt-1">1. Mathay address bar me <b>lock / tune icon</b> te tap kayo.</p>
-                <p>2. <b>Permissions</b> me <b>Location</b> ko <b>Allow</b> kayo.</p>
-                <p>3. Poe wapas achi <b>Location On Kayo</b> dabayein.</p>
-                <p className="mt-2 font-black">Ya map te penhje ghar te tap kare pin lagayein:</p>
-                <button type="button" onClick={() => setShowMapPicker(true)} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#D70F64] px-3 py-2.5 text-xs font-black text-white">
-                  <MapPin size={15} /> Map Par Ghar Ki Pin Lagayein
-                </button>
-              </div>
-            )}
-            <button type="button" onClick={() => { speakSindhiLocation(liveLocState === "denied"); handleUseLiveLocation(); }} disabled={liveLocState === "locating"} className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#D70F64] px-4 py-3.5 text-sm font-black text-white transition active:scale-[0.99] disabled:opacity-60">
-              <MapPin size={17} />
-              {liveLocState === "locating" ? "Location li ja rahi hai..." : "Location On Kayo"}
-            </button>
-            <button type="button" onClick={() => { setShowLocPopup(false); try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {} setWizardStep(1); }} className="mt-3 w-full rounded-2xl border border-[#E8DDD2] bg-white px-4 py-2.5 text-xs font-black text-[#5E554A]">Wapas basket par wanjho</button>
-          </div>
-        </div>
-      )}
-<MapLocationPickerModal isOpen={showMapPicker} onClose={() => setShowMapPicker(false)} initialLat={userCoords?.latitude ?? null} initialLng={userCoords?.longitude ?? null} title="Dadu Food — Ghar Ki Pin Lagayein" onSaveLocation={(lat, lng) => { setLiveCoords({ latitude: lat, longitude: lng }); setLiveLocState("done"); setShowMapPicker(false); setShowLocPopup(false); }} />
+      <MapLocationPickerModal
+        isOpen={showMapPicker}
+        onClose={() => setShowMapPicker(false)}
+        initialLat={savedPinCoords?.latitude ?? null}
+        initialLng={savedPinCoords?.longitude ?? null}
+        title="Dadu Food — Ghar Ki Pin Lagayein"
+        onSaveLocation={(lat, lng) => {
+          setLiveCoords({ latitude: lat, longitude: lng });
+          try {
+            localStorage.setItem(
+              "dadu_coords",
+              JSON.stringify({ latitude: lat, longitude: lng, ts: Date.now() })
+            );
+          } catch {}
+          setShowMapPicker(false);
+        }}
+      />
       {wizardStep === 2 && (
               <div className="flex gap-2">
                 <button

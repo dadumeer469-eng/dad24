@@ -1243,10 +1243,26 @@ export default function App() {
   // if location is already on, the prompt/modal goes away instantly.
   // The location is saved ONCE when the site opens and reused for 2 hours
   // — it is NOT re-fetched on every visit, so Firebase stays within limits.
-  const [globalCoords, setGlobalCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [globalCoords, setGlobalCoords] = useState<{ latitude: number; longitude: number } | null>(() => {
+    try {
+      const raw = localStorage.getItem("dadu_coords");
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      const lat = Number(parsed?.latitude);
+      const lng = Number(parsed?.longitude);
+      if (Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)) {
+        return { latitude: lat, longitude: lng };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  });
   const [showLocationPrompt, setShowLocationPrompt] = useState(false);
   const [locationPromptDismissed, setLocationPromptDismissed] = useState(false);
   const [locationRequiredForOrder, setLocationRequiredForOrder] = useState(false);
+  const [locationPermState, setLocationPermState] = useState<"prompt" | "denied" | "unsupported">("prompt");
+  const locationCheckedKeyRef = useRef<string | null>(null);
   const [isUserMapPickerOpen, setIsUserMapPickerOpen] = useState(false);
   const [manualAddress, setManualAddress] = useState<{ area: string; street: string } | null>(() => {
     try {
@@ -1599,24 +1615,131 @@ export default function App() {
     return userDistanceFromBase > deliverySettings.riderRangeKm;
   }, [userDistanceFromBase, deliverySettings]);
 
-  // Customer ki current location kabhi nahi mangni (user, 24 Dec 2026).
-  // saveCoords jaan-boojh kar khaali hai: purani saved pin bhi istemal
-  // nahi hogi, order sirf likhe address se jayega.
-  const saveCoords = (_coords: { latitude: number; longitude: number }) => {};
+  // Save customer's pin location once obtained (from GPS on visit/login or manual map pin)
+  // and keep it cached in localStorage so checkout never needs to ask for GPS permission.
+  const saveCoords = React.useCallback((coords: { latitude: number; longitude: number }) => {
+    if (!Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) return;
+    setGlobalCoords({ latitude: coords.latitude, longitude: coords.longitude });
+    try {
+      localStorage.setItem(
+        "dadu_coords",
+        JSON.stringify({ latitude: coords.latitude, longitude: coords.longitude, ts: Date.now() })
+      );
+    } catch {}
+  }, []);
   const orderLocationTriedRef = useRef(false);
   const requestOrderLocationOnce = () => {};
 
-  // Location sheet ka GPS button (aur voice/chat ka location button).
-  // Kuch second me faisla: location mile to sheet band, na mile to
-  // false — sheet khud address likhne par le jati hai. Sheet ke bahir
-  // se bulaya jaye to nakami par sheet khul jati hai taake tap bekaar
-  // na jaye.
-  const requestLocation = async (_fromModal = false): Promise<boolean> => {
-    // Current location mangna band hai — address likhna hi rasta hai.
-    return false;
-  };
+  const requestLocation = React.useCallback(async (fromModal = false): Promise<boolean> => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setLocationPermState("unsupported");
+      return false;
+    }
+    return new Promise<boolean>((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const coords = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+          saveCoords(coords);
+          setLocationPermState("prompt");
+          setShowLocationPrompt(false);
+          setLocationRequiredForOrder(false);
+          setLocationPromptDismissed(false);
+          if (fromModal) {
+            setToastNotification({
+              title: "Location Save Ho Gayi",
+              message: "Ab order karte waqt pin location khud-ba-khud restaurant ko jayegi.",
+            });
+          }
+          resolve(true);
+        },
+        (err) => {
+          if (err?.code === 1) {
+            setLocationPermState("denied");
+          }
+          resolve(false);
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+      );
+    });
+  }, [saveCoords]);
 
-  const handleManualAddressSave = async (area: string, street?: string) => {
+  // Ask location ONCE per visit (and once again on login if permission isn't granted yet).
+  // If browser location is already granted, silently refresh the saved pin without showing any popup.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const role = currentUser?.role;
+    if (role === "admin" || role === "rider" || role === "restaurant") return;
+
+    const visitKey = currentUser?.uid ? `user:${currentUser.uid}` : "guest";
+    if (locationCheckedKeyRef.current === visitKey) return;
+    locationCheckedKeyRef.current = visitKey;
+
+    // Reset dismissal when a user newly logs in so we check once on login as requested.
+    if (currentUser?.uid) {
+      setLocationPromptDismissed(false);
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      if (cancelled) return;
+      if (!navigator.geolocation) {
+        setLocationPermState("unsupported");
+        return;
+      }
+
+      let permState: PermissionState | "unknown" = "unknown";
+      try {
+        if (navigator.permissions?.query) {
+          const status = await navigator.permissions.query({ name: "geolocation" as PermissionName });
+          permState = status.state;
+        }
+      } catch {
+        permState = "unknown";
+      }
+      if (cancelled) return;
+
+      if (permState === "granted") {
+        // Location already ON: never show a popup, just refresh pin quietly if older than 10 min.
+        let isFresh = false;
+        try {
+          const raw = localStorage.getItem("dadu_coords");
+          const parsed = raw ? JSON.parse(raw) : null;
+          if (parsed?.ts && Date.now() - Number(parsed.ts) < 10 * 60 * 1000) {
+            isFresh = true;
+          }
+        } catch {}
+        if (!isFresh) {
+          void requestLocation(false);
+        }
+        return;
+      }
+
+      if (permState === "denied") {
+        setLocationPermState("denied");
+      } else {
+        setLocationPermState("prompt");
+      }
+
+      // If user already chose a manual map pin stored on profile/localStorage and didn't just log in,
+      // don't nag while they browse unless permission is missing.
+      const hasSavedPin =
+        Boolean(globalCoords?.latitude && globalCoords?.longitude) ||
+        Boolean(currentUser?.savedLocation?.lat && currentUser?.savedLocation?.lng);
+      if (hasSavedPin && !currentUser?.uid) return;
+
+      if (!locationPromptDismissed || Boolean(currentUser?.uid)) {
+        setLocationRequiredForOrder(false);
+        setShowLocationPrompt(true);
+      }
+    }, 650);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [currentUser?.uid, currentUser?.role, requestLocation]);
+
+  const handleManualAddressSave = async (area: string, street?: string, pinCoords?: { latitude: number; longitude: number }) => {
     const cleaned = { area: area.trim(), street: (street || "").trim() };
     setManualAddress(cleaned);
     try {
@@ -1631,6 +1754,7 @@ export default function App() {
           ...(currentUser.savedLocation || {}),
           area: cleaned.area,
           street: cleaned.street,
+          ...(pinCoords ? { lat: pinCoords.latitude, lng: pinCoords.longitude } : {}),
         },
       };
       setCurrentUser(updatedUser);
@@ -1647,7 +1771,7 @@ export default function App() {
     setShowLocationPrompt(false);
     setLocationRequiredForOrder(false);
     setToastNotification({
-      title: "Delivery Address Saved",
+      title: pinCoords ? "Pin Location Save Ho Gayi" : "Delivery Address Saved",
       message: `${fullAddress}, Dadu`,
     });
   };
@@ -1655,14 +1779,15 @@ export default function App() {
   // Map pick (manual location option 2): user taps a pin on the free Leaflet
   // map — save the coords AND the reverse-geocoded address, then close.
   const handleMapLocationSave = (lat: number, lng: number, formattedAddress?: string) => {
-    saveCoords({ latitude: lat, longitude: lng });
+    const pin = { latitude: lat, longitude: lng };
+    saveCoords(pin);
     const parts = (formattedAddress || "")
       .split(",")
       .map((p) => p.trim())
       .filter((p) => p && !/^(Pakistan|Sindh)$/i.test(p));
     const street = parts[0] || "";
     const area = parts.slice(1).join(", ") || "Dadu";
-    handleManualAddressSave(area, street);
+    handleManualAddressSave(area, street, pin);
     setIsUserMapPickerOpen(false);
   };
 
@@ -8899,6 +9024,7 @@ export default function App() {
             onManualAddressSave={handleManualAddressSave}
             onPickOnMap={() => setIsUserMapPickerOpen(true)}
             requireForOrder={locationRequiredForOrder}
+            permissionState={locationPermState}
           />
         )}
         <Suspense fallback={null}>
