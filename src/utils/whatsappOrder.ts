@@ -205,10 +205,15 @@ export function buildWhatsAppText(
   deliveryFeeOverride?: number,
   deliverySettings?: SystemSettings | null,
 ): string {
-  const customerName = order?.userName || order?.name || "";
-  const customerPhone = order?.userPhone || order?.phone || "";
-  const customerAddress =
-    order?.deliveryAddress || order?.userAddress || order?.address || "";
+  const formatRs = (amount: number): string =>
+    `Rs. ${Math.max(0, Math.round(amount)).toLocaleString("en-PK")}`;
+  const divider = "────────────────";
+
+  const customerName = String(order?.userName || order?.name || "").trim();
+  const customerPhone = String(order?.userPhone || order?.phone || "").trim();
+  const customerAddress = String(
+    order?.deliveryAddress || order?.userAddress || order?.address || "",
+  ).trim();
   const mapsLocationUrl = resolveGoogleMapsLocationUrl(order);
   const allItems: any[] = Array.isArray(order?.items) ? order.items : [];
 
@@ -225,42 +230,60 @@ export function buildWhatsAppText(
   }
   const isSubset = filteredItems.length < allItems.length;
 
+  const displayRestaurant = String(
+    restaurantName ||
+      filteredItems[0]?.restaurantName ||
+      allItems[0]?.restaurantName ||
+      DEFAULT_FOOD_RESTAURANT,
+  ).trim();
+
+  const rawOrderRef =
+    order?.orderNumber ||
+    order?.orderId ||
+    (typeof order?.id === "string" && order.id.trim()
+      ? order.id.trim().slice(-6).toUpperCase()
+      : "");
+  const orderRef = rawOrderRef ? `#${String(rawOrderRef).replace(/^#/, "")}` : "";
+  const orderTime = formatOrderDateTime(order?.createdAt);
+
+  const totalItemQty = filteredItems.reduce(
+    (sum: number, it: any) => sum + Math.max(1, Number(it?.quantity || 1)),
+    0,
+  );
+
   const itemsText = filteredItems
-    .map((it: any) => {
-      const qty = Number(it?.quantity || 1);
+    .map((it: any, idx: number) => {
+      const qty = Math.max(1, Number(it?.quantity || 1));
       const lineTotal = Number(it?.price || 0) * qty;
       const sizeFlavor = [it.selectedSize, it.selectedFlavor].filter(Boolean).join(", ");
       const addOns = formatAddOnsSummary(it?.selectedAddOns, qty);
       // Purane saved cart/order me har item ke saath khud-ba-khud judi hui
       // "If item not available: Refund/Replace/Call me" line pari ho sakti
-      // hai (item sheet ka purana default) — wo restaurant ke message me
-      // nahi jani chahiye. Customer ki apni note rehti hai.
+      // hai — wo restaurant ke message me nahi jani chahiye.
       const note = (it?.specialInstructions || it?.notes || "")
         .split("|")
         .map((part: string) => part.trim())
         .filter((part: string) => part && !/^if item not available\s*:/i.test(part))
         .join(" | ");
-      const extra = [sizeFlavor, addOns ? `+ ${addOns}` : "", note].filter(Boolean).join(" | ");
-      return `${qty} x ${it.name}${extra ? ` (${extra})` : ""} - Rs. ${lineTotal}`;
+      const extra = [sizeFlavor, addOns ? `+ ${addOns}` : "", note ? `Note: ${note}` : ""]
+        .filter(Boolean)
+        .join(" · ");
+      const titleLine = `${idx + 1}. *${qty} x ${String(it?.name || "Item").trim()}* — ${formatRs(lineTotal)}`;
+      return extra ? `${titleLine}\n   ↳ ${extra}` : titleLine;
     })
     .join("\n");
 
   const itemsSubtotal = filteredItems.reduce(
-    (sum: number, it: any) => sum + Number(it?.price || 0) * Number(it?.quantity || 1),
+    (sum: number, it: any) => sum + Number(it?.price || 0) * Math.max(1, Number(it?.quantity || 1)),
     0,
   );
   const allItemsSubtotal = allItems.reduce(
-    (sum: number, it: any) => sum + Number(it?.price || 0) * Number(it?.quantity || 1),
+    (sum: number, it: any) => sum + Number(it?.price || 0) * Math.max(1, Number(it?.quantity || 1)),
     0,
   );
-  // Delivery charge rule (har restaurant ka apna, siteConfig):
-  // Zavii Rs. 500 se kam Rs. 100, Rs. 500+ Rs. 50; D Pizza Rs. 500
-  // se kam Rs. 120, Rs. 500+ Rs. 70; Puff & Stuff Rs. 500 se kam
-  // Rs. 200, Rs. 500+ Rs. 150. Koi free nahi.
-  // Charge hamesha poore order ke subtotal par banta hai.
+  // Delivery charge rule (har restaurant ka apna, siteConfig).
   // Multi-restaurant order me charge sirf pehle restaurant ke message me
-  // jata hai taake customer se do dafa na liya jaye; baqi messages me
-  // sirf un ke items ka total hota hai.
+  // jata hai taake customer se do dafa na liya jaye.
   const feeRestaurantName =
     restaurantName ||
     (allItems[0]?.restaurantName || DEFAULT_FOOD_RESTAURANT);
@@ -287,25 +310,68 @@ export function buildWhatsAppText(
         ? ruleFee
         : 0;
   const includeExtras = !isSubset || deliveryFee > 0;
-  const extras = includeExtras
-    ? Number(order?.riderTip || 0) -
-      Number(order?.voucher?.discountAmount || 0) -
-      Number(order?.coinsUsed || 0)
-    : 0;
-  const total = Math.max(0, itemsSubtotal + deliveryFee + extras);
+  const voucherDiscount = includeExtras ? Number(order?.voucher?.discountAmount || 0) : 0;
+  const voucherCode = order?.voucher?.code ? String(order.voucher.code).trim().toUpperCase() : "";
+  const coinsUsed = includeExtras ? Number(order?.coinsUsed || 0) : 0;
+  const riderTip = includeExtras ? Number(order?.riderTip || 0) : 0;
+  const total = Math.max(0, itemsSubtotal + deliveryFee + riderTip - voucherDiscount - coinsUsed);
 
-  const lines = [
-    "Assalamualaikum",
-    customerName ? `Naam: ${customerName}` : "",
-    customerPhone ? `Number: ${customerPhone}` : "",
-    customerAddress ? `Pata: ${customerAddress}` : "",
-    mapsLocationUrl ? `Location: ${mapsLocationUrl}` : "",
-    "",
+  const rawPayment = String(order?.paymentMethod || "Cash on Delivery").trim();
+  const paymentShort = /cash on delivery|\bcod\b/i.test(rawPayment) ? "COD" : rawPayment;
+
+  const extraFlags: string[] = [];
+  if (order?.isScheduled && order?.scheduledTime) {
+    extraFlags.push(`*Scheduled:* ${String(order.scheduledTime).trim()}`);
+  }
+  if (order?.leaveAtDoor) {
+    extraFlags.push(`*Delivery Note:* Darwaze par rakh dein`);
+  }
+  if (order?.messageUponArrival) {
+    extraFlags.push(`*Delivery Note:* Pohonch kar call/message karein`);
+  }
+  if (order?.cutlery) {
+    extraFlags.push(`*Cutlery:* Chahiye`);
+  }
+
+  const lines: string[] = [
+    `*NAYA ORDER — DADU FOOD*`,
+    orderRef ? `*Order ${orderRef}* · ${orderTime}` : orderTime,
+    displayRestaurant ? `*Restaurant:* ${displayRestaurant}` : "",
+    ...extraFlags,
+    divider,
+    `*ITEMS (${totalItemQty})*`,
     itemsText,
-    "",
-    `Kul paisa: Rs. ${total}${deliveryFee > 0 ? ` (delivery Rs. ${deliveryFee} samet)` : ""}`,
+    divider,
+    `*BILL*`,
+    `Items Total: ${formatRs(itemsSubtotal)}`,
   ];
-  return lines.filter((line, i) => line !== "" || lines[i - 1] !== "").join("\n").trim();
+
+  if (deliveryFee > 0) {
+    lines.push(`Delivery Charge: ${formatRs(deliveryFee)}`);
+  } else if (isSubset && !isFirstRestaurant) {
+    lines.push(`Delivery Charge: Pehle restaurant ke bill mein shamil`);
+  }
+  if (voucherDiscount > 0) {
+    lines.push(`Discount${voucherCode ? ` (${voucherCode})` : ""}: -${formatRs(voucherDiscount)}`);
+  }
+  if (coinsUsed > 0) {
+    lines.push(`Coins Discount: -${formatRs(coinsUsed)}`);
+  }
+  if (riderTip > 0) {
+    lines.push(`Rider Tip: ${formatRs(riderTip)}`);
+  }
+
+  lines.push(`*Kul Bill (${paymentShort}): ${formatRs(total)}*`);
+  lines.push(divider);
+  lines.push(`*CUSTOMER*`);
+  if (customerName) lines.push(`Naam: ${customerName}`);
+  if (customerPhone) lines.push(`Number: ${customerPhone}`);
+  if (customerAddress) lines.push(`Pata: ${customerAddress}`);
+  if (mapsLocationUrl) lines.push(`Map Pin: ${mapsLocationUrl}`);
+  lines.push(divider);
+  lines.push(`_Baraye meharbani order confirm kar ke reply karein. Shukriya!_`);
+
+  return lines.filter((line) => line !== "").join("\n").trim();
 }
 
 /**
