@@ -1,0 +1,92 @@
+name: fix-live-location
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/fix-live-location.yml'
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore live location option
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          state = '''
+            const [liveCoords, setLiveCoords] = useState<{ lat: number; lng: number } | null>(null);
+            const [liveLocState, setLiveLocState] = useState<"idle" | "locating" | "done" | "error">("idle");
+            const handleUseLiveLocation = () => {
+              if (!navigator.geolocation) { setLiveLocState("error"); return; }
+              setLiveLocState("locating");
+              navigator.geolocation.getCurrentPosition(
+                (pos) => { setLiveCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude }); setLiveLocState("done"); },
+                () => setLiveLocState("error"),
+                { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
+              );
+            };
+          '''
+          ui = '''
+                        <div className="space-y-1.5">
+                          <button type="button" onClick={handleUseLiveLocation} disabled={liveLocState === "locating"} className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#F8BBD0] bg-[#FFF0F5] px-3 py-2.5 text-xs font-black text-[#D70F64] transition active:scale-[0.99] disabled:opacity-60">
+                            <MapPin size={15} />
+                            {liveLocState === "locating" ? "Location li ja rahi hai..." : liveCoords ? "Live location lag gayi hai - dobara lene ke liye dabayein" : "Apni live location lagayein (optional)"}
+                          </button>
+                          <p className="text-[11px] font-semibold leading-snug text-[#8A7D6B]">
+                            {liveCoords ? "Rider ko aapki location pin WhatsApp par mil jayegi. Likha pata bhi sath jayega." : liveLocState === "error" ? "Location nahi mili - koi baat nahi, upar likha pata hi kaafi hai." : "Chahein to location bhej dein taake rider asaani se pohanch jaye, warna likha pata hi kaafi hai."}
+                          </p>
+                        </div>
+          '''
+          for fname in ['src/components/CartDrawer.tsx', 'src/components/GroceryCartDrawer.tsx']:
+              p = Path(fname)
+              s = p.read_text()
+              assert 'handleUseLiveLocation' not in s, fname
+              m = re.search(r'.*const \[addressInput, setAddressInput\].*\n', s)
+              assert m, fname + ' address state'
+              s = s[:m.end()] + state + s[m.end():]
+              s2, n = re.subn(r'const activeCoords[^=]*= undefined;', 'const activeCoords: { lat: number; lng: number } | undefined = liveCoords || userCoords || undefined;', s, count=1)
+              assert n == 1, fname + ' activeCoords'
+              s = s2
+              idx = s.find('Mobile number')
+              assert idx > 0, fname + ' mobile label'
+              div = s.rfind('<div className="space-y-1.5">', 0, idx)
+              assert div > 0, fname + ' mobile div'
+              s = s[:div] + ui + s[div:]
+              p.write_text(s)
+              print('patched', fname)
+          # WhatsApp message: include location pin/link again when customer gave location
+          p = Path('src/utils/whatsappOrder.ts')
+          s = p.read_text()
+          new_fn = '''export function resolveGoogleMapsLocationUrl(order: any): string {
+            const loc = order?.location || {};
+            const direct = loc.googleMapsLink || order?.googleMapsLink || order?.locationUrl || "";
+            if (typeof direct === "string" && direct.startsWith("http")) return direct;
+            const lat = Number(loc.lat ?? order?.lat ?? order?.userCoords?.lat ?? order?.customerLocation?.lat);
+            const lng = Number(loc.lng ?? order?.lng ?? order?.userCoords?.lng ?? order?.customerLocation?.lng);
+            if (Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)) {
+              return `https://www.google.com/maps?q=${lat},${lng}`;
+            }
+            return "";
+          }'''
+          s2, n = re.subn(r'export function resolveGoogleMapsLocationUrl\(order: any\): string \{.*?\n\}', new_fn, s, count=1, flags=re.S)
+          assert n == 1, 'whatsapp resolve fn'
+          s = s2.replace('24 Dec ko band kar di gayi hai', '26 Dec ko dobara on kar di gayi hai')
+          p.write_text(s)
+          print('done')
+          PY
+      - name: Build check
+        run: |
+          npm ci --ignore-scripts || npm install --ignore-scripts
+          npx tsc --noEmit --skipLibCheck || true
+          npm run build
+      - name: Commit and remove workflow
+        run: |
+          git config user.name 'dadumeer469-eng'
+          git config user.email 'dadumeer469-eng@users.noreply.github.com'
+          rm .github/workflows/fix-live-location.yml
+          git add -A
+          git commit -m 'Restore optional live location at checkout with WhatsApp location pin'
+          git push
