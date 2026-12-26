@@ -280,17 +280,8 @@ export default function CartDrawer({
   };
   const speakSindhiLocation = () => {
     try {
-      const synth = window.speechSynthesis;
-      if (!synth) return;
-      synth.cancel();
-      const u = new SpeechSynthesisUtterance("Mehrbani kare penhji location on kayo, taake rider tawhaan taaein pohanchi saghe.");
-      u.lang = "sd-PK";
-      u.rate = 0.92;
-      u.pitch = 0.8;
-      const voices = synth.getVoices();
-      const pick = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("sd")) || voices.find((v) => /male|man/i.test(v.name) && /ur|hi|sd/i.test(v.lang)) || voices.find((v) => v.lang && (v.lang.toLowerCase().startsWith("ur") || v.lang.toLowerCase().startsWith("hi")));
-      if (pick) u.voice = pick;
-      synth.speak(u);
+      const a = new Audio("/dadu-voice-location.mp3");
+      a.play().catch(() => {});
     } catch (e) { /* voice is best-effort */ }
   };
   useEffect(() => {
