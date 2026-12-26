@@ -40,7 +40,7 @@ jobs:
                           </p>
                         </div>
           '''
-          for fname in ['src/components/CartDrawer.tsx', 'src/components/GroceryCartDrawer.tsx']:
+          for fname in ['src/components/CartDrawer.tsx']:
               p = Path(fname)
               s = p.read_text()
               assert 'handleUseLiveLocation' not in s, fname
