@@ -152,14 +152,14 @@ export const RESTAURANT_HOURS_PKT: Record<string, { open: string; close: string;
   "the zavii's cafe": { open: "18:00", close: "03:00", text: "6:00 PM – 3:00 AM" },
 };
 
-/** Tartib: Foodpanda pehle, Zavii dusra, dusre restaurant baad me (owner hukm 24 Dec 2026).
+/** Tartib: Zavii pehle, Foodpanda dusra, dusre restaurant baad me (owner hukm 24 Dec 2026).
  *  Khule huon me
- *  Foodpanda pehle aur Zavii dusra, band walon me bhi yehi tartib — lekin khula restaurant
+ *  Zavii pehle aur Foodpanda dusra, band walon me bhi yehi tartib — lekin khula restaurant
  *  band wale se hamesha upar rahega. */
-export const PRIORITY_RESTAURANT_NAME = "foodpanda";
+export const PRIORITY_RESTAURANT_NAME = "the zavii's cafe";
 
 export function restaurantPriorityRank(restaurantName?: string | null): number {
-  const name = (restaurantName || "").trim().toLowerCase(); return name === PRIORITY_RESTAURANT_NAME ? 0 : name === "the zavii's cafe" ? 1 : 2;
+  const name = (restaurantName || "").trim().toLowerCase(); return name === PRIORITY_RESTAURANT_NAME ? 0 : name === "foodpanda" ? 1 : 2;
 }
 
 export function restaurantHoursPKT(restaurantName?: string | null) {
@@ -224,7 +224,7 @@ export function minutesUntilRestaurantClose(restaurantName?: string | null): num
  *  Restaurant ID banate waqt malik inhi me se chunta hai taake naam ki
  *  ghalti se panel khali na ho jaye. */
 export const RESTAURANT_NAMES = [
-  "Foodpanda",
-  "The Zavii's Cafe", "Puff & Stuff Cafe",
+  "The Zavii's Cafe",
+  "Foodpanda", "Puff & Stuff Cafe",
   "D Pizza Food",
 ] as const;

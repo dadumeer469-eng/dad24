@@ -1061,7 +1061,13 @@ export function TrendingNow({
                   {restaurant.cuisines.join(", ")}
                   {typeof count === "number" && count > 0 ? ` · ${count} dishes` : ""}
                 </p>
-                {/* Bharose wali line — jhooti rating ki jagah asal baat:
+                {restaurant.name.trim().toLowerCase() === "foodpanda" && (
+                              <p className="mt-2 flex items-start gap-1.5 rounded-xl border border-[#F8BBD0] bg-[#FFF0F5] px-2.5 py-1.5 text-[11px] font-semibold leading-snug text-[#8A0A3F]">
+                                <BadgeAlert size={13} className="mt-px shrink-0 text-[#D70F64]" />
+                                <span>Note: Is restaurant ka response slow ho sakta hai, order confirm hone ki guarantee nahi hai.</span>
+                              </p>
+                            )}
+                            {/* Bharose wali line — jhooti rating ki jagah asal baat:
                     kitni der me khana ghar par hoga aur paisay kab dene hain. */}
                 <p className="mt-2 flex items-center gap-1.5 rounded-xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200/80 dark:border-white/10 px-2.5 py-2 text-[11.5px] font-extrabold leading-snug text-zinc-800 dark:text-zinc-100">
                   <ShieldCheck className="w-4 h-4 shrink-0 text-[#15803D] dark:text-[#4ADE80]" aria-hidden="true" />
