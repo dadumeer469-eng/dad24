@@ -15,34 +15,56 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install pillow
-      - name: Apply order and image fixes
+      - name: Apply order, note and image fixes
         run: |
           python3 - <<'PY'
           from pathlib import Path
           from PIL import Image, ImageDraw, ImageFilter
+          q = chr(39)
+          zavii = 'the zavii' + q + 's cafe'
+          Zavii = 'The Zavii' + q + 's Cafe'
+          # 1) Restaurant order: Zavii first, Foodpanda second, rest unchanged
           p = Path('src/config/siteConfig.ts')
           s = p.read_text()
-          reps = [
-              ('Foodpanda first, then The Zavii', 'The Zavii'),
-          ]
-          # Restaurant order: Zavii first, Foodpanda second, rest unchanged
           old1 = 'export const PRIORITY_RESTAURANT_NAME = "foodpanda";'
-          new1 = 'export const PRIORITY_RESTAURANT_NAME = "the zavii\\'s cafe";'
+          new1 = 'export const PRIORITY_RESTAURANT_NAME = "' + zavii + '";'
           assert old1 in s, 'priority line not found'
           s = s.replace(old1, new1)
-          old2 = "n === PRIORITY_RESTAURANT_NAME ? 0 : n === \"the zavii's cafe\" ? 1 : 2"
+          old2 = 'n === PRIORITY_RESTAURANT_NAME ? 0 : n === "' + zavii + '" ? 1 : 2'
           new2 = 'n === PRIORITY_RESTAURANT_NAME ? 0 : n === "foodpanda" ? 1 : 2'
           assert old2 in s, 'rank line not found'
           s = s.replace(old2, new2)
-          s = s.replace('Foodpanda first, then The Zavii', 'The Zavii')
-          # fix comment wording generically
-          s = s.replace("The Zavii's Cafe, then everything else", "The Zavii's Cafe first, then Foodpanda, then everything else")
-          old3 = '  "Foodpanda",\n  "The Zavii\\'s Cafe", "Puff & Stuff Cafe",'
-          new3 = '  "The Zavii\\'s Cafe",\n  "Foodpanda", "Puff & Stuff Cafe",'
+          s = s.replace('Foodpanda first, then ' + Zavii + ', then everything else', Zavii + ' first, then Foodpanda, then everything else')
+          old3 = '  "Foodpanda",\n  "' + Zavii + '", "Puff & Stuff Cafe",'
+          new3 = '  "' + Zavii + '",\n  "Foodpanda", "Puff & Stuff Cafe",'
           assert old3 in s, 'names list not found'
           s = s.replace(old3, new3)
           p.write_text(s)
-          # Deal 5 = 3 XL Pizza only: rebuild from its 3 pizza circles, dropping the Pepsi bottle
+          # 2) Small professional slow-response note on Foodpanda card (home)
+          note = 'Note: Is restaurant ka response slow ho sakta hai, order confirm hone ki guarantee nahi hai.'
+          home = Path('src/components/CarrotoHome.tsx')
+          h = home.read_text()
+          assert note not in h
+          anchor = '{restaurant.cuisines.join(", ")}'
+          assert anchor in h, 'card anchor not found'
+          card_note = anchor + '\n                            </p>\n                            {restaurant.name.trim().toLowerCase() === "foodpanda" && (\n                              <p className="mt-2 flex items-start gap-1.5 rounded-xl border border-[#F8BBD0] bg-[#FFF0F5] px-2.5 py-1.5 text-[11px] font-semibold leading-snug text-[#8A0A3F]">\n                                <BadgeAlert size={13} className="mt-px shrink-0 text-[#D70F64]" />\n                                <span>' + note + '</span>\n                              </p>\n                            )}'
+          # replace only the first occurrence and drop the original closing </p> that follows it
+          idx = h.index(anchor)
+          tail = h[idx+len(anchor):]
+          assert tail.lstrip().startswith('</p>')
+          tail = tail[tail.index('</p>')+4:]
+          h = h[:idx] + card_note + tail
+          home.write_text(h)
+          # 3) Same note on Foodpanda menu page, above the alerts area
+          page = Path('src/components/FoodpandaRestaurantPage.tsx')
+          t = page.read_text()
+          assert note not in t
+          anchor2 = '{/* Alerts */}'
+          assert anchor2 in t, 'menu anchor not found'
+          menu_note = '{restaurant.name.trim().toLowerCase() === "foodpanda" && (\n            <div className="flex items-start gap-2 rounded-2xl border border-[#F8BBD0] bg-[#FFF0F5] px-3.5 py-2.5 text-xs font-semibold leading-relaxed text-[#8A0A3F]">\n              <AlertTriangle size={15} className="mt-px shrink-0 text-[#D70F64]" />\n              <span>' + note + '</span>\n            </div>\n          )}\n\n          ' + anchor2
+          t = t.replace(anchor2, menu_note, 1)
+          page.write_text(t)
+          # 4) Deal 5 = 3 XL Pizza only: rebuild from its 3 pizza circles, dropping the Pepsi bottle
           src = Image.open('public/images/foodpanda/deal-05.jpg').convert('RGB')
           W, H = src.size
           bg = src.getpixel((5, 5))
@@ -56,13 +78,11 @@ jobs:
               mask = mask.filter(ImageFilter.GaussianBlur(2))
               return tile, mask
           r = W * 0.23
-          spots_src = [(0.25, 0.26), (0.75, 0.26), (0.25, 0.74)]
-          spots_dst = [(0.25, 0.26), (0.75, 0.26), (0.50, 0.74)]
-          for (sx, sy), (dx, dy) in zip(spots_src, spots_dst):
+          for (sx, sy), (dx, dy) in zip([(0.25,0.26),(0.75,0.26),(0.25,0.74)], [(0.25,0.26),(0.75,0.26),(0.50,0.74)]):
               tile, mask = circle(sx*W, sy*H, r)
               canvas.paste(tile, (int(dx*W-r), int(dy*H-r)), mask)
           canvas.save('public/images/foodpanda/deal-05.jpg', quality=90)
-          # Chicken Sandwich: use the grilled chicken sandwich photo already in the repo
+          # 5) Chicken Sandwich: use the grilled chicken sandwich photo already in the repo
           sand = Image.open('public/images/zavii/zavii-grilled-chicken-cheese-sandwich.webp').convert('RGB')
           sand = sand.resize((720, 720), Image.LANCZOS)
           sand.save('public/images/foodpanda/chicken-sandwich.jpg', quality=90)
@@ -74,5 +94,5 @@ jobs:
           git config user.email 'dadumeer469-eng@users.noreply.github.com'
           rm .github/workflows/fix-order-images.yml
           git add -A
-          git commit -m 'Zavii first, Foodpanda second; fix Deal 5 and Chicken Sandwich pictures'
+          git commit -m 'Zavii first, Foodpanda second with slow-response note; fix Deal 5 and Chicken Sandwich pictures'
           git push
