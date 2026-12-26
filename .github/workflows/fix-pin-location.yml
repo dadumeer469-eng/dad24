@@ -1,0 +1,75 @@
+name: fix-pin-location
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/fix-pin-location.yml'
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fix exact GPS pin coords shape
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('src/components/CartDrawer.tsx')
+          s = p.read_text()
+          reps = [
+            ('useState<{ lat: number; lng: number } | null>(null)', 'useState<{ latitude: number; longitude: number } | null>(null)'),
+            ('setLiveCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude })', 'setLiveCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude })'),
+            ('const activeCoords: { lat: number; lng: number } | undefined = liveCoords || userCoords || undefined;', 'const activeCoords: { latitude: number; longitude: number } | undefined = liveCoords || userCoords || undefined;'),
+          ]
+          for old, new in reps:
+              assert old in s, old
+              s = s.replace(old, new)
+          # never build a pin link from missing coords
+          old_link = 'googleMapsLink: activeCoords ? `https://www.google.com/maps?q=${activeCoords.latitude},${activeCoords.longitude}` : "",'
+          new_link = 'googleMapsLink: activeCoords && Number.isFinite(activeCoords.latitude) && Number.isFinite(activeCoords.longitude) ? `https://www.google.com/maps?q=${activeCoords.latitude},${activeCoords.longitude}` : "",'
+          assert old_link in s, 'maps link line'
+          s = s.replace(old_link, new_link)
+          p.write_text(s)
+          # WhatsApp resolver: reject undefined links, accept latitude/longitude shapes too
+          p = Path('src/utils/whatsappOrder.ts')
+          s = p.read_text()
+          s = s.replace('if (typeof direct === "string" && direct.startsWith("http")) return direct;', 'if (typeof direct === "string" && direct.startsWith("http") && !direct.includes("undefined") && !direct.includes("NaN")) return direct;')
+          s = s.replace('const lat = Number(loc.lat ?? order?.lat ?? order?.userCoords?.lat ?? order?.customerLocation?.lat);', 'const lat = Number(loc.lat ?? loc.latitude ?? order?.lat ?? order?.latitude ?? order?.userCoords?.lat ?? order?.userCoords?.latitude ?? order?.customerLocation?.lat ?? order?.customerLocation?.latitude);')
+          s = s.replace('const lng = Number(loc.lng ?? order?.lng ?? order?.userCoords?.lng ?? order?.customerLocation?.lng);', 'const lng = Number(loc.lng ?? loc.longitude ?? order?.lng ?? order?.longitude ?? order?.userCoords?.lng ?? order?.userCoords?.longitude ?? order?.customerLocation?.lng ?? order?.customerLocation?.longitude);')
+          assert 'loc.latitude' in s and 'loc.longitude' in s
+          p.write_text(s)
+          print('patched')
+          PY
+      - name: Test exact pin link in WhatsApp message builder
+        run: |
+          node - <<'JS'
+          const fs = require('fs');
+          const src = fs.readFileSync('src/utils/whatsappOrder.ts', 'utf8');
+          const m = src.match(/function resolveGoogleMapsLocationUrl\(_order: any\): string \{[\s\S]*?\n\}/);
+          if (!m) throw new Error('resolve fn not found');
+          const fn = m[0].replace('(_order: any): string', '(order)').replace(/order\?\./g, 'order.');
+          const resolveGoogleMapsLocationUrl = eval('(' + fn.replace('function resolveGoogleMapsLocationUrl', 'function') + ')');
+          const exact = resolveGoogleMapsLocationUrl({ location: { lat: 26.730123, lng: 67.778456, googleMapsLink: 'https://www.google.com/maps?q=26.730123,67.778456' } });
+          console.log('exact pin:', exact);
+          if (exact !== 'https://www.google.com/maps?q=26.730123,67.778456') throw new Error('exact pin mismatch');
+          const fromCoords = resolveGoogleMapsLocationUrl({ location: { latitude: 26.730123, longitude: 67.778456, googleMapsLink: 'https://www.google.com/maps?q=undefined,undefined' } });
+          console.log('from coords:', fromCoords);
+          if (fromCoords !== 'https://www.google.com/maps?q=26.730123,67.778456') throw new Error('coords pin mismatch');
+          const cart = fs.readFileSync('src/components/CartDrawer.tsx', 'utf8');
+          if (!cart.includes('setLiveCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude })')) throw new Error('live coords shape');
+          if (!cart.includes('lat: activeCoords?.latitude')) throw new Error('order lat');
+          console.log('PIN TEST PASS');
+          JS
+      - name: Build check
+        run: |
+          npm ci --ignore-scripts || npm install --ignore-scripts
+          npm run build
+      - name: Commit and remove workflow
+        run: |
+          git config user.name 'dadumeer469-eng'
+          git config user.email 'dadumeer469-eng@users.noreply.github.com'
+          rm .github/workflows/fix-pin-location.yml
+          git add -A
+          git commit -m 'Fix exact GPS pin: live coords latitude/longitude shape so WhatsApp gets exact lat,lng link'
+          git push
