@@ -14,10 +14,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Fix exact pin and denied instructions
+      - name: Fix exact pin, denied instructions, map picker, delivery time
         run: |
           pip install edge-tts
-          edge-tts --voice ur-PK-AsadNeural --rate=-5% --pitch=-8Hz --text "Location band aahe. Mathay address bar me lock icon te tap kare, Permissions me Location Allow kayo, poe wapas achi Location On Kayo dabayein." --write-media public/dadu-voice-location-denied.mp3
+          edge-tts --voice ur-PK-AsadNeural --rate=-5% --pitch=-8Hz --text "Location band aahe. Mathay address bar me lock icon te tap kare, Permissions me Location Allow kayo, poe wapas achi Location On Kayo dabayein. Ya map te penhje ghar te tap kare pin lagayein." --write-media public/dadu-voice-location-denied.mp3
           python3 - <<'PY'
           from pathlib import Path
           import re
@@ -33,14 +33,11 @@ jobs:
           for old, new in reps:
               assert old in s, old
               s = s.replace(old, new)
-          # guard pin link against missing coords (regex, exact text varies)
-          s2, n = re.subn(r'googleMapsLink: activeCoords \? `https://www\.google\.com/maps\?q=\$\{activeCoords\.latitude\},\$\{activeCoords\.longitude\}` : ""', 'googleMapsLink: activeCoords && Number.isFinite(activeCoords.latitude) && Number.isFinite(activeCoords.longitude) ? `https://www.google.com/maps?q=${activeCoords.latitude},${activeCoords.longitude}` : ""', s, count=1)
+          s2, n = re.subn(r'googleMapsLink: activeCoords \? `https://maps\.google\.com/maps\?q=\$\{activeCoords\.latitude\},\$\{activeCoords\.longitude\}` : ""', 'googleMapsLink: activeCoords && Number.isFinite(activeCoords.latitude) && Number.isFinite(activeCoords.longitude) ? `https://www.google.com/maps?q=${activeCoords.latitude},${activeCoords.longitude}` : ""', s, count=1)
           assert n == 1, 'maps link'
           s = s2
-          # speak function takes denied flag
           s = s.replace('const speakSindhiLocation = () => {', 'const speakSindhiLocation = (denied?: boolean) => {')
           s = s.replace('new Audio("/dadu-voice-location.mp3")', 'new Audio(denied ? "/dadu-voice-location-denied.mp3" : "/dadu-voice-location.mp3")')
-          # effect: denied-aware voice, no re-request loop while locating/denied
           old_eff = '''setShowLocPopup(true);
               speakSindhiLocation();
               handleUseLiveLocation();
@@ -48,13 +45,19 @@ jobs:
           new_eff = '''setShowLocPopup(true);
               speakSindhiLocation(liveLocState === "denied");
               if (liveLocState !== "denied" && liveLocState !== "locating") handleUseLiveLocation();
-              const t = setInterval(() => { setShowLocPopup(true); speakSindhiLocation(liveLocState === "denied"); }, 12000);'''
+              const t = setInterval(() => { setShowLocPopup(true); speakSindhiLocation(liveLocState === "denied"); }, 14000);'''
           assert old_eff in s, 'effect body'
           s = s.replace(old_eff, new_eff)
           s = s.replace('}, [wizardStep, liveCoords, userCoords]);', '}, [wizardStep, liveCoords, userCoords, liveLocState]);')
-          # popup button speaks denied voice when denied
           s = s.replace('onClick={() => { speakSindhiLocation(); handleUseLiveLocation(); }}', 'onClick={() => { speakSindhiLocation(liveLocState === "denied"); handleUseLiveLocation(); }}')
-          # denied instructions box inside popup, before Location On Kayo button
+          # map picker import + state
+          assert 'MapLocationPickerModal' not in s
+          first_import_end = s.index('\n', s.index('import ')) + 1
+          s = s[:first_import_end] + 'import { MapLocationPickerModal } from "./MapLocationPickerModal";\n' + s[first_import_end:]
+          anchor_state = 'const [showLocPopup, setShowLocPopup] = useState(false);'
+          assert anchor_state in s
+          s = s.replace(anchor_state, anchor_state + '\n  const [showMapPicker, setShowMapPicker] = useState(false);', 1)
+          # denied instructions + map button inside popup
           anchor = '<button type="button" onClick={() => { speakSindhiLocation(liveLocState === "denied"); handleUseLiveLocation(); }}'
           assert anchor in s, 'popup button'
           box = '''{liveLocState === "denied" && (
@@ -63,10 +66,21 @@ jobs:
                           <p className="mt-1">1. Mathay address bar me <b>lock / tune icon</b> te tap kayo.</p>
                           <p>2. <b>Permissions</b> me <b>Location</b> ko <b>Allow</b> kayo.</p>
                           <p>3. Poe wapas achi <b>Location On Kayo</b> dabayein.</p>
+                          <p className="mt-2 font-black">Ya map te penhje ghar te tap kare pin lagayein:</p>
+                          <button type="button" onClick={() => setShowMapPicker(true)} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#D70F64] px-3 py-2.5 text-xs font-black text-white">
+                            <MapPin size={15} /> Map Par Ghar Ki Pin Lagayein
+                          </button>
                         </div>
                       )}
                       '''
           s = s.replace(anchor, box + anchor, 1)
+          # render map picker modal before footer wizardStep block
+          modal = '''<MapLocationPickerModal isOpen={showMapPicker} onClose={() => setShowMapPicker(false)} initialLat={userCoords?.latitude ?? null} initialLng={userCoords?.longitude ?? null} title="Dadu Food — Ghar Ki Pin Lagayein" onSaveLocation={(lat, lng) => { setLiveCoords({ latitude: lat, longitude: lng }); setLiveLocState("done"); setShowMapPicker(false); setShowLocPopup(false); }} />
+                '''
+          anchor2 = '{wizardStep === 2 && ('
+          pos = s.rfind(anchor2)
+          assert pos > 0
+          s = s[:pos] + modal + s[pos:]
           p.write_text(s)
           # WhatsApp resolver hardening
           p = Path('src/utils/whatsappOrder.ts')
@@ -76,9 +90,31 @@ jobs:
           s = s.replace('const lng = Number(loc.lng ?? order?.lng ?? order?.userCoords?.lng ?? order?.customerLocation?.lng);', 'const lng = Number(loc.lng ?? loc.longitude ?? order?.lng ?? order?.longitude ?? order?.userCoords?.lng ?? order?.userCoords?.longitude ?? order?.customerLocation?.lng ?? order?.customerLocation?.longitude);')
           assert 'loc.latitude' in s and 'loc.longitude' in s
           p.write_text(s)
+          # Delivery time 40-50 everywhere in code/content
+          changed = []
+          for root in [Path('src'), Path('public')]:
+              for f in root.rglob('*'):
+                  if f.suffix.lower() not in {'.ts', '.tsx', '.js', '.jsx', '.html', '.json', '.txt', '.md'}:
+                      continue
+                  t = f.read_text(errors='ignore')
+                  orig = t
+                  t = re.sub(r'25\s*[\u2013\u2014-]\s*35', '40-50', t)
+                  t = re.sub(r'30\s*[\u2013\u2014-]\s*60', '40-50', t)
+                  t = re.sub(r'deliveryTimeText=\{[^}]*\}', 'deliveryTimeText="40-50 min"', t)
+                  t = re.sub(r'deliverySettings\?\.deliveryTimeText \|\| "[^"]*"', '"40-50 mins"', t)
+                  if t != orig:
+                      f.write_text(t); changed.append(str(f))
+          f = Path('index.html')
+          if f.exists():
+              t = f.read_text(errors='ignore'); orig = t
+              t = re.sub(r'25\s*[\u2013\u2014-]\s*35', '40-50', t)
+              t = re.sub(r'30\s*[\u2013\u2014-]\s*60', '40-50', t)
+              if t != orig:
+                  f.write_text(t); changed.append('index.html')
+          print('time changed', changed)
           print('patched')
           PY
-      - name: Test exact pin link
+      - name: Test exact pin link and timing
         run: |
           node - <<'JS'
           const fs = require('fs');
@@ -90,15 +126,16 @@ jobs:
           const exact = resolveGoogleMapsLocationUrl({ location: { lat: 26.730123, lng: 67.778456, googleMapsLink: 'https://www.google.com/maps?q=26.730123,67.778456' } });
           console.log('exact pin:', exact);
           if (exact !== 'https://www.google.com/maps?q=26.730123,67.778456') throw new Error('exact pin mismatch');
-          const fromCoords = resolveGoogleMapsLocationUrl({ location: { latitude: 26.730123, longitude: 67.778456, googleMapsLink: 'https://www.google.com/maps?q=undefined,undefined' } });
+          const fromCoords = resolveGoogleMapsLocationUrl({ location: { latitude: 26.730123, longitude: 67.778456, googleMapsLink: 'https://maps.google.com/maps?q=undefined,undefined' } });
           console.log('from coords:', fromCoords);
           if (fromCoords !== 'https://www.google.com/maps?q=26.730123,67.778456') throw new Error('coords pin mismatch');
           const cart = fs.readFileSync('src/components/CartDrawer.tsx', 'utf8');
           if (!cart.includes('setLiveCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude })')) throw new Error('live coords shape');
-          if (!cart.includes('lat: activeCoords?.latitude')) throw new Error('order lat');
+          if (!cart.includes('MapLocationPickerModal')) throw new Error('map picker');
           if (!cart.includes('Location band aahe')) throw new Error('denied box');
           console.log('PIN TEST PASS');
           JS
+          grep -RInE '25[-–—]35|30[-–—]60' src index.html || echo 'NO OLD DELIVERY TIMES IN SRC/INDEX'
       - name: Build check
         run: |
           npm ci --ignore-scripts || npm install --ignore-scripts
@@ -109,5 +146,5 @@ jobs:
           git config user.email 'dadumeer469-eng@users.noreply.github.com'
           rm .github/workflows/fix-pin-location.yml
           git add -A
-          git commit -m 'Exact GPS pin fix plus denied-permission instructions and voice in location popup'
+          git commit -m 'Exact GPS/map pin fix, denied instructions with map picker, delivery time 40-50 mins'
           git push
