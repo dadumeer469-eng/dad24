@@ -265,6 +265,18 @@ export default function CartDrawer({
   const [isEditingAddress, setIsEditingAddress] = useState(!currentUser?.address);
   useBackStackLayer(isEditingAddress && !!currentUser?.address, "food-checkout-address-edit", () => setIsEditingAddress(false));
   const [addressInput, setAddressInput] = useState(() => currentUser?.address || loadGuestCheckout().address);
+
+  const [liveCoords, setLiveCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [liveLocState, setLiveLocState] = useState<"idle" | "locating" | "done" | "error">("idle");
+  const handleUseLiveLocation = () => {
+    if (!navigator.geolocation) { setLiveLocState("error"); return; }
+    setLiveLocState("locating");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { setLiveCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude }); setLiveLocState("done"); },
+      () => setLiveLocState("error"),
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
+    );
+  };
   // Guest ki typed detail har change par save: Facebook se Chrome jana
   // pare to naam/number/address link ke saath waisa hi chala jaye.
   useEffect(() => {
@@ -888,7 +900,7 @@ export default function CartDrawer({
     // WhatsApp 2-3 second baad khulta tha. Pin na ho to likha hua
     // pata jata hai, order nahi rukta. Sheher ke center ki nakli pin
     // kabhi nahi bhejte, warna rider ghalat jagah pahunchega.
-    const activeCoords: { latitude: number; longitude: number } | undefined = undefined;
+    const activeCoords: { lat: number; lng: number } | undefined = liveCoords || userCoords || undefined;
 
     try {
       await onPlaceOrder({
@@ -1290,7 +1302,17 @@ export default function CartDrawer({
       <textarea value={addressInput} onChange={(e) => { setAddressInput(e.target.value); if (checkoutError) setCheckoutError(null); }} placeholder="Ghar ka poora pata likhein: ghar number, gali, ilaqa, Dadu" rows={6} className={`w-full px-3.5 py-3 rounded-2xl bg-[#FDFBF7] dark:bg-[#1D1D26] border-2 outline-none text-sm font-bold text-[#1F1B16] dark:text-[#F5F5F8] leading-relaxed ${deliveryTried && addressInput.trim().length < 6 ? 'border-red-500' : 'border-[#E8E2D6] dark:border-[#272733] focus:border-[#D70F64]'}`} />
       {deliveryTried && addressInput.trim().length < 6 && <p className="text-xs font-bold text-red-600">Ghar ka poora pata likhein — khali hai</p>}
     </div>
-    <div className="space-y-1.5">
+    
+              <div className="space-y-1.5">
+                <button type="button" onClick={handleUseLiveLocation} disabled={liveLocState === "locating"} className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#F8BBD0] bg-[#FFF0F5] px-3 py-2.5 text-xs font-black text-[#D70F64] transition active:scale-[0.99] disabled:opacity-60">
+                  <MapPin size={15} />
+                  {liveLocState === "locating" ? "Location li ja rahi hai..." : liveCoords ? "Live location lag gayi hai - dobara lene ke liye dabayein" : "Apni live location lagayein (optional)"}
+                </button>
+                <p className="text-[11px] font-semibold leading-snug text-[#8A7D6B]">
+                  {liveCoords ? "Rider ko aapki location pin WhatsApp par mil jayegi. Likha pata bhi sath jayega." : liveLocState === "error" ? "Location nahi mili - koi baat nahi, upar likha pata hi kaafi hai." : "Chahein to location bhej dein taake rider asaani se pohanch jaye, warna likha pata hi kaafi hai."}
+                </p>
+              </div>
+<div className="space-y-1.5">
       <label className="text-xs font-black text-[#5E554A] dark:text-[#A1A1B2]">Mobile number *</label>
       <input type="tel" inputMode="numeric" value={phoneInput} onChange={(e) => { let digits = e.target.value.replace(/\D/g, ''); if (digits.startsWith('92')) digits = '0' + digits.slice(2); setPhoneInput(digits.slice(0, 11)); if (checkoutError) setCheckoutError(null); }} placeholder="03XX-XXXXXXX" className={`w-full min-h-[52px] px-3.5 rounded-2xl bg-[#FDFBF7] dark:bg-[#1D1D26] border-2 outline-none text-sm font-bold text-[#1F1B16] dark:text-[#F5F5F8] ${deliveryTried && !/^03\d{9}$/.test(phoneInput.replace(/\D/g, '')) ? 'border-red-500' : 'border-[#E8E2D6] dark:border-[#272733] focus:border-[#D70F64]'}`} />
       {deliveryTried && !/^03\d{9}$/.test(phoneInput.replace(/\D/g, '')) && <p className="text-xs font-bold text-red-600">Sahi 11 digit mobile number likhein</p>}
