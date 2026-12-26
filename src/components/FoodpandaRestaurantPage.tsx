@@ -418,7 +418,7 @@ const FoodpandaRestaurantPage: React.FC<FoodpandaRestaurantPageProps> = ({
       </div>
 
       <div className="max-w-5xl mx-auto px-4 pt-4 sm:pt-5 space-y-4">
-        {restaurant.name.trim().toLowerCase() === "foodpanda" && (
+        {restaurantName.trim().toLowerCase() === "foodpanda" && (
             <div className="flex items-start gap-2 rounded-2xl border border-[#F8BBD0] bg-[#FFF0F5] px-3.5 py-2.5 text-xs font-semibold leading-relaxed text-[#8A0A3F]">
               <AlertTriangle size={15} className="mt-px shrink-0 text-[#D70F64]" />
               <span>Note: Is restaurant ka response slow ho sakta hai, order confirm hone ki guarantee nahi hai.</span>
