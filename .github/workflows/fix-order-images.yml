@@ -44,14 +44,10 @@ jobs:
           home = Path('src/components/CarrotoHome.tsx')
           h = home.read_text()
           assert note not in h
-          anchor = '{restaurant.cuisines.join(", ")}'
+          anchor = '{/* Bharose wali line'
           assert anchor in h, 'card anchor not found'
-          card_note = anchor + '\n                            </p>\n                            {restaurant.name.trim().toLowerCase() === "foodpanda" && (\n                              <p className="mt-2 flex items-start gap-1.5 rounded-xl border border-[#F8BBD0] bg-[#FFF0F5] px-2.5 py-1.5 text-[11px] font-semibold leading-snug text-[#8A0A3F]">\n                                <BadgeAlert size={13} className="mt-px shrink-0 text-[#D70F64]" />\n                                <span>' + note + '</span>\n                              </p>\n                            )}'
-          idx = h.index(anchor)
-          tail = h[idx+len(anchor):]
-          assert tail.lstrip().startswith('</p>')
-          tail = tail[tail.index('</p>')+4:]
-          h = h[:idx] + card_note + tail
+          card_note = '{restaurant.name.trim().toLowerCase() === "foodpanda" && (\n                              <p className="mt-2 flex items-start gap-1.5 rounded-xl border border-[#F8BBD0] bg-[#FFF0F5] px-2.5 py-1.5 text-[11px] font-semibold leading-snug text-[#8A0A3F]">\n                                <BadgeAlert size={13} className="mt-px shrink-0 text-[#D70F64]" />\n                                <span>' + note + '</span>\n                              </p>\n                            )}\n                            ' + anchor
+          h = h.replace(anchor, card_note, 1)
           home.write_text(h)
           page = Path('src/components/FoodpandaRestaurantPage.tsx')
           t = page.read_text()
